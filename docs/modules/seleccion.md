@@ -21,7 +21,8 @@ Tablero de area **Gestion Humana** para operar dos flujos independientes — **I
 - `x-on:submit` de Ingreso/Examen usa `guardSubmit($event, …)` **sin** `return` (Alpine no admite `return` en expresiones; `guardSubmit` ya llama `preventDefault()`).
 - Audit: `SeleccionAuditLogService` → `SystemAuditService` (`module=seleccion`, `area=gestion_humana`). Solo mutaciones.
 - Selectores: `<x-searchable-select>` (prohibido Select2). Export: `BaseExport` + `<x-export-excel>` (prohibido `excelHtml5`).
-- "Fuera V1: sync Ficha/Requisiciones, import Excel, soft-delete, notificaciones, CRUD clientes/uniforms, catalogo servicio/sector. (v1.1 incorporo el catalogo jefe OPE; servicio/sector sigue fuera)."
+- **Carga masiva Ingreso (v2.2):** `SeleccionIngresoImportService` en modo **append** — valida todas las filas, inserta solo las válidas y **nunca** borra ni actualiza (`seleccion_ingresos` admite varias filas por cédula, así que un duplicado también se inserta). Catálogos de Selección (ciudad, cargo, estado, RH, jefe operativo) se autocrean con `SeleccionCatalogService::makeUniqueCode`/`nextSortOrder`; **cliente** (`commercial_clients`) y **tipo de dotación** (`requisition_uniforms`, activos) deben existir y se resuelven por id, nombre o NIT. Comparaciones de texto se hacen **en PHP** (`Str::ascii` + mayúsculas), porque `UPPER()` de SQLite no normaliza tildes. Los snapshots de catálogo se guardan tal cual del catálogo (exceptuados de `UppercaseFormText`); los textos libres se persisten en MAYÚSCULAS.
+- "Fuera V1: sync Ficha/Requisiciones, soft-delete, notificaciones, CRUD clientes/uniforms, catalogo servicio/sector. (v1.1 incorporo el catalogo jefe OPE; servicio/sector sigue fuera; **v2.2 incorpora la carga masiva de Ingreso, solo append**)."
 - Dashboard (v2.0): shell alineado al Dashboard de área GH — título de cabecera, filtros con **rangos rápidos** (Mes actual, Últimos 30 días, Año actual, Todo el histórico), **4 KPIs clicables** que abren Ingreso/Examen con los filtros vigentes y grilla de charts **3 + 1** (donut de estado de solicitud + rankings top 8 de cliente/responsable + tendencia mensual). Al abrir sin fechas en la URL, el tablero aplica por defecto **Mes actual**.
 
 ## Rutas
@@ -39,6 +40,9 @@ Middleware grupo: `auth`, `active` (via `web.php`) + `password.changed`.
 | GET | `/ingresos/datatable` | `ingresos.datatable` | JSON DataTables. `seleccion.view` |
 | GET | `/ingresos/lookup-cedula` | `ingresos.lookup-cedula` | Matches misma tabla. `seleccion.edit` |
 | GET | `/ingresos/exportar` | `ingresos.export` | Excel filtrado. `seleccion.view` |
+| GET | `/ingresos/plantilla-importacion` | `ingresos.import-template` | Plantilla Excel vacía de la carga masiva. `seleccion.edit` |
+| POST | `/ingresos/importar` | `ingresos.import` | Carga masiva (append). `seleccion.edit` |
+| GET | `/ingresos/importar/reporte/{token}` | `ingresos.import-report` | Reporte Excel de filas con error. `seleccion.edit` |
 | POST | `/ingresos` | `ingresos.store` | Crear (+ `confirm_duplicate`). `seleccion.edit` |
 | PATCH | `/ingresos/{seleccionIngreso}` | `ingresos.update` | Editar. `seleccion.edit` |
 | DELETE | `/ingresos/{seleccionIngreso}` | `ingresos.destroy` | Borrado duro. `seleccion.edit` |
@@ -76,6 +80,7 @@ Config: `config/access.php` (`system_permissions`, `boards`, `board_canonical_ar
 | --- | --- |
 | `App\Http\Controllers\GestionHumana\SeleccionController` | Dashboard, ingresos, examenes, catalogos (vertical slice) |
 | `StoreSeleccionIngresoRequest` / `UpdateSeleccionIngresoRequest` | Validacion Ingreso (todos required; codes payroll activos; cliente/uniform/responsable) |
+| `ImportSeleccionIngresosRequest` | Valida el archivo de la carga masiva (`extensions:xlsx,xls,csv`, máx. 50 MB) y exige `seleccion.edit` |
 | `StoreSeleccionExamenRequest` / `UpdateSeleccionExamenRequest` | Validacion Examen |
 | `StoreSeleccionCatalogItemRequest` / `UpdateSeleccionCatalogItemRequest` | CRUD catalogo whitelist |
 
@@ -84,7 +89,8 @@ Config: `config/access.php` (`system_permissions`, `boards`, `board_canonical_ar
 | Vista | Descripcion |
 | --- | --- |
 | `areas/gestion_humana/seleccion/dashboard.blade.php` | Dashboard: cabecera, filtros + rangos rápidos, KPIs clicables y ApexCharts (donut + rankings + tendencia) |
-| `areas/gestion_humana/seleccion/ingresos.blade.php` | Shell DT server-side + CRUD modal (modales Nuevo/Editar con secciones y botones icono; filtros asistencia/estado) |
+| `areas/gestion_humana/seleccion/ingresos.blade.php` | Shell DT server-side + CRUD modal (modales Nuevo/Editar con secciones y botones icono; filtros asistencia/estado) + carga masiva |
+| `areas/gestion_humana/seleccion/partials/import-modal.blade.php` | Modal de carga masiva (plantilla, archivo, confirmación, overlay) |
 | `areas/gestion_humana/seleccion/examenes.blade.php` | Shell DT server-side + CRUD modal |
 | `areas/gestion_humana/seleccion/catalogos.blade.php` | Tablero tarjetas (`?catalog=`) |
 | `areas/gestion_humana/seleccion/partials/subnav.blade.php` | Pestanas `.module-tab` |
@@ -126,6 +132,7 @@ KPI «examenes en proceso»: `solicitud_status_code = EN_PROCESO` (`config('sele
 | `HasSeleccionTabs` | Trait vistas (tab activa / subnav) |
 | `SeleccionAuditLogService` | Wrapper audit (`seleccion_ingreso`, `seleccion_examen`, `seleccion_catalog`) |
 | `SeleccionIngresoService` | Persistencia Ingreso + snapshot nombres catalogo (estado/jefe operativo) + filtros asistencia/estado |
+| `SeleccionIngresoImportService` | Carga masiva append: parsea Excel, valida filas, autocrea catálogos de Selección, inserta por chunks y devuelve `failures` |
 | `SeleccionExamenService` | Persistencia Examen |
 | `SeleccionIngresoDatatableService` | DT server-side Ingreso |
 | `SeleccionExamenDatatableService` | DT server-side Examen |
@@ -163,6 +170,7 @@ Nav: `NavigationResolver`, `SidebarVisibilityService`, `User::defaultSeleccionBo
 | Clase | Uso |
 | --- | --- |
 | `App\Exports\SeleccionIngresosExport` | Export Ingreso filtrado |
+| `App\Exports\SeleccionIngresoImportTemplateExport` | Plantilla vacía de la carga masiva (21 columnas de `config('seleccion.ingreso_import.columns')`) |
 | `App\Exports\SeleccionExamensExport` | Export Examen (nombre clase con typo `Examens`; follow-up opcional) |
 
 Ambas extienden `BaseExport`. Boton `<x-export-excel>`. Auth: `seleccion.view`.
@@ -174,10 +182,11 @@ Ambas extienden `BaseExport`. Boton `<x-export-excel>`. Auth: `seleccion.view`.
 1. `php artisan migrate` (aditivo) + `php artisan app:sync-permissions`.
 2. Asignar manualmente board + view (+ edit) a usuario GH; verificar sidebar y pestanas.
 3. CRUD Ingreso/Examen; aviso duplicado B; export Excel.
-4. Dashboard: cambiar filtros → refresh AJAX metrics; probar rangos rápidos y KPIs clicables.
-5. Catalogos: CRUD tipo nuevo y `city`; verificar exclusion en Ficha Catalogos.
-6. `php artisan test --compact --filter=Seleccion` (o `tests/Feature/GestionHumana/Seleccion*`).
-7. `npm run build` si falta entry charts en Vite manifest.
+4. **Carga masiva**: descargar plantilla, subir archivo con el botón de importar (probar una fila válida, una con cliente inexistente y una vacía) y revisar el modal de resultado + reporte Excel.
+5. Dashboard: cambiar filtros → refresh AJAX metrics; probar rangos rápidos y KPIs clicables.
+6. Catalogos: CRUD tipo nuevo y `city`; verificar exclusion en Ficha Catalogos.
+7. `php artisan test --compact --filter=Seleccion` (o `tests/Feature/GestionHumana/Seleccion*`).
+8. `npm run build` si falta entry charts en Vite manifest.
 
 ## Riesgos y pendientes
 
@@ -197,7 +206,7 @@ Ambas extienden `BaseExport`. Boton `<x-export-excel>`. Auth: `seleccion.view`.
 - Componente transversal: `resources/views/components/searchable-select.blade.php` + `resources/js/components/searchable-select.js`
 - Migrations: `*_create_seleccion_ingresos_table`, `*_create_seleccion_examenes_ocupacionales_table`, `*_seed_seleccion_payroll_catalog_defaults`, `*_add_referido_to_seleccion_ingresos_table`, `2026_10_20_000001_add_asistencia_estado_observaciones_to_seleccion_ingresos_table`, `2026_10_20_000002_seed_seleccion_ingreso_estado_catalog`, `2026_10_20_000003_add_estado_to_seleccion_examenes_ocupacionales_table`
 - Factories: `SeleccionIngresoFactory`, `SeleccionExamenOcupacionalFactory`
-- Tests: `tests/Feature/GestionHumana/Seleccion*.php`
+- Tests: `tests/Feature/GestionHumana/Seleccion*.php`, `SeleccionIngresoImportTest.php`
 - Vistas: `resources/views/areas/gestion_humana/seleccion/`
 
 ## Referencias
@@ -212,6 +221,7 @@ Ambas extienden `BaseExport`. Boton `<x-export-excel>`. Auth: `seleccion.view`.
 
 | Ver | Fecha | Cambio |
 | --- | --- | --- |
+| 2.2 | 2026-11-30 | Ingresos: **carga masiva por Excel en modo append**. Nuevas rutas `ingresos.import-template`, `ingresos.import` e `ingresos.import-report` (todas con `seleccion.edit`), `ImportSeleccionIngresosRequest`, `SeleccionIngresoImportService`, `SeleccionIngresoImportTemplateExport` y partial `seleccion/partials/import-modal.blade.php` (plantilla + archivo + confirmación + overlay, patrón Formación/Cliente interno). Columnas y reglas en `config/seleccion.php` → `ingreso_import`. Resolución de valores: catálogos de Selección (ciudad, cargo, estado, RH, jefe operativo) se autocrean; cliente y tipo de dotación deben existir y se resuelven por id, nombre o NIT comparando en PHP (`Str::ascii`) porque `UPPER()` falla con tildes en SQLite. Los errores por fila se reportan con `ImportFailureRow` + `<x-import-result-modal>` y reporte Excel descargable (`HandlesImportFailureReports`). La vista recibe `importUrl`, `importTemplateUrl`, `totalIngresos` y `showImportModal`; el modal Nuevo ingreso ya no se reabre cuando el error es del import. Pruebas: `tests/Feature/GestionHumana/SeleccionIngresoImportTest.php` (9 casos). |
 | 2.1 | 2026-11-30 | Ingresos: el listado abre ordenado por **registro más reciente** (`created_at` desc, luego `id` desc) en vez de `fecha_ingreso` desc, para que un ingreso nuevo sin fecha de ingreso no quede al final. `SeleccionIngresoService::filteredQuery($ordered)` y `SeleccionIngresoDatatableService::applyOrdering` (default y columna sin mapear) usan el nuevo criterio; la vista deja `order: []` para no forzar el orden de la columna FECHA INGRESO. El orden manual de FECHA INGRESO sigue disponible al hacer clic en el encabezado. Prueba nueva `test_datatable_orders_newest_registered_first_by_default`. |
 | 2.0 | 2026-11-09 | Dashboard de Selección rediseñado con el lenguaje del Dashboard de área GH: título de cabecera + subtítulo, filtros con rangos rápidos y sello de actualización, **apertura por defecto en «Mes actual»** (solo en la vista; `dashboard.metrics` sigue sin default), 4 KPIs con icono/hint clicables (abren Ingreso/Examen con los filtros vigentes) y charts en grilla 3 + 1 (donut de estado con total al centro, rankings horizontales top 8, tendencia tipo área). Nueva capa CSS `115-gh-seleccion.css`; `SeleccionController::dashboard` agrega `ingresosUrl`, `examenesUrl`, `solicitudEnProcesoCode` y `today`. Sin cambios de datos ni de permisos. |
 | 1.9 | 2026-11-03 | Ingreso (Nuevo y Editar): **CORREO, JEFE OPE ASIGNADO y REEMPLAZA A pasan a opcionales**. `Store/UpdateSeleccionIngresoRequest`: reglas `nullable` y `?: null` en `prepareForValidation` (si queda `''`, la regla `email` falla; `nullable` solo omite `null`). UI: se quita `required`/`:required` y se agrega «(opcional)»; se elimina el aviso que exigia jefe operativo para guardar. `SeleccionIngresoService` persiste `''` (no `null`) en `email`/`reemplaza_a` y en `jefe_ope_code`/`jefe_ope` para respetar las columnas NOT NULL; **sin migracion**. Prueba nueva `test_email_jefe_ope_and_reemplaza_a_are_optional`. El correo sigue obligatorio en Examen. |

@@ -1,6 +1,7 @@
 <x-app-layout>
     @php
         $showCreateModal = (bool) ($showCreateModal ?? false);
+        $showImportModal = (bool) ($showImportModal ?? false);
         $hasActiveFilters = ($filters['q'] ?? '') !== ''
             || ($filters['date_from'] ?? '') !== ''
             || ($filters['date_to'] ?? '') !== ''
@@ -31,13 +32,17 @@
         @seleccion-ingreso-open-edit.window="openEdit($event.detail)"
     >
         <div class="app-container">
-            {{-- El éxito (session status) se muestra solo como toast global del layout. --}}
             @if (session('error'))
                 <div class="alert alert--danger">{{ session('error') }}</div>
             @endif
 
+            {{-- Resumen de la carga masiva: agregados, filas con error y reporte Excel --}}
+            <x-import-result-modal
+                download-route="gestion-humana.seleccion.ingresos.import-report"
+            />
+
             {{-- Errores de servidor al editar (el modal Editar no se reabre tras la redirección) --}}
-            @if ($errors->any() && ! $showCreateModal)
+            @if ($errors->any() && ! $showCreateModal && ! $showImportModal)
                 <div class="alert alert--danger">
                     <p class="mb-0"><strong>No se pudo actualizar el ingreso:</strong></p>
                     <ul class="mb-0">
@@ -160,7 +165,7 @@
                                 <span>registro(s)</span>
                             </p>
 
-                            {{-- Toolbar: export Excel (filtros aplicados) a la izquierda de Nuevo ingreso --}}
+                            {{-- Toolbar: export Excel (filtros aplicados), carga masiva y Nuevo ingreso --}}
                             <div class="cursos-registros-page__table-actions">
                                 <x-export-excel
                                     route="{{ $exportUrl }}"
@@ -170,6 +175,15 @@
                                     aria-label="Exportar a Excel"
                                 />
                                 @if ($canEdit)
+                                    <button
+                                        type="button"
+                                        class="req-manage-filters__icon-btn req-manage-filters__icon-btn--ghost"
+                                        title="Carga masiva (Excel)"
+                                        aria-label="Carga masiva (Excel)"
+                                        x-on:click.prevent="$dispatch('open-modal', 'seleccion-ingreso-import')"
+                                    >
+                                        <x-lucide-upload width="18" height="18" aria-hidden="true" />
+                                    </button>
                                     <button
                                         type="button"
                                         class="req-manage-filters__icon-btn req-manage-filters__icon-btn--primary"
@@ -224,6 +238,14 @@
             </div>
 
             @if ($canEdit)
+                {{-- Carga masiva: plantilla Excel + archivo + confirmación (solo inserta) --}}
+                @include('areas.gestion_humana.seleccion.partials.import-modal', [
+                    'importTemplateUrl' => $importTemplateUrl,
+                    'importUrl' => $importUrl,
+                    'totalIngresos' => $totalIngresos ?? 0,
+                    'show' => $showImportModal ?? false,
+                ])
+
                 <x-modal name="seleccion-ingreso-nuevo" maxWidth="3xl" :show="$showCreateModal" focusable>
                     <div class="modal-card ficha-empleados-masivos-modal seleccion-ingresos-modal">
                         <div class="ficha-empleados-masivos-modal__header">
@@ -628,6 +650,48 @@
                         window.dispatchEvent(new CustomEvent('seleccion-ingreso-open-edit', { detail: row }));
                     } catch (e) {}
                 });
+
+                @if ($canEdit)
+                // Carga masiva: el botón Importar se habilita con archivo + confirmación;
+                // al enviar se muestra el overlay de carga del modal.
+                const importForm = document.querySelector('[data-seleccion-ingreso-import-form]');
+                if (importForm) {
+                    const importFile = importForm.querySelector('[data-seleccion-ingreso-import-file]');
+                    const importName = importForm.querySelector('[data-seleccion-ingreso-import-name]');
+                    const importSubmit = importForm.querySelector('[data-seleccion-ingreso-import-submit]');
+                    const importConfirm = importForm.querySelector('[data-seleccion-ingreso-import-confirm]');
+                    const importLoading = document.querySelector('[data-seleccion-ingreso-import-loading]');
+
+                    const syncImportSubmit = () => {
+                        const hasFile = !!(importFile?.files && importFile.files.length > 0);
+                        const confirmed = !!(importConfirm && importConfirm.checked);
+                        if (importSubmit) {
+                            importSubmit.disabled = !(hasFile && confirmed);
+                        }
+                    };
+
+                    importFile?.addEventListener('change', () => {
+                        const name = importFile.files?.[0]?.name || 'Sin archivo seleccionado';
+                        if (importName) {
+                            importName.textContent = name;
+                        }
+                        syncImportSubmit();
+                    });
+
+                    importConfirm?.addEventListener('change', syncImportSubmit);
+                    syncImportSubmit();
+
+                    importForm.addEventListener('submit', () => {
+                        if (importLoading) {
+                            importLoading.hidden = false;
+                            importLoading.setAttribute('aria-busy', 'true');
+                        }
+                        if (importSubmit) {
+                            importSubmit.disabled = true;
+                        }
+                    });
+                }
+                @endif
             });
         </script>
     @endpush

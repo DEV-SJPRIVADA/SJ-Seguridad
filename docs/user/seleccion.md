@@ -11,7 +11,7 @@ Apoyar a Gestión Humana en el seguimiento operativo de candidatos y trámites d
 Aplica al tablero **Selección** en **Gestión Humana**, con pestañas:
 
 - **Dashboard** — totales, ingresos del mes, exámenes en proceso, gráficos por estado de solicitud y tendencias; al cambiar filtros (fechas, cliente, responsable) se actualizan solos. Incluye **rangos rápidos** de fecha y tarjetas de indicadores que abren el listado con los mismos filtros.
-- **Ingreso** — listado paginado, filtros (por fechas de ingreso/asistencia, estado, cliente, responsable, etc.), alta/edición/eliminación y exportar a Excel. Registra datos de ingreso (cédula, contacto, ciudad, cargo, cliente, tallas, tipo de dotación, RH, responsable, **fecha de asistencia**, **estado**, **jefe operativo**, **observaciones**, etc.).
+- **Ingreso** — listado paginado, filtros (por fechas de ingreso/asistencia, estado, cliente, responsable, etc.), alta/edición/eliminación, **carga masiva por Excel** y exportar a Excel. Registra datos de ingreso (cédula, contacto, ciudad, cargo, cliente, tallas, tipo de dotación, RH, responsable, **fecha de asistencia**, **estado**, **jefe operativo**, **observaciones**, etc.).
 - **Examen ocupacional** — mismo tipo de listado para el trámite de examen (EPS, pensión, estado civil, fecha ARL, estado de solicitud, etc.).
 - **Catálogos** — solo con permiso de edición: administrar listas usadas en los formularios (ciudad, cargo, EPS, AFP, RH, estado civil, estado de solicitud, **estado de ingreso**, **jefe operativo**).
 
@@ -20,8 +20,8 @@ Aplica al tablero **Selección** en **Gestión Humana**, con pestañas:
 - Los flujos de Ingreso y Examen son **independientes** (no se copian solos a la ficha del empleado ni a requisiciones).
 - Se pueden tener **varios registros con la misma cédula** en el mismo listado; el sistema avisa y pide confirmación antes de guardar el duplicado.
 - Al eliminar un registro, se borra de forma definitiva (no queda en papelera).
-- No hay carga masiva por Excel (solo exportar).
-- No se administran clientes comerciales ni tipos de uniforme desde aquí (se eligen de listas ya existentes).
+- La **carga masiva por Excel** de Ingreso **solo agrega** registros: nunca borra ni actualiza los que ya existen. Una cédula repetida se inserta igual (la tabla admite varios registros por cédula). Las filas con error se rechazan una por una sin frenar el resto y quedan en un reporte descargable.
+- No se administran clientes comerciales ni tipos de uniforme desde aquí (se eligen de listas ya existentes). En la carga masiva, el **cliente** y el **tipo de dotación** deben existir previamente; la ciudad, el cargo, el estado, el RH y el jefe operativo se crean en el catálogo si el archivo trae valores nuevos.
 - El responsable del caso debe estar marcado como encargado de selección en Parámetros de Requisiciones (Gestión humana).
 
 ## Definiciones
@@ -29,6 +29,7 @@ Aplica al tablero **Selección** en **Gestión Humana**, con pestañas:
 | Término | Significado |
 | --- | --- |
 | Ingreso | Registro operativo de una persona en proceso de ingreso (datos de contacto, cliente, cargo, tallas, fecha de ingreso, estado del proceso, jefe operativo, etc.). |
+| Carga masiva | Importación de ingresos desde un archivo Excel. Solo agrega registros nuevos; no borra ni actualiza los existentes. |
 | Examen ocupacional | Registro del trámite de examen (ARL, EPS/AFP, estado de la solicitud, etc.). |
 | SOLICITUD | Estado del trámite de examen (por ejemplo CONTRATADO, EN PROCESO, DXEMO). |
 | ESTADO (Examen) | Avance del examen: SOLICITADO, AGENDADO, APROBADO, NO APROBADO o CANCELADO. Lista fija (no es catálogo). |
@@ -42,8 +43,8 @@ Aplica al tablero **Selección** en **Gestión Humana**, con pestañas:
 
 | Perfil | Puede |
 | --- | --- |
-| Consulta (ver tablero + permiso de consulta) | Ver Dashboard, Ingreso y Examen; filtrar; exportar a Excel. No crea, edita ni elimina; no ve Catálogos. |
-| Operativo (permiso de edición) | Todo lo anterior + crear/editar/eliminar registros de Ingreso y Examen, confirmar duplicados de cédula, y administrar Catálogos. |
+| Consulta (ver tablero + permiso de consulta) | Ver Dashboard, Ingreso y Examen; filtrar; exportar a Excel. No crea, edita, elimina ni carga archivos; no ve Catálogos. |
+| Operativo (permiso de edición) | Todo lo anterior + crear/editar/eliminar registros de Ingreso y Examen, **carga masiva por Excel**, confirmar duplicados de cédula, y administrar Catálogos. |
 | Administración de usuarios | Asignar el tablero y los permisos de Selección a quienes correspondan (no vienen por defecto al rol usuario/administrador). |
 
 ## Desarrollo
@@ -98,6 +99,19 @@ Aplica al tablero **Selección** en **Gestión Humana**, con pestañas:
 2. Para Excel, use el botón de exportar: se descarga según los filtros actuales.
 3. Para eliminar, confirme en el aviso: el registro desaparece de forma permanente.
 
+### Cargar ingresos de forma masiva (solo edición)
+
+1. En la toolbar del listado de **Ingreso** (junto a Exportar y Nuevo ingreso), pulse el icono de **carga masiva** (flecha hacia arriba).
+2. Descargue la **plantilla vacía** con el icono de Excel. La fila 1 trae los nombres de columna que el sistema reconoce.
+3. Llene una fila por aspirante. Son obligatorias: **cédula, apellidos y nombre, teléfono, ciudad, cargo, estado y responsable**. Si el estado es **Contratado**, además se exigen **cliente, tipo de dotación, tallas (camisa, pantalón, zapatos), RH y fecha de ingreso**.
+   - Las fechas se aceptan como fecha de Excel, `AAAA-MM-DD` o `DD/MM/AAAA`.
+   - **Ciudad, cargo, estado, RH y jefe operativo** se crean en el catálogo si el archivo trae un valor que no existe (después puede editarlos en **Catálogos**).
+   - **Cliente** y **tipo de dotación** deben estar creados antes (se administran en Comercial y en Requisiciones).
+   - **Responsable** debe coincidir con el nombre o el correo de un usuario activo de Gestión Humana marcado como encargado de selección.
+4. Elija el archivo (.xlsx, .xls o .csv, hasta 50 MB), marque la confirmación y pulse el icono de importar. No cierre la ventana mientras se procesa.
+5. Al terminar verá el resumen: cuántos ingresos se **agregaron**, cuántas filas quedaron vacías y cuántas tuvieron error. El botón de descarga del resumen trae el detalle de las filas con error (fila, cédula y motivo) para corregirlas y volver a cargar solo esas.
+6. Los registros que ya existían **no se modifican ni se borran**: la carga solo suma.
+
 ### Administrar Catálogos (solo edición)
 
 1. Abra la pestaña **Catálogos** y elija la tarjeta del tipo (ciudad, cargo, EPS, AFP, RH, estado civil, estado de solicitud, **estado de ingreso** o **jefe operativo**).
@@ -109,6 +123,7 @@ Aplica al tablero **Selección** en **Gestión Humana**, con pestañas:
 
 | Version | Fecha | Autor | Descripcion del cambio |
 | --- | --- | --- | --- |
+| 1.13 | 2026-11-30 | Desarrollo | Ingreso: **carga masiva por Excel** (icono de importar junto a Exportar y Nuevo ingreso). Plantilla descargable con las 21 columnas del listado; solo **agrega** registros (no borra ni actualiza), valida fila por fila, crea automáticamente los valores nuevos de ciudad, cargo, estado, RH y jefe operativo, exige que cliente y tipo de dotación ya existan, y muestra un resumen con el detalle descargable de las filas con error. |
 | 1.12 | 2026-11-30 | Desarrollo | Ingresos: el listado abre con los **registros creados más recientemente primero** (antes se ordenaba por Fecha ingreso, por lo que un ingreso nuevo sin esa fecha quedaba al final). Puede seguir ordenando por cualquier columna haciendo clic en su encabezado; Fecha ingreso continúa disponible como orden manual. |
 | 1.11 | 2026-11-09 | Desarrollo | Dashboard de Selección renovado: título de página, **abre por defecto con el rango Mes actual**, rangos rápidos de fecha (Mes actual, Últimos 30 días, Año actual, Todo el histórico), tarjetas de indicadores clicables que abren el listado con los filtros aplicados, sello de última actualización y gráficos rediseñados (dona de estado con total al centro, top 8 de clientes y responsables, tendencia mensual). |
 | 1.10 | 2026-11-03 | Desarrollo | Ingreso: **Correo**, **Jefe ope asignado** y **Reemplaza a** ya no son obligatorios (se marcan «(opcional)» y pueden guardarse vacíos). Ya no es necesario tener jefes operativos en el catálogo para guardar un ingreso. El correo sigue siendo obligatorio en Examen ocupacional. |

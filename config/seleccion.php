@@ -43,6 +43,59 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Carga masiva de ingresos (Excel)
+    |--------------------------------------------------------------------------
+    |
+    | Modo append: solo inserta filas nuevas, nunca borra ni actualiza ingresos
+    | existentes. Los catálogos de Selección (ciudad, cargo, estado, RH y jefe
+    | operativo) se crean si el valor del archivo no existe; cliente y tipo de
+    | dotación deben existir previamente.
+    |
+    | @var array<string, mixed>
+    */
+    'ingreso_import' => [
+        // Etiqueta visible (fila 1). La comparación ignora tildes y mayúsculas,
+        // así la plantilla y el Excel de exportación son intercambiables.
+        'columns' => [
+            'document_number' => 'CÉDULA',
+            'full_name' => 'APELLIDOS Y NOMBRE',
+            'email' => 'CORREO',
+            'phone' => 'TELÉFONO',
+            'city' => 'CIUDAD',
+            'position' => 'CARGO',
+            'client' => 'CLIENTE',
+            'shirt_size' => 'TALLA CAMISA',
+            'pants_size' => 'TALLA PANTALÓN',
+            'shoes_size' => 'TALLA ZAPATOS',
+            'uniform' => 'TIPO DOTACIÓN',
+            'fecha_ingreso' => 'FECHA DE INGRESO',
+            'fecha_asistencia' => 'FECHA DE ASISTENCIA',
+            'estado' => 'ESTADO',
+            'blood_type' => 'RH',
+            'reemplaza_cedula' => 'CÉDULA REEMPLAZO',
+            'reemplaza_a' => 'REEMPLAZA A',
+            'responsable' => 'RESPONSABLE',
+            'referido' => 'REFERIDO',
+            'jefe_operativo' => 'JEFE OPERATIVO',
+            'observaciones' => 'OBSERVACIONES',
+        ],
+        'required_columns' => [
+            'document_number',
+            'full_name',
+            'phone',
+            'city',
+            'position',
+            'estado',
+            'responsable',
+        ],
+        'memory_limit' => '512M',
+        'time_limit' => 300,
+        'chunk_size' => 200,
+        'max_rows' => 5000,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Seed no destructivo (upsert por catalog_type + code)
     |--------------------------------------------------------------------------
     |

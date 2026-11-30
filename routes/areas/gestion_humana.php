@@ -269,6 +269,9 @@ Route::middleware(['password.changed'])
         Route::get('/ingresos/lookup-cedula', [SeleccionController::class, 'ingresosLookupCedula'])->name('ingresos.lookup-cedula');
         Route::get('/ingresos/lookup-perfil', [SeleccionController::class, 'ingresosLookupPerfil'])->name('ingresos.lookup-perfil');
         Route::get('/ingresos/exportar', [SeleccionController::class, 'ingresosExport'])->name('ingresos.export');
+        Route::get('/ingresos/plantilla-importacion', [SeleccionController::class, 'ingresosImportTemplate'])->name('ingresos.import-template');
+        Route::post('/ingresos/importar', [SeleccionController::class, 'ingresosImport'])->name('ingresos.import');
+        Route::get('/ingresos/importar/reporte/{token}', [SeleccionController::class, 'ingresosImportReport'])->name('ingresos.import-report');
         Route::post('/ingresos', [SeleccionController::class, 'storeIngreso'])->name('ingresos.store');
         Route::patch('/ingresos/{seleccionIngreso}', [SeleccionController::class, 'updateIngreso'])->name('ingresos.update');
         Route::delete('/ingresos/{seleccionIngreso}', [SeleccionController::class, 'destroyIngreso'])->name('ingresos.destroy');

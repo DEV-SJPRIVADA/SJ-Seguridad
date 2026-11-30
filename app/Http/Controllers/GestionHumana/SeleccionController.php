@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\GestionHumana;
 
 use App\Exports\SeleccionExamensExport;
+use App\Exports\SeleccionIngresoImportTemplateExport;
 use App\Exports\SeleccionIngresosExport;
+use App\Http\Controllers\Concerns\HandlesImportFailureReports;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\GestionHumana\ImportSeleccionIngresosRequest;
 use App\Http\Requests\GestionHumana\StoreSeleccionCatalogItemRequest;
 use App\Http\Requests\GestionHumana\StoreSeleccionExamenRequest;
 use App\Http\Requests\GestionHumana\StoreSeleccionIngresoRequest;
@@ -25,6 +28,7 @@ use App\Services\GestionHumana\SeleccionExamenDatatableService;
 use App\Services\GestionHumana\SeleccionExamenHistorialService;
 use App\Services\GestionHumana\SeleccionExamenService;
 use App\Services\GestionHumana\SeleccionIngresoDatatableService;
+use App\Services\GestionHumana\SeleccionIngresoImportService;
 use App\Services\GestionHumana\SeleccionIngresoService;
 use App\Services\Requisitions\RequisitionSelectionOfficerAccessService;
 use App\Traits\HasSeleccionTabs;
@@ -37,6 +41,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SeleccionController extends Controller
 {
+    use HandlesImportFailureReports;
     use HasSeleccionTabs;
 
     public function __construct(
@@ -46,6 +51,8 @@ class SeleccionController extends Controller
         private readonly SeleccionDashboardService $dashboardService,
         private readonly SeleccionIngresoService $ingresoService,
         private readonly SeleccionIngresoDatatableService $ingresoDatatableService,
+        private readonly SeleccionIngresoImportService $ingresoImportService,
+        private readonly SeleccionIngresoImportTemplateExport $ingresoImportTemplateExport,
         private readonly SeleccionExamenService $examenService,
         private readonly SeleccionExamenDatatableService $examenDatatableService,
         private readonly RequisitionSelectionOfficerAccessService $selectionOfficerAccess,
@@ -113,6 +120,10 @@ class SeleccionController extends Controller
         $filters = $this->ingresoFiltersFromRequest($request);
         $canEdit = $this->seleccionAccess->canEdit(auth()->user());
 
+        // Errores del import reabren su modal; el modal Nuevo ingreso solo se
+        // reabre con errores propios del formulario de alta/edición.
+        $hasImportErrors = $request->session()->get('errors')?->has('import_file') ?? false;
+
         return view('areas.gestion_humana.seleccion.ingresos', [
             'subTabs' => $this->getSeleccionSubTabs('ingresos'),
             'canEdit' => $canEdit,
@@ -122,6 +133,8 @@ class SeleccionController extends Controller
             'lookupUrl' => route('gestion-humana.seleccion.ingresos.lookup-cedula'),
             'lookupPerfilUrl' => route('gestion-humana.seleccion.ingresos.lookup-perfil'),
             'storeUrl' => route('gestion-humana.seleccion.ingresos.store'),
+            'importUrl' => route('gestion-humana.seleccion.ingresos.import'),
+            'importTemplateUrl' => route('gestion-humana.seleccion.ingresos.import-template'),
             'cityOptions' => $this->catalogSelectOptions('city'),
             'positionOptions' => $this->catalogSelectOptions('position'),
             'bloodTypeOptions' => $this->catalogSelectOptions('blood_type'),
@@ -130,9 +143,89 @@ class SeleccionController extends Controller
             'clientOptions' => $this->clientSelectOptions(),
             'uniformOptions' => $this->uniformSelectOptions(),
             'responsableOptions' => $this->responsableSelectOptions(),
+            'totalIngresos' => SeleccionIngreso::query()->count(),
+            'showImportModal' => $canEdit && $hasImportErrors,
             'showCreateModal' => $canEdit && $request->session()->get('errors') !== null
+                && ! $hasImportErrors
                 && ! $request->session()->hasOldInput('_method'),
         ]);
+    }
+
+    /**
+     * Descarga la plantilla vacía de la carga masiva de ingresos.
+     */
+    public function ingresosImportTemplate(): StreamedResponse
+    {
+        abort_unless($this->seleccionAccess->canEdit(auth()->user()), 403);
+
+        return $this->ingresoImportTemplateExport->download();
+    }
+
+    /**
+     * Carga masiva (append) de ingresos desde Excel: valida, inserta las filas
+     * válidas y reporta las que fallaron sin tocar los registros existentes.
+     */
+    public function ingresosImport(ImportSeleccionIngresosRequest $request): RedirectResponse
+    {
+        $path = $request->file('import_file')?->getRealPath();
+
+        if ($path === false || $path === null) {
+            return back()->withErrors(['import_file' => 'No se pudo leer el archivo subido.']);
+        }
+
+        try {
+            $stats = $this->ingresoImportService->import($path, $request->user()?->id);
+        } catch (\Throwable $e) {
+            return back()->withErrors(['import_file' => $e->getMessage()])->withInput();
+        }
+
+        $message = sprintf(
+            'Carga masiva completada: %d ingreso(s) agregado(s).',
+            $stats['imported'],
+        );
+
+        if ($stats['empty_rows'] > 0) {
+            $message .= sprintf(' %d fila(s) vacía(s) omitida(s).', $stats['empty_rows']);
+        }
+
+        if ($stats['errors'] !== []) {
+            $message .= sprintf(' %d fila(s) con error (revise el detalle).', count($stats['errors']));
+        }
+
+        // Los valores de catálogo creados durante la carga se reflejan al recargar.
+        $importResult = $this->buildImportResultPayload(
+            $request->user(),
+            [
+                'imported' => $stats['imported'],
+                'failures' => $stats['failures'],
+                'empty_rows' => $stats['empty_rows'],
+            ],
+            'seleccion_ingresos',
+            'Ingresos',
+            [
+                'Agregados' => $stats['imported'],
+                'Con error' => count($stats['errors']),
+                'Filas vacías' => $stats['empty_rows'],
+            ],
+            array_keys(config('seleccion.ingreso_import.columns', [])),
+            'reporte_importacion_ingresos',
+        );
+
+        return redirect()
+            ->route('gestion-humana.seleccion.ingresos')
+            ->with('status', $message)
+            ->with('import_done', true)
+            ->with('import_result', $importResult);
+    }
+
+    /**
+     * Descarga el reporte de filas con error de la última carga masiva.
+     */
+    public function ingresosImportReport(Request $request, string $token): StreamedResponse
+    {
+        abort_unless($this->seleccionAccess->canEdit(auth()->user()), 403);
+
+        return $this->downloadImportFailureReport($request->user(), $token, 'seleccion_ingresos');
     }
 
     public function ingresosDatatable(Request $request): JsonResponse
