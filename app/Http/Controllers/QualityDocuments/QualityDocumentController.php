@@ -150,7 +150,7 @@ class QualityDocumentController extends Controller
             ],
         );
 
-        return (new BaseExport($documents, $columns, 'biblioteca_calidad_'.now()->format('Y-m-d').'.xlsx', 'Biblioteca de Documentos'))->download();
+        return (new BaseExport($documents, $columns, 'biblioteca_calidad_'.now()->format('Y-m-d').'.xlsx', 'Listados Maestros Calidad'))->download();
     }
 
     public function mineExport(string $module): StreamedResponse

@@ -307,7 +307,7 @@ La base tiene **104 tablas**. Se agrupan así:
 | Compras y abastecimiento | Suministros, Solicitudes de compra, Bandeja compras, Proveedores, Órdenes de compra | Solicitudes, aprobación de calidad, catálogo, ítems, proveedores, órdenes, evaluaciones, anulaciones, impuestos, correos, PDF/Excel | Muy alta | 27 |
 | Operaciones | Dashboard, Indicadores | Captura, periodos, metas, pesos, consolidado, auditoría, PDF, Excel, informe de gestión PPTX | Alta | 13 |
 | Comercial | Dashboard, Gestión Clientes | Clientes, servicios, cartera, sectores, checklist documental, notificaciones, importación/exportación | Media | 7 |
-| Calidad | Biblioteca de documentos | Biblioteca, mis documentos, administración, tipos, áreas, usuarios, abrir/descargar | Media | 4 |
+| Calidad | Listados Maestros Calidad | Biblioteca, mis documentos, administración, tipos, áreas, usuarios, abrir/descargar | Media | 4 |
 | TIC | Solicitudes de desarrollo | Creación, mis solicitudes, aprobación de líder, bandeja TIC, mensajes, adjuntos, UAT | Media | 4 |
 | Gestión, análisis y arquitectura | Transversal | Descubrimiento, arquitectura, análisis funcional, coordinación | — | 22 |
 | QA, seguridad y hardening | Transversal | Pruebas, automatización, pentest, correcciones | — | 20 |

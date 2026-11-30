@@ -286,13 +286,13 @@ class UserPermissionFormBuilder
         if (preg_match('/^view\.area\.(.+)$/', $name, $matches) === 1) {
             $areaLabel = config("access.areas.{$matches[1]}", $matches[1]);
 
-            return "Da acceso de solo lectura a la biblioteca de documentos de {$areaLabel}.";
+            return "Da acceso de solo lectura a Listados Maestros Calidad de {$areaLabel}.";
         }
 
         if (preg_match('/^manage\.area\.(.+)$/', $name, $matches) === 1) {
             $areaLabel = config("access.areas.{$matches[1]}", $matches[1]);
 
-            return "Permite administrar la biblioteca de documentos de {$areaLabel}: crear, editar y eliminar.";
+            return "Permite administrar Listados Maestros Calidad de {$areaLabel}: crear, editar y eliminar.";
         }
 
         return '';

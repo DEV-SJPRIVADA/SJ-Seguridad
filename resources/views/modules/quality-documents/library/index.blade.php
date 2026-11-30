@@ -7,7 +7,7 @@
         <div class="app-container">
             <div class="panel">
                 <div class="panel__header">
-                    <h3 class="panel-title">Biblioteca de Documentos</h3>
+                    <h3 class="panel-title">Documentos y Registros en Listados Maestros Calidad</h3>
                     <p class="panel-text">Documentos de Calidad disponibles para el área {{ config("access.areas.{$module}") }}.</p>
                     <div style="margin-top:0.5rem;">
                         <x-export-excel route="{{ route('quality-documents.library.export', ['module' => $module]) }}" />

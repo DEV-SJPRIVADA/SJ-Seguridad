@@ -284,7 +284,7 @@ return [
         'plantillas_word' => 'Plantillas Word',
         'cartas_notificacion' => 'Cartas Notificación',
         'inasistencias' => 'Inasistencias',
-        'documentos' => 'Biblioteca Calidad',
+        'documentos' => 'Listados Maestros Calidad',
         'mt_gi_11' => 'MT-GI-11',
         'matrices' => 'Matrices',
     ],
@@ -546,7 +546,7 @@ return [
     ],
 
     'quality_document_tabs' => [
-        'biblioteca' => 'Biblioteca',
+        'biblioteca' => 'Documentos',
         'mis_documentos' => 'Mis documentos',
         'administrar' => 'Administrar',
     ],

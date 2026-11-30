@@ -131,7 +131,7 @@ La plataforma web modular de SJ Seguridad se encuentra operativa y en crecimient
 ### 2.8 Documentos de Calidad
 | Aspecto | Estado | Novedad Ago |
 |---|---|---|
-| Biblioteca de documentos por área | ✅ Operativo | |
+| Listados Maestros Calidad por área | ✅ Operativo | |
 | Mis documentos (asignación personal) | ✅ Operativo | |
 | Administración (publicar, editar, inactivar) | ✅ Operativo | |
 | Tipos documentales (14 tipos: procedimiento, formato, etc.) | ✅ Operativo | |
