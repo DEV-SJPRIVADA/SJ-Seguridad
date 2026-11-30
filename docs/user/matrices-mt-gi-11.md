@@ -99,6 +99,13 @@ Si administras los catálogos, en la pestaña **Catálogos** puedes crear, renom
 
 Un valor **inactivo** deja de aparecer en los formularios, pero no se borra. Un valor **en uso** no se puede eliminar: desactívalo.
 
+## Correos que se envían
+
+- **Al registrar una solicitud** (de cualquier tipo: creación, actualización, eliminación o estandarización) llega un correo a los encargados de Calidad con el consecutivo, el documento, el proceso, el estado y la justificación.
+- **Cuando Calidad cambia el estado** de tu solicitud, te llega un correo a tu dirección con el estado anterior y el nuevo. Si en la edición no se cambia el estado, no se envía correo.
+
+Los correos de Calidad se configuran en **Administración → Configuración de notificaciones**, en el módulo **Calidad**, aviso *«Nueva solicitud de estandarización (MT-GI-11)»*. Si ese aviso no tiene correos asignados, el sistema usa el correo de respaldo que se muestra en esa misma pantalla.
+
 ## Preguntas frecuentes
 
 **¿Puedo crear una solicitud si solo tengo permiso de consulta?**
@@ -127,3 +134,6 @@ Quien tenga permiso de edición sobre esa solicitud (su autor o Calidad) desde e
 
 **No veo el tablero MT-GI-11.**
 Necesitas el permiso de tablero y al menos el de consulta. Pídelo al administrador.
+
+**No me llegó el correo de Calidad cuando alguien registró una solicitud.**
+Revisa en **Administración → Configuración de notificaciones** que el aviso *«Nueva solicitud de estandarización (MT-GI-11)»* tenga correos asignados y activos; si no tiene ninguno, el sistema envía al correo de respaldo de esa pantalla.

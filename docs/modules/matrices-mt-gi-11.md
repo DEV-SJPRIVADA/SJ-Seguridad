@@ -159,6 +159,18 @@ Se inyecta en `prepareForValidation()` del Form Request, de modo que un valor en
 
 `MtGi11AuditLogService` sobre `SystemAuditService` con `module = mt_gi_11` y `area = calidad`. Registra alta, actualización, eliminación, adjuntos, import y export. Configurado en `config/audit.php`.
 
+## Notificaciones por correo
+
+| Momento | Destinatarios | Mailable |
+| --- | --- | --- |
+| Alta de solicitud (cualquier tipo de solicitud) | Correos del aviso `calidad` / `mt_gi_11_solicitud_creada` en **Administración → Configuración de notificaciones**. Sin correos activos → `config('notifications.fallback_recipient')` | `MtGi11SolicitudCreadaMail` |
+| Cambio de estado en el formulario | Solo el **solicitante** (`created_by`) | `MtGi11EstadoCambiadoMail` |
+
+- Servicio: `App\Services\Calidad\MtGi11NotificationService` (inyectado en `MtGi11Service`).
+- El aviso de alta se dispara en `MtGi11Service::create()`, sin importar el `tipo_solicitud_id` (creación, actualización, eliminación, estandarización…).
+- El aviso al solicitante se dispara en `MtGi11Service::update()` **solo** si `estado_id` cambió; una edición de otros campos no envía correo. No aplica al import masivo.
+- Ambos Mailable implementan `ShouldQueue`. Los fallos de envío se escriben en el log (`warning`) y **no** interrumpen el guardado de la solicitud.
+
 ## Estructura de código
 
 ```
@@ -170,7 +182,9 @@ app/Http/Requests/Calidad/MtGi11/StoreMtGi11AdjuntosRequest.php
 app/Http/Requests/Calidad/MtGi11/ImportMtGi11Request.php
 app/Models/Calidad/{MtGi11Solicitud,MtGi11Adjunto,MtGi11Catalog,MtGi11Estado,...}.php
 app/Services/Access/MtGi11AccessService.php
-app/Services/Calidad/MtGi11{Datatable,Service,Adjunto,Catalog,Dashboard,Import,AuditLog}Service.php
+app/Services/Calidad/MtGi11{Datatable,Service,Adjunto,Catalog,Dashboard,Import,AuditLog,Notification}Service.php
+app/Mail/MtGi11{SolicitudCreada,EstadoCambiado}Mail.php
+resources/views/emails/calidad/mt-gi-11-{solicitud-creada,estado-cambiado}.blade.php
 app/Exports/MtGi11Export.php
 app/Exports/MtGi11ImportTemplateExport.php
 app/Traits/HasMtGi11Tabs.php
@@ -194,6 +208,7 @@ php artisan test --compact --filter=MtGi11
 | `MtGi11DatatableTest` | Buscador global, filtros, tope de filas, orden, series del dashboard |
 | `MtGi11ImportTest` | Import con catálogos por nombre, consecutivos repetidos y errores por fila |
 | `MtGi11CatalogTest` | CRUD de catálogos, código técnico, color, borrado protegido |
+| `MtGi11NotificationTest` | Aviso de alta a correos configurados (fallback si no hay), aviso al solicitante solo por cambio de estado |
 
 ## Control de cambios
 
@@ -208,3 +223,4 @@ php artisan test --compact --filter=MtGi11
 | 2026-11-20 | Zona de adjuntos del formulario: el input nativo de archivo queda oculto y el único control visible es la etiqueta estilizada, con el nombre de los archivos elegidos. |
 | 2026-11-23 | `mt_gi_11.matriz.view` habilita **crear** solicitudes (`canCreate`); editar, eliminar, importar y nueva versión siguen con `matriz.edit`. El consecutivo del alta pasa a ser **opcional** (se autogenera `MT-GI-11-{id}` si va vacío) y la sección **Estandarización** solo se muestra con `matriz.edit` o `view_all`. |
 | 2026-11-23 | El campo **Estado** se mueve dentro de la sección **Estandarización**. Con el estado **GESTIONADO** (detectado por código o nombre) todos los campos de la solicitud pasan a obligatorios en alta, edición e import; los adjuntos siguen opcionales. |
+| 2026-11-30 | Notificaciones por correo: el alta avisa a los correos configurables en Admin → Notificaciones (módulo `calidad`, aviso `mt_gi_11_solicitud_creada`, cualquier tipo de solicitud, con fallback) y el cambio de estado avisa solo al solicitante. |

@@ -19,6 +19,7 @@ final class MtGi11Service
     public function __construct(
         private readonly MtGi11AdjuntoService $adjuntos,
         private readonly MtGi11AuditLogService $audit,
+        private readonly MtGi11NotificationService $notifications,
     ) {}
 
     /**
@@ -52,6 +53,9 @@ final class MtGi11Service
 
         $this->audit->logModelChange('create', $solicitud, null, $this->snapshot($solicitud), $userId);
 
+        // Aviso a Calidad en cualquier alta, sin importar el tipo de solicitud.
+        $this->notifications->notifySolicitudCreada($solicitud);
+
         return $solicitud->load($this->relations());
     }
 
@@ -71,6 +75,10 @@ final class MtGi11Service
     public function update(MtGi11Solicitud $solicitud, array $data, array $files, int $userId): MtGi11Solicitud
     {
         $before = $this->snapshot($solicitud);
+
+        // Estado previo con su etiqueta: solo se avisa al solicitante si cambia.
+        $estadoAnteriorLabel = (string) ($solicitud->estado?->name ?? '');
+        $estadoAnteriorId = (int) $solicitud->estado_id;
 
         DB::transaction(function () use ($solicitud, $data, $files, $userId): void {
             $payload = Arr::only($data, $this->fillableKeys());
@@ -92,6 +100,19 @@ final class MtGi11Service
         $solicitud->refresh();
 
         $this->audit->logModelChange('update', $solicitud, $before, $this->snapshot($solicitud), $userId);
+
+        // Solo cuando el estado cambia: se avisa al solicitante del registro.
+        if ((int) $solicitud->estado_id !== $estadoAnteriorId) {
+            // Recarga la relación: `refresh()` no debe dejar el estado viejo.
+            $solicitud->unsetRelation('estado');
+            $solicitud->load('estado');
+
+            $this->notifications->notifyEstadoCambiado(
+                $solicitud,
+                $estadoAnteriorLabel !== '' ? $estadoAnteriorLabel : '—',
+                (string) ($solicitud->estado?->name ?? '—'),
+            );
+        }
 
         return $solicitud->load($this->relations());
     }

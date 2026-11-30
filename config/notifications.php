@@ -7,6 +7,7 @@ return [
         'purchase_requests' => 'Solicitudes de compra',
         'supplies' => 'Suministros',
         'development_requests' => 'Solicitudes de desarrollo',
+        'calidad' => 'Calidad',
     ],
 
     'fallback_recipient' => 'desarrollo.tic@sjsp.com.co',
@@ -33,6 +34,9 @@ return [
         ],
         'development_requests' => [
             'development_request_message',
+        ],
+        'calidad' => [
+            'mt_gi_11_solicitud_creada',
         ],
     ],
 ];

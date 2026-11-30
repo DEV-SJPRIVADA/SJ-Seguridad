@@ -32,8 +32,17 @@ Tras agregar o quitar un correo, el redirect conserva contexto (`?module=&type=#
 | `requisitions` | `new_requisition` | Nueva requisicion de personal |
 | `requisitions` | `requisition_additional` | Destinatarios adicionales (alta normal + cambio de estado en Gestion); no se envia si tipo de cliente es Administrativos |
 | `comercial` | `documentation_expiring` | Digest diario documentacion comercial por vencer o vencida (checklist) |
+| `calidad` | `mt_gi_11_solicitud_creada` | Correos de Calidad avisados al registrar una solicitud de estandarización MT-GI-11 (cualquier tipo de solicitud) |
 
 Resolucion de destinatarios: `NotificationConfigService::recipientEmails($module, $slug)`. Sin correos activos asignados → fallback `config('notifications.fallback_recipient')`.
+
+## Calidad — solicitudes MT-GI-11
+
+- Alta: `MtGi11Service::create()` → `MtGi11NotificationService::notifySolicitudCreada()` → `MtGi11SolicitudCreadaMail` a los correos del aviso `calidad` / `mt_gi_11_solicitud_creada`.
+- Cambio de estado: `MtGi11Service::update()` → `MtGi11NotificationService::notifyEstadoCambiado()` → `MtGi11EstadoCambiadoMail` al solicitante (`created_by`).
+- Ambos Mailable son `ShouldQueue`; los fallos se registran en el log y no bloquean el guardado.
+
+Ver [`matrices-mt-gi-11.md`](matrices-mt-gi-11.md).
 
 ## Rutas de mutacion
 
@@ -57,3 +66,4 @@ Ver [`matriz-clientes.md`](matriz-clientes.md).
 | Fecha | Cambio |
 | --- | --- |
 | 2026-08-03 | Rediseño UX: KPIs, grid modulos, maestro-detalle, chips, busqueda/filtros y redirect con contexto. |
+| 2026-11-30 | Nuevo modulo configurable **Calidad** con el aviso `mt_gi_11_solicitud_creada` (alta de solicitudes de estandarización MT-GI-11). |
