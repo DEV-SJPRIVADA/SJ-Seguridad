@@ -12,8 +12,10 @@ use App\Services\QualityDocuments\QualityDocumentAuditLogService;
 use App\Support\DisplayDate;
 use App\Traits\HasQualityDocumentTabs;
 use App\Traits\ValidatesModule;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -51,50 +53,62 @@ class QualityDocumentController extends Controller
         ]);
     }
 
-    public function libraryIndex(string $module): View
+    public function libraryIndex(Request $request, string $module): View
     {
         $this->abortIfUnknownModule($module);
         $this->authorizeModuleAccess($module);
 
-        $documents = QualityDocument::query()
-            ->active()
-            ->forArea($module)
-            ->with('uploader')
-            ->latest()
-            ->get();
+        $filters = $this->documentFilters($request);
+
+        $documents = $this->documentsQuery($filters, areaKey: $module, onlyActive: true)->get();
 
         return view('modules.quality-documents.library.index', [
             'module' => $module,
             'documents' => $documents,
+            'filters' => $filters,
+            'hasActiveFilters' => $this->hasFilters($filters),
+            'filterCatalogs' => $this->filterCatalogs(),
+            'exportUrl' => route('quality-documents.library.export', array_filter([
+                'module' => $module,
+            ] + $this->filterQuery($filters), fn ($value) => $value !== null && $value !== '')),
             'subTabs' => $this->getQualityDocumentSubTabs($module),
         ]);
     }
 
-    public function adminIndex(string $module): View
+    public function adminIndex(Request $request, string $module): View
     {
         $this->abortIfUnknownModule($module);
         $this->authorizeManage($module);
 
-        $documents = QualityDocument::query()
-            ->with(['uploader', 'areas'])
-            ->latest()
+        $filters = $this->documentFilters($request, forAdmin: true);
+
+        // Administración ve todas las áreas y también los documentos inactivos.
+        $documents = $this->documentsQuery($filters, areaKey: null, onlyActive: false)
+            ->with('areas')
             ->get();
 
         return view('modules.quality-documents.admin.index', [
             'module' => $module,
             'documents' => $documents,
+            'filters' => $filters,
+            'hasActiveFilters' => $this->hasFilters($filters),
+            'filterCatalogs' => $this->filterCatalogs(includeAdminFilters: true),
+            'exportUrl' => route('quality-documents.admin.export', array_filter([
+                'module' => $module,
+            ] + $this->filterQuery($filters), fn ($value) => $value !== null && $value !== '')),
             'subTabs' => $this->getQualityDocumentSubTabs($module),
         ]);
     }
 
-    public function adminExport(string $module): StreamedResponse
+    public function adminExport(Request $request, string $module): StreamedResponse
     {
         $this->abortIfUnknownModule($module);
         $this->authorizeManage($module);
 
-        $documents = QualityDocument::query()
-            ->with(['uploader', 'areas', 'assignedUsers.user'])
-            ->latest()
+        $filters = $this->documentFilters($request, forAdmin: true);
+
+        $documents = $this->documentsQuery($filters, areaKey: null, onlyActive: false)
+            ->with(['areas', 'assignedUsers.user'])
             ->get();
 
         $columns = [
@@ -114,30 +128,35 @@ class QualityDocumentController extends Controller
         $this->auditLogService->logEvent(
             eventType: 'export',
             action: 'admin_excel',
-            metadata: ['row_count' => $documents->count()],
+            metadata: [
+                'row_count' => $documents->count(),
+                'filters' => $this->filterQuery($filters),
+            ],
         );
 
         return (new BaseExport($documents, $columns, 'documentos_calidad_'.now()->format('Y-m-d').'.xlsx', 'Documentos de Calidad'))->download();
     }
 
-    public function libraryExport(string $module): StreamedResponse
+    public function libraryExport(Request $request, string $module): StreamedResponse
     {
         $this->abortIfUnknownModule($module);
         $this->authorizeModuleAccess($module);
 
-        $documents = QualityDocument::query()
-            ->active()
-            ->forArea($module)
-            ->with('uploader')
-            ->latest()
-            ->get();
+        $filters = $this->documentFilters($request);
+
+        $documents = $this->documentsQuery($filters, areaKey: $module, onlyActive: true)->get();
 
         $columns = [
             ['key' => 'code', 'label' => 'Código'],
             ['key' => 'title', 'label' => 'Título'],
             ['key' => fn ($d) => $d->processLabel(), 'label' => 'Proceso'],
             ['key' => fn ($d) => $d->documentTypeLabel(), 'label' => 'Tipo documento'],
+            ['key' => fn ($d) => $d->originLabel(), 'label' => 'Origen'],
+            ['key' => fn ($d) => $d->documentStatusLabel(), 'label' => 'Estado doc.'],
+            ['key' => fn ($d) => $d->activityStatusLabel(), 'label' => 'Estado act.'],
+            ['key' => 'current_version', 'label' => 'Versión'],
             ['key' => fn ($d) => $d->isFile() ? 'Archivo' : 'Enlace', 'label' => 'Recurso'],
+            ['key' => fn ($d) => DisplayDate::date($d->last_updated_at), 'label' => 'Últ. actualización'],
             ['key' => fn ($d) => DisplayDate::date($d->created_at), 'label' => 'Publicado'],
         ];
 
@@ -147,6 +166,7 @@ class QualityDocumentController extends Controller
             metadata: [
                 'row_count' => $documents->count(),
                 'area' => $module,
+                'filters' => $this->filterQuery($filters),
             ],
         );
 
@@ -441,6 +461,183 @@ class QualityDocumentController extends Controller
 
         $user = auth()->user();
         abort_unless($user instanceof User && $document->isAssignedToUser($user->id), 403);
+    }
+
+    /**
+     * Normaliza los filtros GET de documentos (biblioteca y administración).
+     * En administración se agregan los filtros exclusivos de esa vista.
+     *
+     * @return array<string, string>
+     */
+    private function documentFilters(Request $request, bool $forAdmin = false): array
+    {
+        // La closure necesita `use ($request)`: no hereda el scope del método.
+        $catalogValue = function (string $key, string $catalog) use ($request): string {
+            $value = trim($this->scalarQuery($request, $key));
+
+            return $value !== '' && array_key_exists($value, config("quality-documents.{$catalog}", [])) ? $value : '';
+        };
+
+        $resource = trim($this->scalarQuery($request, 'resource'));
+
+        $filters = [
+            'q' => trim($this->scalarQuery($request, 'q')),
+            'process_key' => $catalogValue('process_key', 'processes'),
+            'document_type' => $catalogValue('document_type', 'types'),
+            'origin' => $catalogValue('origin', 'origins'),
+            'document_status' => $catalogValue('document_status', 'document_statuses'),
+            'activity_status' => $catalogValue('activity_status', 'activity_statuses'),
+            'resource' => in_array($resource, [QualityDocument::TYPE_FILE, QualityDocument::TYPE_LINK], true) ? $resource : '',
+            'updated_from' => $this->normalizeFilterDate($this->scalarQuery($request, 'updated_from')),
+            'updated_to' => $this->normalizeFilterDate($this->scalarQuery($request, 'updated_to')),
+        ];
+
+        if (! $forAdmin) {
+            return $filters;
+        }
+
+        // Filtros propios de Administrar: área con acceso y estado activo/inactivo.
+        $area = trim($this->scalarQuery($request, 'area_key'));
+        $active = trim($this->scalarQuery($request, 'is_active'));
+
+        return $filters + [
+            'area_key' => array_key_exists($area, config('access.areas', [])) ? $area : '',
+            'is_active' => in_array($active, ['1', '0'], true) ? $active : '',
+        ];
+    }
+
+    /**
+     * Catálogos de los filtros. `includeAdminFilters` agrega áreas y estado activo.
+     *
+     * @return array<string, array<string, string>>
+     */
+    private function filterCatalogs(bool $includeAdminFilters = false): array
+    {
+        $catalogs = [
+            'processes' => config('quality-documents.processes', []),
+            'types' => config('quality-documents.types', []),
+            'origins' => config('quality-documents.origins', []),
+            'document_statuses' => config('quality-documents.document_statuses', []),
+            'activity_statuses' => config('quality-documents.activity_statuses', []),
+            'resources' => [
+                QualityDocument::TYPE_FILE => 'Archivo',
+                QualityDocument::TYPE_LINK => 'Enlace',
+            ],
+        ];
+
+        if ($includeAdminFilters) {
+            $catalogs['areas'] = config('access.areas', []);
+            $catalogs['active'] = [
+                '1' => 'Activo',
+                '0' => 'Inactivo',
+            ];
+        }
+
+        return $catalogs;
+    }
+
+    /**
+     * Valor escalar del query string; arreglos u objetos se ignoran (evita ruido en filtros).
+     */
+    private function scalarQuery(Request $request, string $key): string
+    {
+        $value = $request->query($key);
+
+        return is_scalar($value) ? (string) $value : '';
+    }
+
+    /**
+     * Fecha Y-m-d válida y real (checkdate) para filtros; cualquier otro valor se descarta.
+     */
+    private function normalizeFilterDate(mixed $value): string
+    {
+        $value = is_scalar($value) ? trim((string) $value) : '';
+
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $parts) !== 1) {
+            return '';
+        }
+
+        return checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]) ? $value : '';
+    }
+
+    /**
+     * Filtros con valor, listos para query string (export y paginación).
+     *
+     * @param  array<string, string>  $filters
+     * @return array<string, string>
+     */
+    private function filterQuery(array $filters): array
+    {
+        return array_filter($filters, fn ($value) => $value !== null && $value !== '');
+    }
+
+    /**
+     * @param  array<string, string>  $filters
+     */
+    private function hasFilters(array $filters): bool
+    {
+        return $this->filterQuery($filters) !== [];
+    }
+
+    /**
+     * Documentos con los filtros aplicados.
+     *
+     * @param  array<string, string>  $filters
+     * @param  string|null  $areaKey  Área a la que se limita (null = todas, solo administración)
+     * @param  bool  $onlyActive  La biblioteca solo muestra publicados activos
+     * @return Builder<QualityDocument>
+     */
+    private function documentsQuery(array $filters, ?string $areaKey, bool $onlyActive): Builder
+    {
+        $query = QualityDocument::query()->with('uploader');
+
+        if ($onlyActive) {
+            $query->active();
+        }
+
+        if ($areaKey !== null) {
+            $query->forArea($areaKey);
+        }
+
+        if (($filters['area_key'] ?? '') !== '') {
+            $query->forArea($filters['area_key']);
+        }
+
+        if (($filters['is_active'] ?? '') !== '') {
+            $query->where('is_active', $filters['is_active'] === '1');
+        }
+
+        if ($filters['q'] !== '') {
+            $term = '%'.$filters['q'].'%';
+
+            $query->where(function (Builder $inner) use ($term): void {
+                $inner->where('title', 'like', $term)
+                    ->orWhere('code', 'like', $term)
+                    ->orWhere('description', 'like', $term)
+                    ->orWhere('original_name', 'like', $term)
+                    ->orWhere('current_version', 'like', $term);
+            });
+        }
+
+        foreach (['process_key', 'document_type', 'origin', 'document_status', 'activity_status'] as $column) {
+            if ($filters[$column] !== '') {
+                $query->where($column, $filters[$column]);
+            }
+        }
+
+        if ($filters['resource'] !== '') {
+            $query->where('type', $filters['resource']);
+        }
+
+        if ($filters['updated_from'] !== '') {
+            $query->whereDate('last_updated_at', '>=', $filters['updated_from']);
+        }
+
+        if ($filters['updated_to'] !== '') {
+            $query->whereDate('last_updated_at', '<=', $filters['updated_to']);
+        }
+
+        return $query->latest();
     }
 
     private function syncAreas(QualityDocument $document, array $areaKeys): void

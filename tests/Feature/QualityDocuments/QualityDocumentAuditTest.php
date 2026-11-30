@@ -165,6 +165,34 @@ class QualityDocumentAuditTest extends TestCase
         $this->assertSame(1, $log->metadata['row_count']);
     }
 
+    public function test_admin_index_filters_by_area_and_active_state(): void
+    {
+        $manager = $this->qualityManager();
+        $active = $this->createDocument($manager, ['calidad'], true, 'Activo Calidad');
+        $inactive = $this->createDocument($manager, ['operaciones'], false, 'Inactivo Operaciones');
+
+        // Filtro por área: solo aparece el documento asignado a operaciones.
+        $this->actingAs($manager)
+            ->get(route('quality-documents.admin.index', ['module' => 'calidad', 'area_key' => 'operaciones']))
+            ->assertOk()
+            ->assertSee($inactive->title)
+            ->assertDontSee($active->title);
+
+        // Filtro por publicación: solo activos.
+        $this->actingAs($manager)
+            ->get(route('quality-documents.admin.index', ['module' => 'calidad', 'is_active' => '1']))
+            ->assertOk()
+            ->assertSee($active->title)
+            ->assertDontSee($inactive->title);
+
+        // Sin filtros, administración ve activos e inactivos de todas las áreas.
+        $this->actingAs($manager)
+            ->get(route('quality-documents.admin.index', ['module' => 'calidad']))
+            ->assertOk()
+            ->assertSee($active->title)
+            ->assertSee($inactive->title);
+    }
+
     public function test_audit_disabled_skips_quality_document_writes(): void
     {
         Config::set('audit.enabled', false);

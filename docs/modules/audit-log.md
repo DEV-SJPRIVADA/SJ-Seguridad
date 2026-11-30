@@ -255,8 +255,8 @@ Ver FEAT-021. Escritura via `Indicadores\AuditLogService`. Eventos `info`: `admi
 | `document` | `activate` | `toggleStatus` false→true | `QualityDocument` | `metadata`: code |
 | `document` | `deactivate` | `toggleStatus` true→false | `QualityDocument` | idem |
 | `document` | `delete` | `QualityDocumentController::destroy` | `QualityDocument` | `metadata`: code, title |
-| `export` | `admin_excel` | `QualityDocumentController::adminExport` | — | `metadata`: row_count |
-| `export` | `library_excel` | `QualityDocumentController::libraryExport` | — | `metadata`: row_count, area module param |
+| `export` | `admin_excel` | `QualityDocumentController::adminExport` | — | `metadata`: row_count, filters aplicados |
+| `export` | `library_excel` | `QualityDocumentController::libraryExport` | — | `metadata`: row_count, area module param, filters aplicados |
 | `export` | `mine_excel` | `QualityDocumentController::mineExport` | — | `metadata`: row_count |
 
 **No registrar:** GET listados/biblioteca; `download`, `openLink`, `downloadMine`, `openMine`.

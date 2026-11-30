@@ -41,21 +41,29 @@ Tipos de recurso: archivo (Word/Excel) o enlace externo.
 1. Seleccione su area en el menu principal si aplica.
 2. Abra el tablero **Documentos**.
 3. Entre a **Biblioteca**.
-4. Busque el documento y use **Descargar** o **Abrir enlace** segun el tipo.
+4. Use el panel **Filtros**: en la primera franja están búsqueda libre, proceso, tipo, recurso, origen y el rango de fechas de última actualización.
+5. En la segunda franja, **Estado documento** y **Estado actividad** son botones: al pulsar uno el filtro se aplica de inmediato (el botón queda resaltado).
+6. Pulse la lupa para aplicar los campos de la primera franja y la equis para limpiar todo.
+6. Busque el documento y use **Descargar** o **Abrir enlace** segun el tipo.
+
+El boton de **Exportar Excel** de la biblioteca descarga exactamente lo que quedo filtrado.
 
 ### Ver mis documentos asignados
 
 1. En el tablero Documentos, abra **Mis documentos** (visible si tiene asignaciones directas).
 2. Descargue o abra el recurso.
 
-### Publicar un documento (Calidad)
+### Administrar documentos (Calidad)
 
 1. Entre al area **Calidad** y abra Documentos → **Administrar**.
-2. Pulse **Crear documento**.
-3. Complete codigo, nombre, proceso, tipo, origen, estados y version.
-4. Suba archivo o indique URL externa.
-5. Marque las **areas** y/o **usuarios** que pueden verlo.
-6. Guarde. El documento activo aparecera en las bibliotecas correspondientes.
+2. Use el panel **Filtros** para acotar por busqueda, area con acceso, proceso, tipo, recurso, origen, rango de fechas, estado documental, estado de actividad y publicacion (activo/inactivo). Los botones de estado se aplican al pulsarlos.
+3. Pulse **Nuevo documento**.
+4. Complete codigo, nombre, proceso, tipo, origen, estados y version.
+5. Suba archivo o indique URL externa.
+6. Marque las **areas** y/o **usuarios** que pueden verlo.
+7. Guarde. El documento activo aparecera en las bibliotecas correspondientes.
+
+El boton de **Exportar Excel** descarga exactamente los documentos que quedaron filtrados.
 
 ### Editar o inactivar
 
@@ -69,3 +77,4 @@ Tipos de recurso: archivo (Word/Excel) o enlace externo.
 | --- | --- | --- | --- |
 | 1.0 | 2026-07-22 | Alineacion documental | Version inicial guia de usuario |
 | 1.1 | 2026-08-03 | Navegacion canonica | Documentos en area asignada y Calidad (no repetido en todas las areas) |
+| 1.2 | 2026-11-30 | Biblioteca con filtros | Panel de filtros (proceso, tipo, recurso, origen, estados, fechas) y export filtrado |

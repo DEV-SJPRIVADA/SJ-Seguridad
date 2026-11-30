@@ -58,6 +58,30 @@ Permitir al director de Calidad publicar documentos (Word/Excel) o enlaces exter
 - Documentos inactivos no aparecen en bibliotecas de area.
 - La biblioteca filtra por el `{module}` de la URL (area del tablero activo).
 
+### Filtros de documentos (Biblioteca y Administrar)
+
+Ambas pestanas comparten el partial [`partials/filters.blade.php`](c:/laragon/www/SJSEGURIDAD/resources/views/modules/quality-documents/partials/filters.blade.php) y aceptan filtros por query string (GET), que se conservan en el export Excel.
+
+| Parametro | Tipo | Biblioteca | Administrar |
+| --- | --- | --- | --- |
+| `q` | texto | Si | Si |
+| `process_key` | catalogo `quality-documents.processes` | Si | Si |
+| `document_type` | catalogo `quality-documents.types` | Si | Si |
+| `origin` | catalogo `quality-documents.origins` | Si | Si |
+| `document_status` | catalogo `quality-documents.document_statuses` | Si | Si |
+| `activity_status` | catalogo `quality-documents.activity_statuses` | Si | Si |
+| `resource` | `file` / `link` | Si | Si |
+| `updated_from` / `updated_to` | fecha `Y-m-d` | Si | Si |
+| `area_key` | area de `access.areas` | — | Si |
+| `is_active` | `1` / `0` | — (siempre activos) | Si |
+
+- `q` busca en codigo, titulo, descripcion, nombre de archivo original y version (`LIKE %…%`).
+- Valores fuera de catalogo, fechas invalidas y query params no escalares se descartan sin romper el listado.
+- La biblioteca **no** amplia visibilidad: siempre parte de `active()` + `forArea({module})`. Administrar ve **todas las areas**, incluidos los inactivos.
+- El boton de exportar hereda los filtros activos (mismo query string) en ambas pestanas.
+- Layout: primera franja con Buscar, (Area), Proceso, Tipo, Recurso, Origen, Actualizado desde/hasta y Filtrar/Limpiar. Segunda franja con `document_status`, `activity_status` y —en Administrar— `is_active`, como **botones tipo pill** (radios dentro del mismo formulario) que se aplican al elegirlos.
+- Estilos en `resources/css/areas/calidad/124-calidad-documentos-biblioteca.css` (clases `calidad-documentos-*`), compartidos por Biblioteca y Administrar.
+
 ## Rutas
 
 Definidas en [`routes/modules/quality-documents.php`](c:/laragon/www/SJSEGURIDAD/routes/modules/quality-documents.php):
@@ -66,6 +90,7 @@ Definidas en [`routes/modules/quality-documents.php`](c:/laragon/www/SJSEGURIDAD
 - `GET /quality-documents/{module}/mis-documentos/{document}/descargar`
 - `GET /quality-documents/{module}/mis-documentos/{document}/abrir`
 - `GET /quality-documents/{module}/biblioteca`
+- `GET /quality-documents/{module}/biblioteca/exportar`
 - `GET /quality-documents/{module}/biblioteca/{document}/descargar`
 - `GET /quality-documents/{module}/biblioteca/{document}/abrir`
 - `GET /quality-documents/{module}/administrar`
@@ -106,10 +131,28 @@ Visibilidad por area: `access.areas`
 - Requests: `app/Http/Requests/QualityDocuments/`
 - Vistas: `resources/views/modules/quality-documents/`
 - Trait de pestanas: [`app/Traits/HasQualityDocumentTabs.php`](c:/laragon/www/SJSEGURIDAD/app/Traits/HasQualityDocumentTabs.php)
+- Seeder demo: `database/seeders/QualityDocumentDemoSeeder.php` · comando `calidad:seed-demo`
+- CSS biblioteca: `resources/css/areas/calidad/124-calidad-documentos-biblioteca.css`
 
 ## Pruebas
 
 - [`tests/Feature/QualityDocumentModuleTest.php`](c:/laragon/www/SJSEGURIDAD/tests/Feature/QualityDocumentModuleTest.php)
+- [`tests/Feature/QualityDocumentLibraryFiltersTest.php`](c:/laragon/www/SJSEGURIDAD/tests/Feature/QualityDocumentLibraryFiltersTest.php) — filtros de biblioteca + seeder demo
+
+## Datos de prueba (biblioteca Gestión Humana)
+
+Seeder idempotente con 16 documentos de ejemplo asignados al area `gestion_humana` (uno inactivo a proposito):
+
+```bash
+php artisan calidad:seed-demo --force
+```
+
+- Clase: `Database\Seeders\QualityDocumentDemoSeeder`
+- Comando: `App\Console\Commands\SeedQualityDocumentDemoDataCommand` (`calidad:seed-demo`)
+- Busca por `code` (`updateOrCreate`), asi que puede ejecutarse varias veces sin duplicar.
+- Los documentos son enlaces (`type = link`); la biblioteca los muestra con el boton **Abrir enlace**.
+- Textos libres (titulo, descripcion, retencion, disposicion) se guardan en MAYUSCULAS; las claves de catalogo quedan intactas.
+- No se registra en `DatabaseSeeder`: se ejecuta a demanda en local/demo.
 
 ## Riesgos
 
