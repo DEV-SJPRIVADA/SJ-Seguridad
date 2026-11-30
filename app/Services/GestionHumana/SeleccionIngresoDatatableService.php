@@ -92,7 +92,7 @@ final class SeleccionIngresoDatatableService
     private function applyOrdering(Builder $query, Request $request): void
     {
         if (! $request->has('order.0.column')) {
-            $query->orderByDesc('fecha_ingreso')->orderByDesc('id');
+            $this->applyDefaultOrder($query);
 
             return;
         }
@@ -111,8 +111,18 @@ final class SeleccionIngresoDatatableService
             13 => $query->orderBy('blood_type_name', $direction),
             15 => $query->orderBy('referido', $direction),
             16 => $query->orderBy('jefe_ope', $direction),
-            default => $query->orderByDesc('fecha_ingreso')->orderByDesc('id'),
+            default => $this->applyDefaultOrder($query),
         };
+    }
+
+    /**
+     * Orden por defecto del listado: registros creados más recientemente primero.
+     *
+     * @param  Builder<SeleccionIngreso>  $query
+     */
+    private function applyDefaultOrder(Builder $query): void
+    {
+        $query->orderByDesc('created_at')->orderByDesc('id');
     }
 
     /**

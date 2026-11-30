@@ -607,7 +607,8 @@
                     lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
                     pageLength: 10,
                     responsive: false,
-                    order: [[10, 'desc']],
+                    // Sin orden inicial: el servidor devuelve primero los ingresos registrados más recientes.
+                    order: [],
                     columnDefs: actionsIndex >= 0
                         ? [{ targets: [actionsIndex], orderable: false, searchable: false }]
                         : [],

@@ -383,6 +383,33 @@ class SeleccionIngresoTest extends TestCase
             ->assertJsonStructure(['draw', 'recordsTotal', 'recordsFiltered', 'data']);
     }
 
+    public function test_datatable_orders_newest_registered_first_by_default(): void
+    {
+        $viewer = $this->viewerUser();
+
+        // Registro "antiguo" con fecha de ingreso futura y registro nuevo sin fecha de ingreso:
+        // el listado debe priorizar el momento de registro, no la fecha de ingreso planificada.
+        $antiguo = SeleccionIngreso::factory()->create([
+            'document_number' => '9000000001',
+            'fecha_ingreso' => now()->addYear()->toDateString(),
+        ]);
+        $antiguo->forceFill(['created_at' => now()->subDays(10)])->save();
+
+        $nuevo = SeleccionIngreso::factory()->create([
+            'document_number' => '9000000002',
+            'fecha_ingreso' => null,
+        ]);
+        $nuevo->forceFill(['created_at' => now()])->save();
+
+        $data = $this->actingAs($viewer)
+            ->getJson(route('gestion-humana.seleccion.ingresos.datatable', ['draw' => 1]))
+            ->assertOk()
+            ->json('data');
+
+        $this->assertSame('9000000002', (string) ($data[0][0] ?? ''));
+        $this->assertSame('9000000001', (string) ($data[1][0] ?? ''));
+    }
+
     public function test_export_requires_view_permission(): void
     {
         $user = User::factory()->create(['must_change_password' => false]);

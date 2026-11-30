@@ -88,8 +88,9 @@ class SeleccionIngresoService
             $query->where('position_code', $positionCode);
         }
 
+        // Orden por defecto: ingresos registrados más recientes primero (no por fecha de ingreso planificada).
         if ($ordered) {
-            $query->orderByDesc('fecha_ingreso')->orderByDesc('id');
+            $query->orderByDesc('created_at')->orderByDesc('id');
         }
 
         return $query;

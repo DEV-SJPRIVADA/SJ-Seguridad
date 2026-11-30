@@ -109,6 +109,7 @@ Aplica al tablero **Selección** en **Gestión Humana**, con pestañas:
 
 | Version | Fecha | Autor | Descripcion del cambio |
 | --- | --- | --- | --- |
+| 1.12 | 2026-11-30 | Desarrollo | Ingresos: el listado abre con los **registros creados más recientemente primero** (antes se ordenaba por Fecha ingreso, por lo que un ingreso nuevo sin esa fecha quedaba al final). Puede seguir ordenando por cualquier columna haciendo clic en su encabezado; Fecha ingreso continúa disponible como orden manual. |
 | 1.11 | 2026-11-09 | Desarrollo | Dashboard de Selección renovado: título de página, **abre por defecto con el rango Mes actual**, rangos rápidos de fecha (Mes actual, Últimos 30 días, Año actual, Todo el histórico), tarjetas de indicadores clicables que abren el listado con los filtros aplicados, sello de última actualización y gráficos rediseñados (dona de estado con total al centro, top 8 de clientes y responsables, tendencia mensual). |
 | 1.10 | 2026-11-03 | Desarrollo | Ingreso: **Correo**, **Jefe ope asignado** y **Reemplaza a** ya no son obligatorios (se marcan «(opcional)» y pueden guardarse vacíos). Ya no es necesario tener jefes operativos en el catálogo para guardar un ingreso. El correo sigue siendo obligatorio en Examen ocupacional. |
 | 1.0 | 2026-09-22 | Documentador | Version inicial FEAT-035: tablero Selección (Dashboard, Ingreso, Examen ocupacional, Catálogos). |

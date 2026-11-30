@@ -71,6 +71,7 @@ Serie mensual en [`docs/informes/`](c:/laragon/www/SJSEGURIDAD/docs/informes/).
 | Periodo | Informe tecnico | Informe gerencial |
 | --- | --- | --- |
 | Octubre 2026 | [`informe-tecnico-2026-10.md`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-tecnico-2026-10.md) · [`DOCX`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-tecnico-statflow-2026-10.docx) | [`informe-gerencial-2026-10.md`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-gerencial-2026-10.md) · [`DOCX`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-gerencial-statflow-2026-10.docx) |
+| Noviembre 2026 | — | [`informe-gerencial-2026-11.md`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-gerencial-2026-11.md) · [`DOCX`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-gerencial-statflow-2026-11.docx) |
 | Cierre área GH (nov 2026) | [`cierre-observaciones-gestion-humana-2026-11-04.md`](c:/laragon/www/SJSEGURIDAD/docs/informes/cierre-observaciones-gestion-humana-2026-11-04.md) | [`cierre-operativo-gestion-humana-2026-11-04.md`](c:/laragon/www/SJSEGURIDAD/docs/informes/cierre-operativo-gestion-humana-2026-11-04.md) |
 | Entrega formal GH para Calidad (nov 2026) | [`informe-implementacion-gestion-humana-2026-11-10.md`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-implementacion-gestion-humana-2026-11-10.md) | — |
 | Septiembre 2026 | — | [`informe-gerencial-statflow-2026-09.docx`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-gerencial-statflow-2026-09.docx) |
