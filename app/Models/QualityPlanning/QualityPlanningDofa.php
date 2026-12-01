@@ -50,6 +50,11 @@ class QualityPlanningDofa extends Model
         return $this->belongsTo(User::class, 'created_by_user_id');
     }
 
+    public function assignees(): HasMany
+    {
+        return $this->hasMany(QualityPlanningDofaAssignee::class, 'dofa_id');
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(QualityPlanningDofaItem::class, 'dofa_id')->orderBy('sort');

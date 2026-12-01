@@ -15,7 +15,7 @@
             <h2 class="planeacion-estrategia-tabpanel__title">Matriz DOFA</h2>
             <p class="planeacion-estrategia-tabpanel__lead">Análisis interno (fortalezas y debilidades) y externo (oportunidades y amenazas) del periodo.</p>
         </div>
-        @if ($canEdit)
+        @if ($canManageHeader)
             <div class="planeacion-estrategia-tabpanel__actions">
                 @if ($errors->any())
                     <span class="status-pill status-pill--danger">Revise la línea ingresada</span>
@@ -59,7 +59,7 @@
                     </span>
                     <h3>{{ $label }}</h3>
                     <span class="planeacion-estrategia-matrix__count">{{ count($rows) }}</span>
-                    @if ($canEdit)
+                    @if ($canFill)
                         <button
                             type="button"
                             class="planeacion-estrategia-matrix__add"
@@ -72,15 +72,23 @@
                     @endif
                 </header>
 
-                @if (count($rows) === 0 && ! $canEdit)
+                @if (count($rows) === 0 && ! $canFill)
                     <p class="planeacion-estrategia-matrix__hint">{{ $meta['hint'] }}</p>
                 @endif
 
                 <ul class="planeacion-estrategia-matrix__list">
                     @forelse ($rows as $item)
+                        @php
+                            $canManageItem = $canViewAll || (int) $item->created_by_user_id === (int) auth()->id();
+                        @endphp
                         <li class="planeacion-estrategia-matrix__row">
-                            <span class="planeacion-estrategia-matrix__text">{{ $item->description }}</span>
-                            @if ($canEdit)
+                            <span class="planeacion-estrategia-matrix__text">
+                                {{ $item->description }}
+                                @if ($showAuthor && $item->createdBy)
+                                    <span class="planeacion-estrategia-author">{{ $item->createdBy->name }}</span>
+                                @endif
+                            </span>
+                            @if ($canManageItem)
                                 <form
                                     method="POST"
                                     action="{{ route('calidad.planeacion.estrategia.items.destroy', $item) }}"
@@ -101,7 +109,7 @@
                     @endforelse
                 </ul>
 
-                @if ($canEdit)
+                @if ($canFill)
                     {{-- Alta rápida de una línea en este cuadrante. --}}
                     <form
                         method="POST"

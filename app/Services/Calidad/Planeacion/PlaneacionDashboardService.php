@@ -5,7 +5,6 @@ namespace App\Services\Calidad\Planeacion;
 use App\Models\QualityPlanning\QualityPlanningIndicator;
 use App\Models\User;
 use App\Services\Access\PlaneacionEstrategicaAccessService;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class PlaneacionDashboardService
@@ -139,13 +138,8 @@ class PlaneacionDashboardService
             ->with(['versions', 'currentPublishedVersion', 'assignees.user'])
             ->orderBy('code');
 
-        if (! $this->access->canEditIndicadores($user)) {
-            $query->whereHas(
-                'assignees',
-                fn (Builder $assignees) => $assignees
-                    ->where('user_id', $user->id)
-                    ->where('can_consult', true),
-            );
+        if (! $this->access->canViewAll($user)) {
+            $query->where('created_by_user_id', $user->id);
         }
 
         return $query->get();

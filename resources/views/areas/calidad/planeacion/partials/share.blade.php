@@ -51,7 +51,7 @@
                     <div>
                         <h3 class="ficha-empleados-masivos-modal__title">Compartir indicador</h3>
                         <p class="ficha-empleados-masivos-modal__lead">
-                            Asigne usuarios o áreas completas. Todo asignado diligencia su propia captura; marque Consulta si debe ver el consolidado del equipo.
+                            Asigne usuarios o áreas. Todo asignado diligencia su propia captura del mes.
                         </p>
                     </div>
                 </div>

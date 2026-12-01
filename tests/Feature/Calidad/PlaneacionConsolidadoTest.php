@@ -90,24 +90,34 @@ class PlaneacionConsolidadoTest extends TestCase
         $other = $this->publishedIndicator('IND-OTH');
         $maria = $this->assignedCapturer($own, 'María Gómez');
         $pedro = $this->assignedCapturer($other, 'Pedro Ruiz');
-        $director = $this->assignedConsultant($own, 'Director Equipo');
-
         $this->actingAs($maria)
             ->post(route('calidad.planeacion.captura.store', $own), $this->capturePayload())
             ->assertRedirect();
 
-        $response = $this->actingAs($director)
+        $ficha = app(PlaneacionConsolidadoService::class)->ficha(
+            $own,
+            $this->editor,
+            2026,
+            4,
+            $pedro->id,
+            false,
+            null,
+        );
+        $capturerLabels = collect($ficha['capturador_options'])->pluck('label');
+        $this->assertTrue($capturerLabels->contains($maria->name));
+        $this->assertFalse($capturerLabels->contains($pedro->name));
+        $this->assertNull($ficha['capturador_id']);
+
+        $this->actingAs($this->editor)
             ->get(route('calidad.planeacion.indicadores.show', [
                 'indicator' => $own,
                 'year' => 2026,
                 'month' => 4,
                 'capturador_id' => $pedro->id,
             ]))
-            ->assertOk();
-
-        $response->assertSee($maria->name);
-        $response->assertDontSee($pedro->name);
-        $response->assertSee('90.00%');
+            ->assertOk()
+            ->assertSee($maria->name)
+            ->assertSee('90.00%');
     }
 
     public function test_capturer_without_consult_sees_own_ficha_without_selector(): void

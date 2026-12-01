@@ -2,6 +2,7 @@
 
 namespace App\Models\QualityPlanning;
 
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -21,6 +22,7 @@ class QualityPlanningStrategy extends Model
         'ends_on',
         'progress',
         'sort',
+        'created_by_user_id',
     ];
 
     /**
@@ -39,5 +41,10 @@ class QualityPlanningStrategy extends Model
     public function objective(): BelongsTo
     {
         return $this->belongsTo(QualityPlanningObjective::class, 'objective_id');
+    }
+
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_user_id');
     }
 }

@@ -15,30 +15,17 @@ final class PlaneacionIndicatorDatatableService
      * @param  array<string, mixed>  $filters
      * @return Builder<QualityPlanningIndicator>
      */
-    public function filteredQuery(array $filters, User $user, bool $canEdit, bool $ordered = true): Builder
+    public function filteredQuery(array $filters, User $user, bool $canViewAll, bool $canEdit, bool $ordered = true): Builder
     {
         $query = QualityPlanningIndicator::query()
             ->with(['versions', 'currentPublishedVersion']);
 
-        if (! $canEdit) {
-            $query->whereNull('archived_at')
-                ->where(function (Builder $inner) use ($user): void {
-                    $inner->whereHas(
-                        'assignees',
-                        fn (Builder $assignees) => $assignees
-                            ->where('user_id', $user->id)
-                            ->where('can_consult', true)
-                    );
+        if (! $canViewAll) {
+            $query->where('created_by_user_id', $user->id);
+        }
 
-                    if ($user->hasAssignedArea()) {
-                        $inner->orWhereHas(
-                            'areaAssignees',
-                            fn (Builder $areas) => $areas
-                                ->where('area_key', $user->area_key)
-                                ->where('can_consult', true)
-                        );
-                    }
-                });
+        if (! $canEdit) {
+            $query->whereNull('archived_at');
         }
 
         if ($ordered) {
@@ -91,13 +78,13 @@ final class PlaneacionIndicatorDatatableService
     /**
      * @param  array<string, mixed>  $filters
      */
-    public function respond(Request $request, array $filters, User $user, bool $canEdit): JsonResponse
+    public function respond(Request $request, array $filters, User $user, bool $canViewAll, bool $canEdit): JsonResponse
     {
         $draw = (int) $request->input('draw', 1);
         $start = max(0, (int) $request->input('start', 0));
         $length = (int) $request->input('length', 25);
 
-        $baseQuery = $this->filteredQuery($filters, $user, $canEdit, ordered: false);
+        $baseQuery = $this->filteredQuery($filters, $user, $canViewAll, $canEdit, ordered: false);
         $recordsTotal = (clone $baseQuery)->count();
 
         $query = clone $baseQuery;

@@ -2,6 +2,7 @@
 
 namespace App\Models\QualityPlanning;
 
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -24,6 +25,7 @@ class QualityPlanningDofaItem extends Model
         'quadrant',
         'description',
         'sort',
+        'created_by_user_id',
     ];
 
     /**
@@ -39,6 +41,11 @@ class QualityPlanningDofaItem extends Model
     public function dofa(): BelongsTo
     {
         return $this->belongsTo(QualityPlanningDofa::class, 'dofa_id');
+    }
+
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_user_id');
     }
 
     public function quadrantLabel(): string

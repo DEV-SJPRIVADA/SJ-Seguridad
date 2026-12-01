@@ -810,6 +810,26 @@
     gap: 0.4rem;
 }
 
+/* Autor del aporte en el consolidado de Calidad. */
+.planeacion-estrategia-author {
+    display: inline-flex;
+    margin-left: 0.4rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    background: var(--color-surface-muted, #f3f5f8);
+    color: var(--color-text-soft);
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    vertical-align: middle;
+}
+
+.planeacion-estrategia-contributor {
+    align-items: flex-end;
+    gap: 0.5rem;
+    max-width: 22rem;
+}
+
 @media (max-width: 1100px) {
     .planeacion-estrategia-hero {
         grid-template-columns: 1fr;

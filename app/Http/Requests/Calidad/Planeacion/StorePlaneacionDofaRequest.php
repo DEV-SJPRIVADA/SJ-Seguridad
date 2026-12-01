@@ -12,8 +12,18 @@ class StorePlaneacionDofaRequest extends FormRequest
     public function authorize(): bool
     {
         $user = $this->user();
+        if ($user === null) {
+            return false;
+        }
 
-        return $user !== null && app(PlaneacionEstrategicaAccessService::class)->canEditEstrategia($user);
+        $access = app(PlaneacionEstrategicaAccessService::class);
+        $dofa = $this->route('dofa');
+
+        if ($dofa instanceof QualityPlanningDofa) {
+            return $access->canManageDofaHeader($user);
+        }
+
+        return $access->canCreateDofa($user);
     }
 
     /**

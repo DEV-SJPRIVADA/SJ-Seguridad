@@ -92,30 +92,17 @@ class PlaneacionAssignmentTest extends TestCase
             ->assertRedirect();
 
         $consultant->refresh();
-        $this->assertTrue($consultant->can('planeacion.indicadores.view'));
-        $this->assertTrue($consultant->can('planeacion.dashboard.view'));
+        $this->assertFalse($consultant->can('planeacion.indicadores.view'));
+        $this->assertFalse($consultant->can('planeacion.dashboard.view'));
+        $this->assertTrue($consultant->can('planeacion.captura.edit'));
 
         $this->actingAs($consultant)
             ->get(route('calidad.planeacion.indicadores'))
-            ->assertOk();
-
-        $json = $this->actingAs($consultant)
-            ->getJson(route('calidad.planeacion.indicadores.datatable', [
-                'draw' => 1,
-                'start' => 0,
-                'length' => 25,
-            ]))
-            ->assertOk()
-            ->json();
-
-        $this->assertSame(1, $json['recordsFiltered']);
-        $this->assertStringContainsString('IND-OWN', $json['data'][0][0]);
-        $this->assertStringNotContainsString('IND-OTH', json_encode($json['data']));
+            ->assertForbidden();
 
         $this->actingAs($consultant)
             ->get(route('calidad.planeacion.indicadores.show', $own))
-            ->assertOk()
-            ->assertDontSee('aria-label="Compartir indicador"', false);
+            ->assertOk();
 
         $this->actingAs($consultant)
             ->get(route('calidad.planeacion.indicadores.show', $other))
@@ -233,8 +220,8 @@ class PlaneacionAssignmentTest extends TestCase
 
     public function test_area_assignment_can_grant_consult(): void
     {
-        $own = $this->makeIndicator('IND-OWN');
-        $other = $this->makeIndicator('IND-OTH');
+        $own = $this->publishIndicator($this->makeIndicator('IND-OWN'));
+        $this->publishIndicator($this->makeIndicator('IND-OTH'));
         $consultant = User::factory()->create([
             'area_key' => 'operaciones',
             'must_change_password' => false,
@@ -250,11 +237,15 @@ class PlaneacionAssignmentTest extends TestCase
             ->assertRedirect();
 
         $consultant->refresh();
-        $this->assertTrue($consultant->can('planeacion.indicadores.view'));
-        $this->assertTrue($consultant->can('planeacion.dashboard.view'));
+        $this->assertFalse($consultant->can('planeacion.indicadores.view'));
+        $this->assertTrue($consultant->can('planeacion.captura.edit'));
+
+        $this->actingAs($consultant)
+            ->get(route('calidad.planeacion.indicadores'))
+            ->assertForbidden();
 
         $json = $this->actingAs($consultant)
-            ->getJson(route('calidad.planeacion.indicadores.datatable', [
+            ->getJson(route('calidad.planeacion.captura.datatable', [
                 'draw' => 1,
                 'start' => 0,
                 'length' => 25,
@@ -279,5 +270,17 @@ class PlaneacionAssignmentTest extends TestCase
         ]);
 
         return $indicator;
+    }
+
+    private function publishIndicator(QualityPlanningIndicator $indicator): QualityPlanningIndicator
+    {
+        $version = $indicator->versions()->firstOrFail();
+        $version->update([
+            'status' => QualityPlanningIndicatorVersion::STATUS_PUBLISHED,
+            'published_at' => now(),
+        ]);
+        $indicator->update(['current_published_version_id' => $version->id]);
+
+        return $indicator->fresh(['versions', 'currentPublishedVersion']);
     }
 }

@@ -213,7 +213,7 @@ Cada area puede tener tableros internos definidos en `config/access.php`. Los ta
   - `inasistencias` — **Inasistencias** (`view.board.gestion_humana.inasistencias` + `inasistencias.view` / `inasistencias.edit`; `edit` implica `view`)
 - En area `calidad`, tablero de area unica:
   - `servicio_cliente` — **Servicio al cliente** (`view.board.calidad.servicio_cliente` + `servicio_cliente.fo_gi_22.view` / `edit` + `servicio_cliente.parameters.edit`). El dashboard no tiene permiso propio: lo abre quien puede ver FO-GI-22. `edit` implica `view`. El rol `administrador` recibe el paquete en el seeder; no hay permiso legado.
-  - `planeacion_estrategica` — **Planeación estratégica** (`view.board.calidad.planeacion_estrategica` + `planeacion.dashboard.view` + `planeacion.indicadores.view` / `edit` + `planeacion.captura.view` / `edit`). `edit` implica `view` en `PlaneacionEstrategicaAccessService`. El dashboard **tiene permiso propio** y **no** se deriva de `indicadores.view`. Al compartir un indicador con usuarios o áreas, el sistema otorga el mínimo (tablero + captura; si hay consulta, también `indicadores.view` y `dashboard.view`). Quien tiene `planeacion.indicadores.edit` no pierde permisos al quitarse de un indicador. El rol `administrador` recibe el paquete en el seeder; no hay permiso legado que migrar. El rol Spatie `director` de Compras no se usa.
+  - `planeacion_estrategica` — **Planeación estratégica** (`view.board.calidad.planeacion_estrategica` + `planeacion.dashboard.view` + `planeacion.indicadores.view` / `edit` + `planeacion.captura.view` / `edit` + `planeacion.estrategia.view` / `edit` + `planeacion.view_all`). `edit` implica `view`. El dashboard **tiene permiso propio**. Cada usuario ve **sus** indicadores (`created_by_user_id`); `planeacion.view_all` (Calidad) ve y gestiona todos. El DOFA es institucional: solo `view_all` crea la cabecera y la comparte; los asignados diligencian su aporte. Al compartir un indicador se otorga solo captura. Nunca se revoca `indicadores.edit` ni `view_all`. El rol `administrador` recibe el paquete (incluye `view_all`). Quien ya tenía `.edit` de indicadores o estrategia recibe `view_all` por migración.
   - `mt_gi_11` — **MT-GI-11** (`view.board.calidad.mt_gi_11` + `mt_gi_11.matriz.view` / `edit` + `mt_gi_11.view_all` + `mt_gi_11.parameters.edit`). Tablero **distinto** del módulo genérico `matrices` (FEAT-052). `edit` implica `view` en `MtGi11AccessService`. El dashboard **no** tiene permiso propio: se abre con `mt_gi_11.matriz.view`. `matriz.view` también permite **crear** solicitudes; sin `view_all` el usuario solo ve y edita sus propias solicitudes y `view_all` amplía el alcance a todas. La sección *Estandarización* solo aparece con `matriz.edit` o `view_all`. Ver [`modules/matrices-mt-gi-11.md`](modules/matrices-mt-gi-11.md).
 
 ### MT-GI-11 Matrices (Calidad)
@@ -244,15 +244,16 @@ Tablero **Planeación estratégica** con pestañas **Dashboard** | **Indicadores
 | --- | --- |
 | `view.board.calidad.planeacion_estrategica` | Ver tablero en sidebar Calidad |
 | `planeacion.dashboard.view` | Pestaña Dashboard (no se otorga al editar indicadores) |
-| `planeacion.indicadores.view` | Listar, consultar ficha y exportar Excel/PDF; sin `edit` = solo indicadores con `can_consult` |
-| `planeacion.indicadores.edit` | CRUD, versionar, publicar, compartir, archivar y restablecer; implica view |
+| `planeacion.indicadores.view` | Listar y consultar ficha de **los indicadores propios** |
+| `planeacion.indicadores.edit` | CRUD, versionar, publicar, compartir captura, archivar y restablecer **los propios**; implica view |
 | `planeacion.captura.view` | Pestaña **Mis indicadores**: sus indicadores y el estado del año |
 | `planeacion.captura.edit` | Guardar o reemplazar la captura propia; implica view |
-| `planeacion.estrategia.view` | Pestaña **Estrategia**: ver DOFA, objetivos y estrategias |
-| `planeacion.estrategia.edit` | Crear, editar y archivar DOFA, objetivos y estrategias; implica view |
+| `planeacion.estrategia.view` | Pestaña **Estrategia**: ver el DOFA compartido (aporte propio) |
+| `planeacion.estrategia.edit` | Diligenciar líneas, objetivos y estrategias del DOFA compartido; implica view |
+| `planeacion.view_all` | Calidad: ve y gestiona todos los indicadores y el consolidado del DOFA; crea y comparte la cabecera |
 
-- Labels Admin: `Planeación estratégica`, `Planeación: Dashboard`, `Planeación: Ver indicadores`, `Planeación: Editar indicadores`, `Planeación: Ver mis indicadores`, `Planeación: Capturar`, `Planeación: Ver estrategia`, `Planeación: Editar estrategia`.
-- Auto-grant captura: tablero + `captura.view` + `captura.edit`. Captura + consulta: lo anterior + `indicadores.view` + `dashboard.view`. Aplica a asignaciones directas y por área (`users.area_key`). Al quitar el último indicador asignado, revoca esos mínimos. Nunca revoca `planeacion.indicadores.edit`.
+- Labels Admin: `Planeación estratégica`, `Planeación: Dashboard`, `Planeación: Ver indicadores`, `Planeación: Editar indicadores`, `Planeación: Ver mis indicadores`, `Planeación: Capturar`, `Planeación: Ver estrategia`, `Planeación: Editar estrategia`, `Planeación: Ver todo (Calidad)`.
+- Auto-grant captura: tablero + `captura.view` + `captura.edit`. Auto-grant DOFA: tablero + `estrategia.view` + `estrategia.edit`. Al quitar la última asignación, revoca esos mínimos. Nunca revoca `planeacion.indicadores.edit` ni `planeacion.view_all`.
 - Suplencias: sin permisos nuevos. El suplente recibe el mínimo de captura y solo opera dentro del rango; la captura se atribuye al titular.
 - Detalle: [`modules/planeacion-estrategica.md`](modules/planeacion-estrategica.md).
 

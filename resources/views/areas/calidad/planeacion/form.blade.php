@@ -125,13 +125,13 @@
                                 </div>
                             </section>
 
-                            {{-- Medición: catálogo de procesos de documentos de calidad; frecuencia V1 mensual. --}}
+                            {{-- Medición: catálogo de procesos de documentos de calidad; frecuencia mensual, bimestral, trimestral, semestral o anual. --}}
                             <section class="req-form__section">
                                 <header class="req-form__section-head">
                                     <span class="req-form__section-step">2</span>
                                     <div>
                                         <h4 class="req-form__section-title">Medición</h4>
-                                        <p class="req-form__section-desc">Proceso, unidad, meta y valor crítico. La frecuencia en esta fase es mensual.</p>
+                                        <p class="req-form__section-desc">Proceso, unidad, meta y valor crítico. La frecuencia puede ser mensual, bimestral, trimestral, semestral o anual.</p>
                                     </div>
                                 </header>
 

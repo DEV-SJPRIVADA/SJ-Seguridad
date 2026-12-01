@@ -31,6 +31,7 @@ class PlaneacionBoardAccessTest extends TestCase
         $this->assertTrue($names->contains('planeacion.indicadores.edit'));
         $this->assertTrue($names->contains('planeacion.captura.view'));
         $this->assertTrue($names->contains('planeacion.captura.edit'));
+        $this->assertTrue($names->contains('planeacion.view_all'));
         $this->assertFalse($names->contains('view.board.gestion_humana.planeacion_estrategica'));
         $this->assertFalse($names->contains('view.board.operaciones.planeacion_estrategica'));
         $this->assertSame('Planeación estratégica', config('access.boards.planeacion_estrategica'));
@@ -76,6 +77,7 @@ class PlaneacionBoardAccessTest extends TestCase
         $this->assertTrue($admin->can('planeacion.dashboard.view'));
         $this->assertTrue($admin->can('planeacion.captura.view'));
         $this->assertTrue($admin->can('planeacion.captura.edit'));
+        $this->assertTrue($admin->can('planeacion.view_all'));
     }
 
     public function test_edit_implies_view_tabs_but_not_dashboard(): void

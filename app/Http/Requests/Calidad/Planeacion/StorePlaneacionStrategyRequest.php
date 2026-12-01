@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Calidad\Planeacion;
 
+use App\Models\QualityPlanning\QualityPlanningObjective;
+use App\Models\QualityPlanning\QualityPlanningStrategy;
 use App\Services\Access\PlaneacionEstrategicaAccessService;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -10,8 +12,22 @@ class StorePlaneacionStrategyRequest extends FormRequest
     public function authorize(): bool
     {
         $user = $this->user();
+        if ($user === null) {
+            return false;
+        }
 
-        return $user !== null && app(PlaneacionEstrategicaAccessService::class)->canEditEstrategia($user);
+        $access = app(PlaneacionEstrategicaAccessService::class);
+        $objective = $this->route('objective');
+        if ($objective instanceof QualityPlanningObjective) {
+            return $access->canAddStrategyToObjective($user, $objective);
+        }
+
+        $strategy = $this->route('strategy');
+        if ($strategy instanceof QualityPlanningStrategy) {
+            return $access->canManageContribution($user, $strategy->created_by_user_id !== null ? (int) $strategy->created_by_user_id : null);
+        }
+
+        return false;
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Calidad\Planeacion;
 
+use App\Models\QualityPlanning\QualityPlanningDofa;
 use App\Models\QualityPlanning\QualityPlanningDofaItem;
 use App\Services\Access\PlaneacionEstrategicaAccessService;
 use Illuminate\Foundation\Http\FormRequest;
@@ -15,8 +16,11 @@ class StorePlaneacionDofaItemRequest extends FormRequest
     public function authorize(): bool
     {
         $user = $this->user();
+        $dofa = $this->route('dofa');
 
-        return $user !== null && app(PlaneacionEstrategicaAccessService::class)->canEditEstrategia($user);
+        return $user !== null
+            && $dofa instanceof QualityPlanningDofa
+            && app(PlaneacionEstrategicaAccessService::class)->canFillDofa($user, $dofa);
     }
 
     /**

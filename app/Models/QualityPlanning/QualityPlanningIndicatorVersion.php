@@ -24,6 +24,14 @@ class QualityPlanningIndicatorVersion extends Model
 
     public const FREQUENCY_MONTHLY = 'monthly';
 
+    public const FREQUENCY_BIMONTHLY = 'bimonthly';
+
+    public const FREQUENCY_QUARTERLY = 'quarterly';
+
+    public const FREQUENCY_SEMIANNUAL = 'semiannual';
+
+    public const FREQUENCY_ANNUAL = 'annual';
+
     protected $table = 'quality_planning_indicator_versions';
 
     /**
@@ -124,10 +132,31 @@ class QualityPlanningIndicatorVersion extends Model
 
     public function frequencyLabel(): string
     {
-        return match ($this->frequency) {
+        return self::frequencyOptions()[$this->frequency] ?? (string) $this->frequency;
+    }
+
+    /**
+     * Catálogo de frecuencias de medición soportadas por el indicador.
+     *
+     * @return array<string, string> clave técnica => etiqueta legible
+     */
+    public static function frequencyOptions(): array
+    {
+        return [
             self::FREQUENCY_MONTHLY => 'Mensual',
-            default => (string) $this->frequency,
-        };
+            self::FREQUENCY_BIMONTHLY => 'Bimestral',
+            self::FREQUENCY_QUARTERLY => 'Trimestral',
+            self::FREQUENCY_SEMIANNUAL => 'Semestral',
+            self::FREQUENCY_ANNUAL => 'Anual',
+        ];
+    }
+
+    /**
+     * @return list<string> claves válidas para la regla de validación
+     */
+    public static function frequencyKeys(): array
+    {
+        return array_keys(self::frequencyOptions());
     }
 
     public function processLabel(): string

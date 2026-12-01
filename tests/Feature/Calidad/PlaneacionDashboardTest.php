@@ -29,27 +29,63 @@ class PlaneacionDashboardTest extends TestCase
         ]);
     }
 
-    public function test_consultant_does_not_see_unassigned_indicator_kpi(): void
+    public function test_owner_sees_only_own_published_indicators(): void
     {
         $this->travelTo(Carbon::parse('2026-04-10 09:00:00'));
-        $own = $this->publishedIndicator('IND-OWN');
-        $this->publishedIndicator('IND-OTH');
-        $consultant = $this->assignedConsultant($own, 'Director Equipo');
+        $this->publishedIndicator('IND-OWN');
 
-        $this->actingAs($consultant)
+        $other = User::factory()->create(['must_change_password' => false]);
+        $other->givePermissionTo([
+            'view.board.calidad.planeacion_estrategica',
+            'planeacion.indicadores.edit',
+            'planeacion.dashboard.view',
+        ]);
+        $this->actingAs($other)
+            ->post(route('calidad.planeacion.indicadores.store'), $this->indicatorPayload(['code' => 'IND-OTH']))
+            ->assertRedirect();
+        $otherIndicator = QualityPlanningIndicator::query()->where('code', 'IND-OTH')->firstOrFail();
+        $this->actingAs($other)
+            ->post(route('calidad.planeacion.indicadores.publish', $otherIndicator))
+            ->assertRedirect();
+
+        // El layout muestra session('status') con el código del último publish.
+        $this->flushSession();
+
+        $this->actingAs($this->editor)
             ->get(route('calidad.planeacion.dashboard', ['year' => 2026, 'month' => 4]))
             ->assertOk()
             ->assertSee('IND-OWN')
             ->assertDontSee('IND-OTH');
     }
 
-    public function test_editor_sees_all_published_indicators(): void
+    public function test_view_all_sees_every_published_indicator(): void
     {
         $this->travelTo(Carbon::parse('2026-04-10 09:00:00'));
         $this->publishedIndicator('IND-OWN');
-        $this->publishedIndicator('IND-OTH');
 
-        $this->actingAs($this->editor)
+        $other = User::factory()->create(['must_change_password' => false]);
+        $other->givePermissionTo([
+            'view.board.calidad.planeacion_estrategica',
+            'planeacion.indicadores.edit',
+            'planeacion.dashboard.view',
+        ]);
+        $this->actingAs($other)
+            ->post(route('calidad.planeacion.indicadores.store'), $this->indicatorPayload(['code' => 'IND-OTH']))
+            ->assertRedirect();
+        $otherIndicator = QualityPlanningIndicator::query()->where('code', 'IND-OTH')->firstOrFail();
+        $this->actingAs($other)
+            ->post(route('calidad.planeacion.indicadores.publish', $otherIndicator))
+            ->assertRedirect();
+
+        $calidad = User::factory()->create(['must_change_password' => false]);
+        $calidad->givePermissionTo([
+            'view.board.calidad.planeacion_estrategica',
+            'planeacion.indicadores.edit',
+            'planeacion.dashboard.view',
+            'planeacion.view_all',
+        ]);
+
+        $this->actingAs($calidad)
             ->get(route('calidad.planeacion.dashboard', ['year' => 2026, 'month' => 4]))
             ->assertOk()
             ->assertSee('IND-OWN')
@@ -86,30 +122,6 @@ class PlaneacionDashboardTest extends TestCase
             ->assertRedirect();
 
         return $indicator->fresh(['versions', 'currentPublishedVersion', 'assignees']);
-    }
-
-    private function assignedConsultant(QualityPlanningIndicator $indicator, string $name): User
-    {
-        $user = User::factory()->create([
-            'name' => $name,
-            'must_change_password' => false,
-        ]);
-        $assignees = $indicator->assignees()
-            ->get()
-            ->map(fn ($row): array => [
-                'user_id' => $row->user_id,
-                'can_consult' => (bool) $row->can_consult,
-            ])
-            ->all();
-        $assignees[] = ['user_id' => $user->id, 'can_consult' => true];
-
-        $this->actingAs($this->editor)
-            ->post(route('calidad.planeacion.indicadores.share', $indicator), [
-                'assignees' => $assignees,
-            ])
-            ->assertRedirect();
-
-        return $user->fresh();
     }
 
     /**

@@ -1,20 +1,23 @@
 # Planeación estratégica
 
-Tablero de Calidad para construir indicadores de gestión (campos + fórmula), publicarlos, compartirlos a usuarios sueltos y consultar la ficha anual tipo FT-OP-01. Tablas propias: **no** reutiliza `indicators` / `indicator_captures` de Operaciones.
+Tablero de Calidad para construir indicadores de gestión (campos + fórmula), publicarlos, compartirlos a capturadores y consultar la ficha anual tipo FT-OP-01. Cada usuario con `.edit` crea y ve **sus** indicadores; `planeacion.view_all` (Calidad) ve y gestiona todos. El DOFA es **institucional**: Calidad crea la cabecera (título, misión, visión) y la comparte; cada director diligencia su aporte en el mismo registro. Tablas propias: **no** reutiliza `indicators` / `indicator_captures` de Operaciones.
 
 **Feature:** FEAT-050 (fase 1, indicadores/captura/ficha) + FEAT-051 (pestaña **Estrategia**: DOFA, objetivos y estrategias). Fuera de alcance: PPTX, enlace de estrategias a indicadores y funciones de fórmula avanzadas (`SI()`, `MIN()`, etc.).
 
 ## Objetivo
 
-Que Calidad cree indicadores desde cero, los publique y los asigne a capturadores; que cada asignado diligencie su fila mensual; y que Calidad o un consultor del indicador vean el historial anual con consolidado **suma de campos + recálculo de fórmula**.
+Que cada área cree sus indicadores, los publique y los asigne a capturadores; que cada asignado diligencie su fila mensual; y que el dueño o Calidad (`planeacion.view_all`) vean el historial anual con consolidado **suma de campos + recálculo de fórmula**. En Estrategia, que Calidad fije un DOFA y los directores lo diligencien en la misma ficha.
 
 ## Alcance actual
 
 - Un tablero en el área `calidad`: **Planeación estratégica**. El dashboard es **pestaña**, no un segundo ítem del sidebar. No reutiliza `view.board.calidad.dashboard`.
 - Pestañas: Dashboard, Indicadores, Captura. La consulta de ficha se abre desde el listado (no hay pestaña extra).
-- Periodo V1: año + mes de calendario. Frecuencia: mensual. Sin Ajustes de periodos tipo Operaciones.
+- Periodo V1: año + mes de calendario. Sin Ajustes de periodos tipo Operaciones.
+- Frecuencia del indicador (catálogo `QualityPlanningIndicatorVersion::frequencyOptions()`): `monthly`, `bimonthly`, `quarterly`, `semiannual`, `annual` → Mensual, Bimestral, Trimestral, Semestral, Anual. Se guarda en `quality_planning_indicator_versions.frequency` y se muestra en la ficha/export. Es **descriptiva** en esta fase: la captura y el consolidado siguen siendo por mes de calendario.
 - Proceso: catálogo `quality-documents.processes`. Sin pestaña de catálogos propia.
-- Compartir: solo usuarios activos sueltos. Al asignar, el sistema otorga el acceso mínimo (no hace falta Admin en cada alta).
+- Indicadores: cada usuario con `.edit` ve solo los que **creó**. `planeacion.view_all` ve todos y puede editar/archivar lo ajeno.
+- Compartir indicadores: usuarios activos o áreas, **solo captura** (y suplencias). Ya no abre el catálogo ni el dashboard.
+- DOFA: solo `planeacion.view_all` crea la cabecera y la comparte. Los asignados diligencian líneas, objetivos y estrategias. Un solo registro; filtro **Todos / director** para Calidad.
 - Textos libres en MAYÚSCULAS UTF-8 (`UppercasesValidatedText` / `UppercaseFormText`). Excepciones: `code`, `formula`, `process_key`, operadores, unidad, frecuencia, claves de campo y números.
 - En Identidad, Calidad escribe **insumos para la medición** y **medición**; la ficha los muestra en esas celdas (ya no hay textos fijos).
 
@@ -34,22 +37,23 @@ Prefijo `calidad/planeacion`, nombre `calidad.planeacion.*`, middleware `auth`, 
 | GET | `/calidad/planeacion/indicadores/{indicator}` | `calidad.planeacion.indicadores.show` | Consulta del indicador (`canConsultIndicator`) |
 | GET | `/calidad/planeacion/indicadores/{indicator}/exportar-excel` | `calidad.planeacion.indicadores.export.excel` | Igual que la ficha |
 | GET | `/calidad/planeacion/indicadores/{indicator}/exportar-pdf` | `calidad.planeacion.indicadores.export.pdf` | Igual que la ficha |
-| GET | `/calidad/planeacion/indicadores/{indicator}/editar` | `calidad.planeacion.indicadores.edit` | `.edit` |
-| PATCH | `/calidad/planeacion/indicadores/{indicator}` | `calidad.planeacion.indicadores.update` | `.edit` |
-| POST | `/calidad/planeacion/indicadores/{indicator}/publicar` | `calidad.planeacion.indicadores.publish` | `.edit` |
-| POST | `/calidad/planeacion/indicadores/{indicator}/archivar` | `calidad.planeacion.indicadores.archive` | `.edit` |
-| POST | `/calidad/planeacion/indicadores/{indicator}/restablecer` | `calidad.planeacion.indicadores.restore` | `.edit` |
-| POST | `/calidad/planeacion/indicadores/{indicator}/compartir` | `calidad.planeacion.indicadores.share` | `.edit` (usuarios sueltos y áreas) |
-| POST | `/calidad/planeacion/indicadores/{indicator}/suplencias` | `calidad.planeacion.indicadores.substitutions.store` | `.edit` |
-| DELETE | `/calidad/planeacion/indicadores/{indicator}/suplencias/{substitution}` | `calidad.planeacion.indicadores.substitutions.destroy` | `.edit` |
-| GET | `/calidad/planeacion/estrategia` | `calidad.planeacion.estrategia` | `planeacion.estrategia.view` o `.edit` |
-| POST | `/calidad/planeacion/estrategia` | `calidad.planeacion.estrategia.store` | `planeacion.estrategia.edit` |
-| GET | `/calidad/planeacion/estrategia/{dofa}` | `calidad.planeacion.estrategia.show` | `view` o `.edit` (subpestaña por `?tab=dofa\|objetivos\|estrategias`; por defecto `dofa`) |
-| PATCH | `/calidad/planeacion/estrategia/{dofa}` | `calidad.planeacion.estrategia.update` | `.edit` |
-| POST | `/calidad/planeacion/estrategia/{dofa}/lineas` | `calidad.planeacion.estrategia.items.store` | `planeacion.estrategia.edit` |
-| DELETE | `/calidad/planeacion/estrategia/lineas/{item}` | `calidad.planeacion.estrategia.items.destroy` | `planeacion.estrategia.edit` |
-| POST | `/calidad/planeacion/estrategia/{dofa}/activar` | `calidad.planeacion.estrategia.activate` | `.edit` |
-| POST | `/calidad/planeacion/estrategia/{dofa}/archivar` | `calidad.planeacion.estrategia.archive` | `.edit` |
+| GET | `/calidad/planeacion/indicadores/{indicator}/editar` | `calidad.planeacion.indicadores.edit` | Dueño o `view_all` |
+| PATCH | `/calidad/planeacion/indicadores/{indicator}` | `calidad.planeacion.indicadores.update` | Dueño o `view_all` |
+| POST | `/calidad/planeacion/indicadores/{indicator}/publicar` | `calidad.planeacion.indicadores.publish` | Dueño o `view_all` |
+| POST | `/calidad/planeacion/indicadores/{indicator}/archivar` | `calidad.planeacion.indicadores.archive` | Dueño o `view_all` |
+| POST | `/calidad/planeacion/indicadores/{indicator}/restablecer` | `calidad.planeacion.indicadores.restore` | Dueño o `view_all` |
+| POST | `/calidad/planeacion/indicadores/{indicator}/compartir` | `calidad.planeacion.indicadores.share` | Dueño o `view_all` (captura) |
+| POST | `/calidad/planeacion/indicadores/{indicator}/suplencias` | `calidad.planeacion.indicadores.substitutions.store` | Dueño o `view_all` |
+| DELETE | `/calidad/planeacion/indicadores/{indicator}/suplencias/{substitution}` | `calidad.planeacion.indicadores.substitutions.destroy` | Dueño o `view_all` |
+| GET | `/calidad/planeacion/estrategia` | `calidad.planeacion.estrategia` | `planeacion.estrategia.view` o `.edit` (listado: asignados o `view_all`) |
+| POST | `/calidad/planeacion/estrategia` | `calidad.planeacion.estrategia.store` | `planeacion.view_all` + `.edit` |
+| GET | `/calidad/planeacion/estrategia/{dofa}` | `calidad.planeacion.estrategia.show` | Asignado, creador o `view_all` (`?tab=` y `?contributor=`) |
+| PATCH | `/calidad/planeacion/estrategia/{dofa}` | `calidad.planeacion.estrategia.update` | `view_all` (cabecera) |
+| POST | `/calidad/planeacion/estrategia/{dofa}/compartir` | `calidad.planeacion.estrategia.share` | `view_all` |
+| POST | `/calidad/planeacion/estrategia/{dofa}/lineas` | `calidad.planeacion.estrategia.items.store` | Asignado con `.edit` |
+| DELETE | `/calidad/planeacion/estrategia/lineas/{item}` | `calidad.planeacion.estrategia.items.destroy` | Dueño del aporte o `view_all` |
+| POST | `/calidad/planeacion/estrategia/{dofa}/activar` | `calidad.planeacion.estrategia.activate` | `view_all` |
+| POST | `/calidad/planeacion/estrategia/{dofa}/archivar` | `calidad.planeacion.estrategia.archive` | `view_all` |
 | POST | `/calidad/planeacion/estrategia/{dofa}/objetivos` | `calidad.planeacion.estrategia.objectives.store` | `.edit` |
 | PATCH | `/calidad/planeacion/estrategia/objetivos/{objective}` | `calidad.planeacion.estrategia.objectives.update` | `.edit` |
 | DELETE | `/calidad/planeacion/estrategia/objetivos/{objective}` | `calidad.planeacion.estrategia.objectives.destroy` | `.edit` |
@@ -71,35 +75,34 @@ El tablero en el menú usa `view.board.calidad.planeacion_estrategica`. `manage.
 | --- | --- | --- |
 | `view.board.calidad.planeacion_estrategica` | Planeación estratégica | Sidebar |
 | `planeacion.dashboard.view` | Planeación: Dashboard | Pestaña Dashboard (sin `edit`) |
-| `planeacion.indicadores.view` | Planeación: Ver indicadores | Listar y abrir ficha; sin `.edit` = solo indicadores con `can_consult` |
-| `planeacion.indicadores.edit` | Planeación: Editar indicadores | CRUD, versionar, publicar, compartir, archivar y restablecer; implica consulta de todos |
+| `planeacion.indicadores.view` | Planeación: Ver indicadores | Listar y abrir ficha de **los propios** |
+| `planeacion.indicadores.edit` | Planeación: Editar indicadores | CRUD, versionar, publicar, compartir captura, archivar y restablecer **los propios**; implica view |
 | `planeacion.captura.view` | Planeación: Ver mis indicadores | Pestaña **Mis indicadores** (estado anual) |
 | `planeacion.captura.edit` | Planeación: Capturar | Guardar o reemplazar la captura **propia** |
-| `planeacion.estrategia.view` | Planeación: Ver estrategia | Pestaña **Estrategia** (DOFA, objetivos, estrategias) en modo consulta |
-| `planeacion.estrategia.edit` | Planeación: Editar estrategia | CRUD de DOFA, objetivos y estrategias; implica view |
+| `planeacion.estrategia.view` | Planeación: Ver estrategia | Ver el DOFA compartido (solo el aporte propio, salvo Calidad) |
+| `planeacion.estrategia.edit` | Planeación: Editar estrategia | Diligenciar líneas, objetivos y estrategias del DOFA compartido; implica view |
+| `planeacion.view_all` | Planeación: Ver todo (Calidad) | Ve indicadores y el consolidado del DOFA de todos; crea/comparte la cabecera; edita/archiva lo ajeno |
 
 Config: `config/access.php` (`area_indicador_permissions`, grupo Admin **Calidad → Planeación estratégica (funciones)**). Pestañas: `planeacion_tabs`.
 
 ### Auto-otorgamiento al compartir
 
-`PlaneacionAssignmentService` sincroniza asignados directos (`quality_planning_indicator_assignees`) y por área (`quality_planning_indicator_area_assignees`). `can_capture` siempre es verdadero; `can_consult` es opcional. El área se resuelve contra `users.area_key` y se expanden los usuarios activos del área al guardar para otorgar el mínimo:
+`PlaneacionAssignmentService` sincroniza asignados directos (`quality_planning_indicator_assignees`) y por área (`quality_planning_indicator_area_assignees`). Todo asignado **captura**. El área se resuelve contra `users.area_key`. Mínimo al compartir: tablero + `captura.view` + `captura.edit`. Ya **no** se otorga `indicadores.view` ni `dashboard.view` (el catálogo es por dueño o `view_all`).
 
-| Rol en el indicador | Permisos mínimos |
-| --- | --- |
-| Solo captura | tablero + `planeacion.captura.view` + `planeacion.captura.edit` |
-| Captura + consulta | lo anterior + `planeacion.indicadores.view` + `planeacion.dashboard.view` |
+Al quitar el último indicador asignado (directo o por área), revoca esos mínimos si no quedan otros.
 
-Al quitar el último indicador asignado (directo o por área), revoca esos mínimos si no quedan otros. Si quedan asignaciones pero ninguna con consulta, revoca solo el par de consulta/dashboard.
+**Nunca revoca** `planeacion.indicadores.edit` ni `planeacion.view_all`.
 
-**Nunca revoca** `planeacion.indicadores.edit`: Calidad no pierde permisos al quitarse de un indicador.
+`PlaneacionDofaAssignmentService` comparte el DOFA institucional (`quality_planning_dofa_assignees`). Mínimo: tablero + `estrategia.view` + `estrategia.edit`. Nunca revoca `planeacion.view_all`.
 
 Suplencias temporales: tabla `quality_planning_indicator_substitutions` (titular, suplente, `starts_on`/`ends_on`). El suplente solo **captura/reemplaza** dentro de su rango y la captura queda a nombre del **titular** (`user_id` del titular; `created_by_user_id`/`updated_by_user_id` guardan quién la diligenció, y el audit registra `substitute_user_id` + `holder_user_id`). No hereda consulta ni dashboard. Al registrar la suplencia se otorga el mínimo de captura al suplente; al eliminarla se revoca si no quedan asignaciones ni suplencias vigentes. Servicio: `PlaneacionSubstitutionService`.
 
 ### Semilla de roles
 
 - `super-admin`: catálogo completo vía `app:sync-permissions` / `PermissionCatalog::sync()`.
-- `administrador`: tablero + `planeacion.indicadores.edit` + `planeacion.dashboard.view` + `planeacion.captura.view` / `.edit` + `planeacion.estrategia.edit`.
-- No hay permiso legado que migrar. El rol Spatie `director` de Compras **no** se usa aquí: el director de un indicador es un usuario con `can_consult` (y captura) en ese indicador.
+- `administrador`: tablero + `planeacion.indicadores.edit` + `planeacion.dashboard.view` + `planeacion.captura.view` / `.edit` + `planeacion.estrategia.edit` + `planeacion.view_all`.
+- Quien ya tenía `indicadores.edit` o `estrategia.edit` recibe `planeacion.view_all` (migración `2026_12_01_132510_grant_planeacion_view_all_to_existing_editors`).
+- El rol Spatie `director` de Compras **no** se usa aquí.
 
 ## Controladores y requests
 
@@ -152,10 +155,11 @@ Migración `2026_11_10_114549_create_quality_planning_tables.php` (MySQL y sqlit
 | `QualityPlanning\QualityPlanningIndicatorVersion` | `quality_planning_indicator_versions` | Ficha + `formula` + `fields` JSON; `insumos` y `medicion` (texto libre de identidad); estado `draft` / `published` / `superseded`; unique `(indicator_id, version_number)` |
 | `QualityPlanning\QualityPlanningIndicatorAssignee` | `quality_planning_indicator_assignees` | `can_capture`, `can_consult`; unique `(indicator_id, user_id)` |
 | `QualityPlanning\QualityPlanningCapture` | `quality_planning_captures` | `input_data` JSON, `result_value`, `complies`, análisis, mejora; unique `(indicator_version_id, user_id, year, month)` |
-| `QualityPlanning\QualityPlanningDofa` | `quality_planning_dofas` | FEAT-051. `title`, `period_label` libre, `starts_on`/`ends_on`, `status` (`draft`/`active`/`archived`), `summary`, `mission`, `vision`, `archived_at` |
-| `QualityPlanning\QualityPlanningDofaItem` | `quality_planning_dofa_items` | Línea de un cuadrante: `quadrant` (`fortaleza`/`oportunidad`/`debilidad`/`amenaza`), `description`, `sort` |
-| `QualityPlanning\QualityPlanningObjective` | `quality_planning_objectives` | Cuelga del DOFA (`dofa_id`); fechas opcionales; `sort` |
-| `QualityPlanning\QualityPlanningStrategy` | `quality_planning_strategies` | Cuelga del objetivo (`objective_id`); `responsible`, fechas, `progress` 0–100, `sort`. Borrar el objetivo borra sus estrategias |
+| `QualityPlanning\QualityPlanningDofa` | `quality_planning_dofas` | Cabecera institucional. `title`, `period_label`, `starts_on`/`ends_on`, `status`, `summary`, `mission`, `vision`, `created_by_user_id`, `archived_at` |
+| `QualityPlanning\QualityPlanningDofaAssignee` | `quality_planning_dofa_assignees` | Directores que diligencian; unique `(dofa_id, user_id)` |
+| `QualityPlanning\QualityPlanningDofaItem` | `quality_planning_dofa_items` | Línea de un cuadrante + `created_by_user_id` |
+| `QualityPlanning\QualityPlanningObjective` | `quality_planning_objectives` | Cuelga del DOFA; `created_by_user_id`; fechas opcionales; `sort` |
+| `QualityPlanning\QualityPlanningStrategy` | `quality_planning_strategies` | Cuelga del objetivo; `created_by_user_id`; `responsible`, fechas, `progress` 0–100, `sort` |
 
 Migración DOFA: `2026_11_11_160200_create_quality_planning_dofa_tables.php` (MySQL y sqlite). Misión y visión: `2026_11_20_093000_add_mission_vision_to_quality_planning_dofas.php` (dos `text` nullable).
 
@@ -170,8 +174,9 @@ JSON de cada campo: `{ key, label, decimals (0\|2), required, sort }`.
 | `PlaneacionPeriodService` | Qué versión rige cada mes (cierre del mes de publicación de vN>1) |
 | `PlaneacionCaptureService` | Guardar/reemplazar captura propia; unicidad por persona/mes |
 | `PlaneacionConsolidadoService` | Ficha anual: suma de campos del mes + recálculo; filtro Todos / un capturador. `yearSummary()` alimenta la tabla **Mis indicadores** (1 consulta por página) |
-| `PlaneacionEstrategiaService` | FEAT-051: alta/edición de DOFA, líneas de cuadrante (`createDofaItem` / `deleteDofaItem`), objetivos y estrategias; auditoría en cada cambio |
-| `PlaneacionAssignmentService` | Sync de asignados + auto-permisos |
+| `PlaneacionEstrategiaService` | FEAT-051: alta/edición de DOFA, líneas de cuadrante, objetivos y estrategias; cada aporte guarda `created_by_user_id` |
+| `PlaneacionAssignmentService` | Sync de capturadores + auto-permisos de captura |
+| `PlaneacionDofaAssignmentService` | Sync de directores del DOFA + auto-permisos de estrategia |
 | `PlaneacionDashboardService` | KPI y series del mes, acotados al perfil |
 | `PlaneacionFichaExportService` | Excel (`PlaneacionFichaExport`) y PDF de la ficha; mismos filtros que la consulta |
 | `PlaneacionIndicatorDatatableService` / `PlaneacionCaptureDatatableService` | Listados server-side (tope 100) |
@@ -187,6 +192,13 @@ No hay jobs ni correo en V1.
 - Sin `eval`, sin `SI()`, `MIN()` ni funciones.
 - Preview con valores de prueba (endpoint JSON). División por cero no guarda (422).
 - Ejemplo: `((campo_1 / campo_2) + campo_3) * 100`. María 22/25+0,02 → 90; Carlos 24/25+0 → 96; **Todos** suma 46/50+0,02 → **94** (no promedio de 90 y 96).
+
+### Frecuencia de medición
+
+- Catálogo único en `QualityPlanningIndicatorVersion::frequencyOptions()`: `monthly` (Mensual), `bimonthly` (Bimestral), `quarterly` (Trimestral), `semiannual` (Semestral) y `annual` (Anual).
+- El select del formulario (`formOptions()['frequencies']`) y la regla `Rule::in(QualityPlanningIndicatorVersion::frequencyKeys())` del `StorePlaneacionIndicatorRequest` se alimentan de ese catálogo; no duplicar listas.
+- Se guarda por versión (`quality_planning_indicator_versions.frequency`, string 20, default `monthly`) y se muestra con `frequencyLabel()` en la ficha en pantalla, Excel y PDF.
+- En esta fase es **descriptiva**: la captura y el consolidado siguen siendo año + mes de calendario. La frecuencia no cambia el periodo.
 
 ### Versionado (marzo cerrado)
 
@@ -204,7 +216,7 @@ No hay jobs ni correo en V1.
 - Segunda captura del mismo usuario/mes: modal; sin `replace_confirmed` → 422. El reemplazo queda en auditoría (`action=replace`).
 - Si no cumple la meta, el plan de mejora es obligatorio.
 - Capturador sin consulta: solo pestaña Captura de **sus** indicadores; la ficha del formulario va forzada a su fila (sin selector de equipo).
-- Quien tiene `planeacion.indicadores.edit` puede capturar cualquier indicador no archivado.
+- Quien tiene `planeacion.view_all` o es dueño del indicador (y `captura.edit`) puede capturar; el resto solo si está asignado o es suplente.
 
 ### Consolidado
 
@@ -216,7 +228,7 @@ No hay jobs ni correo en V1.
 
 ### Dashboard
 
-- Indicadores publicados no archivados. Editor: todos. Consultor: solo `can_consult`.
+- Indicadores publicados no archivados. Dueño: los propios. `planeacion.view_all`: todos.
 - KPI: cantidad, % capturados (cupos asignados vs capturados), verde / rojo / pendientes.
 - Filtro año + mes de calendario.
 
@@ -233,7 +245,7 @@ Desde la ficha de consulta y desde la captura: ícono Excel (`<x-export-excel>`)
 
 ## Validación local
 
-1. `php artisan test --compact tests/Feature/Calidad/PlaneacionBoardAccessTest.php tests/Feature/Calidad/PlaneacionIndicatorCrudTest.php tests/Feature/Calidad/PlaneacionAssignmentTest.php tests/Feature/Calidad/PlaneacionCaptureTest.php tests/Feature/Calidad/PlaneacionConsolidadoTest.php tests/Feature/Calidad/PlaneacionDashboardTest.php tests/Unit/Calidad/Planeacion`
+1. `php artisan test --compact tests/Feature/Calidad/PlaneacionBoardAccessTest.php tests/Feature/Calidad/PlaneacionIndicatorCrudTest.php tests/Feature/Calidad/PlaneacionAssignmentTest.php tests/Feature/Calidad/PlaneacionCaptureTest.php tests/Feature/Calidad/PlaneacionConsolidadoTest.php tests/Feature/Calidad/PlaneacionDashboardTest.php tests/Feature/Calidad/PlaneacionEstrategiaTest.php tests/Feature/Calidad/PlaneacionVisibilityTest.php tests/Unit/Calidad/Planeacion`
 2. El Review Report FEAT-050 reportó 34 pruebas en verde en T3.
 3. `npm run build` si se toca CSS/JS/Blade del tablero.
 4. Smoke visual: lo hace el usuario (ficha 12 meses, gráfico, dashboard).

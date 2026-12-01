@@ -19,14 +19,14 @@ final class PlaneacionCaptureDatatableService
     /**
      * @return Builder<QualityPlanningIndicator>
      */
-    public function filteredQuery(User $user, bool $canEditIndicadores, bool $ordered = true): Builder
+    public function filteredQuery(User $user, bool $canViewAll, bool $ordered = true): Builder
     {
         $query = QualityPlanningIndicator::query()
             ->with(['currentPublishedVersion', 'versions'])
             ->whereNull('archived_at')
             ->whereNotNull('current_published_version_id');
 
-        if (! $canEditIndicadores) {
+        if (! $canViewAll) {
             $today = now()->toDateString();
             $query->where(function (Builder $inner) use ($user, $today): void {
                 $inner->whereHas(
@@ -63,14 +63,14 @@ final class PlaneacionCaptureDatatableService
         return $query;
     }
 
-    public function respond(Request $request, User $user, bool $canEditIndicadores, ?int $year = null): JsonResponse
+    public function respond(Request $request, User $user, bool $canViewAll, ?int $year = null): JsonResponse
     {
         $draw = (int) $request->input('draw', 1);
         $start = max(0, (int) $request->input('start', 0));
         $length = (int) $request->input('length', 25);
         $year ??= (int) now()->year;
 
-        $baseQuery = $this->filteredQuery($user, $canEditIndicadores, ordered: false);
+        $baseQuery = $this->filteredQuery($user, $canViewAll, ordered: false);
         $recordsTotal = (clone $baseQuery)->count();
 
         $query = clone $baseQuery;

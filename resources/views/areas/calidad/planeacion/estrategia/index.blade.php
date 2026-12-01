@@ -65,7 +65,7 @@
                             <span>DOFA(s)</span>
                         </p>
                         <div class="cursos-registros-page__table-actions">
-                            @if ($canEdit)
+                            @if ($canCreate)
                                 <button type="button" class="req-manage-filters__icon-btn req-manage-filters__icon-btn--primary" title="Nuevo DOFA" aria-label="Nuevo DOFA" x-data="" x-on:click="$dispatch('open-modal', 'planeacion-dofa-create')">
                                     <x-lucide-plus width="18" height="18" aria-hidden="true" />
                                 </button>
@@ -140,7 +140,7 @@
         </div>
     </div>
 
-    @if ($canEdit)
+    @if ($canCreate)
         @include('areas.calidad.planeacion.estrategia.partials.dofa-modal', [
             'dofa' => null,
         ])

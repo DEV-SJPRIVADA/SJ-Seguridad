@@ -59,15 +59,9 @@ class PlaneacionConsolidadoTest extends TestCase
         ]);
         $director->givePermissionTo([
             'view.board.calidad.planeacion_estrategica',
-            'planeacion.indicadores.view',
-            'planeacion.dashboard.view',
+            'planeacion.indicadores.edit',
         ]);
-        QualityPlanningIndicatorAssignee::query()->create([
-            'indicator_id' => $own->id,
-            'user_id' => $director->id,
-            'can_capture' => true,
-            'can_consult' => true,
-        ]);
+        $own->update(['created_by_user_id' => $director->id]);
         $own->load('assignees.user');
 
         $service = app(PlaneacionConsolidadoService::class);

@@ -29,6 +29,7 @@ class PlaneacionEstrategiaTest extends TestCase
         $this->editor->givePermissionTo([
             'view.board.calidad.planeacion_estrategica',
             'planeacion.estrategia.edit',
+            'planeacion.view_all',
         ]);
     }
 
@@ -38,12 +39,14 @@ class PlaneacionEstrategiaTest extends TestCase
 
         $this->assertTrue($names->contains('planeacion.estrategia.view'));
         $this->assertTrue($names->contains('planeacion.estrategia.edit'));
+        $this->assertTrue($names->contains('planeacion.view_all'));
         $this->assertSame('Estrategia', config('access.planeacion_tabs.estrategia'));
 
         $admin = User::factory()->create(['must_change_password' => false]);
         $admin->assignRole('administrador');
         $this->assertTrue($admin->fresh()->can('planeacion.estrategia.view'));
         $this->assertTrue($admin->fresh()->can('planeacion.estrategia.edit'));
+        $this->assertTrue($admin->fresh()->can('planeacion.view_all'));
     }
 
     public function test_estrategia_tab_requires_permission(): void
@@ -75,12 +78,18 @@ class PlaneacionEstrategiaTest extends TestCase
 
         $dofa = QualityPlanningDofa::query()->firstOrFail();
 
-        $this->actingAs($viewer)
+        $this->actingAs($this->editor)
+            ->post(route('calidad.planeacion.estrategia.share', $dofa), [
+                'assignees' => [['user_id' => $viewer->id]],
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($viewer->fresh())
             ->get(route('calidad.planeacion.estrategia'))
             ->assertOk()
             ->assertDontSee('aria-label="Nuevo DOFA"', false);
 
-        $this->actingAs($viewer)
+        $this->actingAs($viewer->fresh())
             ->get(route('calidad.planeacion.estrategia.show', $dofa))
             ->assertOk()
             ->assertDontSee('aria-label="Archivar DOFA"', false);

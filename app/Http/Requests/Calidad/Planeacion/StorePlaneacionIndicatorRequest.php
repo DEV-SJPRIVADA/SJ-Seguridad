@@ -75,7 +75,7 @@ class StorePlaneacionIndicatorRequest extends FormRequest
             'medicion' => ['nullable', 'string', 'max:2000'],
             'process_key' => ['nullable', 'string', Rule::in($processKeys)],
             'unit' => ['required', 'string', Rule::in(['percentage', 'number'])],
-            'frequency' => ['required', 'string', Rule::in([QualityPlanningIndicatorVersion::FREQUENCY_MONTHLY])],
+            'frequency' => ['required', 'string', Rule::in(QualityPlanningIndicatorVersion::frequencyKeys())],
             'target_value' => ['required', 'numeric', 'between:-999999.99,999999.99'],
             'target_operator' => ['required', 'string', Rule::in(['>=', '<=', '>', '<', '='])],
             'critical_value' => ['nullable', 'numeric', 'between:-999999.99,999999.99'],

@@ -14,7 +14,7 @@
             <h2 class="planeacion-estrategia-tabpanel__title">Objetivos</h2>
             <p class="planeacion-estrategia-tabpanel__lead">Cada objetivo hereda este DOFA y se ejecuta mediante una o varias estrategias.</p>
         </div>
-        @if ($canEdit)
+        @if ($canFill)
             <button type="button" class="btn btn--primary btn--sm" x-on:click="creating = ! creating">
                 <x-lucide-plus width="16" height="16" aria-hidden="true" />
                 <span x-text="creating ? 'Cancelar' : 'Nuevo objetivo'">Nuevo objetivo</span>
@@ -22,7 +22,7 @@
         @endif
     </div>
 
-    @if ($canEdit)
+    @if ($canFill)
         {{-- Formulario de alta: se muestra bajo demanda para no competir con la lista. --}}
         <form
             method="POST"
@@ -67,7 +67,12 @@
             <header class="planeacion-estrategia-objective__head">
                 <span class="planeacion-estrategia-objective__index" aria-hidden="true">{{ $loop->iteration }}</span>
                 <div class="planeacion-estrategia-objective__body">
-                    <h3 class="planeacion-estrategia-objective__title">{{ $objective->title }}</h3>
+                    <h3 class="planeacion-estrategia-objective__title">
+                        {{ $objective->title }}
+                        @if ($showAuthor && $objective->createdBy)
+                            <span class="planeacion-estrategia-author">{{ $objective->createdBy->name }}</span>
+                        @endif
+                    </h3>
                     @if ($objective->description)
                         <p class="planeacion-estrategia-objective__desc">{{ $objective->description }}</p>
                     @endif
@@ -83,12 +88,12 @@
                     </p>
                 </div>
                 <div class="planeacion-estrategia-objective__side">
-                    <a href="{{ route('calidad.planeacion.estrategia.show', ['dofa' => $dofa, 'tab' => 'estrategias']) }}#objetivo-{{ $objective->id }}"
+                    <a href="{{ route('calidad.planeacion.estrategia.show', $tabLink('estrategias')) }}#objetivo-{{ $objective->id }}"
                        class="btn btn--secondary btn--sm">
                         Ver estrategias
                         <x-lucide-arrow-right width="14" height="14" aria-hidden="true" />
                     </a>
-                    @if ($canEdit)
+                    @if ($canViewAll || (int) $objective->created_by_user_id === (int) auth()->id())
                         <form method="POST" action="{{ route('calidad.planeacion.estrategia.objectives.destroy', $objective) }}">
                             @csrf
                             @method('DELETE')

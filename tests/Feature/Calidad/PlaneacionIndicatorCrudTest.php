@@ -59,6 +59,38 @@ class PlaneacionIndicatorCrudTest extends TestCase
         $this->assertSame('campo_1', $version->fields[0]['key']);
     }
 
+    public function test_create_accepts_non_monthly_frequencies(): void
+    {
+        // Frecuencia: además de mensual se admiten bimestral, trimestral, semestral y anual.
+        foreach (['monthly', 'bimonthly', 'quarterly', 'semiannual', 'annual'] as $index => $frequency) {
+            $this->actingAs($this->editor)
+                ->post(route('calidad.planeacion.indicadores.store'), $this->payload([
+                    'code' => 'IND-FREQ-'.$index,
+                    'frequency' => $frequency,
+                ]))
+                ->assertRedirect()
+                ->assertSessionHasNoErrors();
+        }
+
+        $labels = QualityPlanningIndicatorVersion::query()
+            ->orderBy('id')
+            ->pluck('frequency')
+            ->map(fn (string $frequency): string => (new QualityPlanningIndicatorVersion(['frequency' => $frequency]))->frequencyLabel())
+            ->all();
+
+        $this->assertSame(['Mensual', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'], $labels);
+    }
+
+    public function test_invalid_frequency_is_rejected(): void
+    {
+        $this->actingAs($this->editor)
+            ->postJson(route('calidad.planeacion.indicadores.store'), $this->payload([
+                'frequency' => 'weekly',
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('frequency');
+    }
+
     public function test_publish_then_second_edit_creates_draft_version_two(): void
     {
         $this->actingAs($this->editor)
@@ -93,6 +125,20 @@ class PlaneacionIndicatorCrudTest extends TestCase
         $this->assertSame(2, $draft->version_number);
         $this->assertSame(QualityPlanningIndicatorVersion::STATUS_DRAFT, $draft->status);
         $this->assertSame('EFICACIA ACTUALIZADA', $draft->name);
+    }
+
+    public function test_edit_form_lists_all_frequency_options(): void
+    {
+        $indicator = $this->makeIndicator();
+
+        $response = $this->actingAs($this->editor)
+            ->get(route('calidad.planeacion.indicadores.edit', $indicator))
+            ->assertOk();
+
+        // El select de frecuencia debe ofrecer las cinco periodicidades, no solo mensual.
+        foreach (['Mensual', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'] as $label) {
+            $response->assertSee($label);
+        }
     }
 
     public function test_duplicate_code_returns_422(): void

@@ -1,8 +1,16 @@
 @php
-    // Métricas del DOFA para la franja de indicadores y las subpestañas.
+    // Métricas del DOFA para la franja de indicadores y las subpestañas (alcance del filtro actual).
     $dofaItemsCount = $dofa->items->count();
     $allStrategies = $dofa->objectives->flatMap(fn ($objective) => $objective->strategies);
     $averageProgress = $allStrategies->isEmpty() ? 0 : (int) round($allStrategies->avg('progress'));
+    $tabLink = function (string $tab) use ($dofa, $contributorId): array {
+        $params = ['dofa' => $dofa, 'tab' => $tab];
+        if ($contributorId) {
+            $params['contributor'] = $contributorId;
+        }
+
+        return $params;
+    };
 
     // Subpestañas del detalle: matriz DOFA, objetivos y estrategias encadenadas.
     $tabs = [
@@ -81,8 +89,14 @@
                         </div>
                     </dl>
 
-                    @if ($canEdit)
+                    @if ($canManageHeader)
                         <div class="planeacion-estrategia-hero__actions">
+                            @include('areas.calidad.planeacion.estrategia.partials.share', [
+                                'dofa' => $dofa,
+                                'shareUsers' => $shareUsers,
+                                'shareShowTrigger' => true,
+                                'shareShowModal' => false,
+                            ])
                             <button type="button" class="req-manage-filters__icon-btn req-manage-filters__icon-btn--ghost" title="Editar DOFA" aria-label="Editar DOFA" x-data="" x-on:click="$dispatch('open-modal', 'planeacion-dofa-edit-{{ $dofa->id }}')">
                                 <x-lucide-pencil width="18" height="18" aria-hidden="true" />
                             </button>
@@ -129,12 +143,33 @@
                 </div>
             @endif
 
+            @if ($canViewAll && count($contributorOptions) > 1)
+                {{-- Calidad filtra el consolidado por director sin salir de este DOFA. --}}
+                <form method="GET" action="{{ route('calidad.planeacion.estrategia.show', $dofa) }}" class="req-manage-filters planeacion-estrategia-contributor">
+                    <input type="hidden" name="tab" value="{{ $activeTab }}">
+                    <div class="form-field">
+                        <label class="form-label" for="dofa_contributor">Aporte</label>
+                        <x-searchable-select
+                            id="dofa_contributor"
+                            name="contributor"
+                            :options="$contributorOptions"
+                            :value="$contributorId ? (string) $contributorId : ''"
+                            placeholder="Todos"
+                            :allow-clear="true"
+                        />
+                    </div>
+                    <button type="submit" class="req-manage-filters__icon-btn req-manage-filters__icon-btn--primary" title="Filtrar aporte" aria-label="Filtrar aporte">
+                        <x-lucide-search width="18" height="18" aria-hidden="true" />
+                    </button>
+                </form>
+            @endif
+
             {{-- Subpestañas del detalle: navegan por querystring para conservar el estado al recargar. --}}
             <div class="module-subnav planeacion-estrategia-subnav">
                 <div class="module-subnav__inner module-tabs" role="tablist" aria-label="Detalle del DOFA">
                     @foreach ($tabs as $tab)
                         <a
-                            href="{{ route('calidad.planeacion.estrategia.show', ['dofa' => $dofa, 'tab' => $tab['key']]) }}"
+                            href="{{ route('calidad.planeacion.estrategia.show', $tabLink($tab['key'])) }}"
                             class="module-tab planeacion-estrategia-tab {{ $activeTab === $tab['key'] ? 'module-tab--active' : '' }}"
                             role="tab"
                             aria-selected="{{ $activeTab === $tab['key'] ? 'true' : 'false' }}"
@@ -167,9 +202,15 @@
         </div>
     </div>
 
-    @if ($canEdit)
+    @if ($canManageHeader)
             @include('areas.calidad.planeacion.estrategia.partials.dofa-modal', [
                 'dofa' => $dofa,
+            ])
+            @include('areas.calidad.planeacion.estrategia.partials.share', [
+                'dofa' => $dofa,
+                'shareUsers' => $shareUsers,
+                'shareShowTrigger' => false,
+                'shareShowModal' => true,
             ])
     @endif
 </x-app-layout>

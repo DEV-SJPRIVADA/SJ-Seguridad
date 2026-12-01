@@ -42,6 +42,7 @@ class RoleAndPermissionSeeder extends Seeder
                 'planeacion.captura.edit',
                 'planeacion.estrategia.view',
                 'planeacion.estrategia.edit',
+                'planeacion.view_all',
                 'view.board.calidad.mt_gi_11',
                 'mt_gi_11.matriz.view',
                 'mt_gi_11.matriz.edit',

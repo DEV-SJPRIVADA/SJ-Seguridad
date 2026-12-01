@@ -255,7 +255,7 @@ class PlaneacionConsolidadoService
     {
         $indicator->loadMissing(['assignees.user', 'areaAssignees']);
 
-        if (! $this->access->canEditIndicadores($viewer) && ! $this->access->canConsultIndicator($viewer, $indicator)) {
+        if (! $this->access->canConsultIndicator($viewer, $indicator)) {
             return collect();
         }
 
@@ -271,7 +271,7 @@ class PlaneacionConsolidadoService
         ?int $requestedId,
         bool $forceOwn = false,
     ): array {
-        if ($forceOwn || (! $this->access->canEditIndicadores($viewer) && ! $this->access->canConsultIndicator($viewer, $indicator))) {
+        if ($forceOwn || ! $this->access->canConsultIndicator($viewer, $indicator)) {
             return [
                 'show_filter' => false,
                 'capturador_id' => (int) $viewer->id,

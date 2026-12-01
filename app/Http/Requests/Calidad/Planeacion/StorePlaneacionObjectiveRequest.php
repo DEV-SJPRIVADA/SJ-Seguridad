@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Calidad\Planeacion;
 
+use App\Models\QualityPlanning\QualityPlanningDofa;
+use App\Models\QualityPlanning\QualityPlanningObjective;
 use App\Services\Access\PlaneacionEstrategicaAccessService;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -10,8 +12,22 @@ class StorePlaneacionObjectiveRequest extends FormRequest
     public function authorize(): bool
     {
         $user = $this->user();
+        if ($user === null) {
+            return false;
+        }
 
-        return $user !== null && app(PlaneacionEstrategicaAccessService::class)->canEditEstrategia($user);
+        $access = app(PlaneacionEstrategicaAccessService::class);
+        $dofa = $this->route('dofa');
+        if ($dofa instanceof QualityPlanningDofa) {
+            return $access->canFillDofa($user, $dofa);
+        }
+
+        $objective = $this->route('objective');
+        if ($objective instanceof QualityPlanningObjective) {
+            return $access->canManageContribution($user, $objective->created_by_user_id !== null ? (int) $objective->created_by_user_id : null);
+        }
+
+        return false;
     }
 
     /**

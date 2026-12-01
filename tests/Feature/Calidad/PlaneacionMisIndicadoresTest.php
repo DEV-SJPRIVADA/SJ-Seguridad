@@ -142,17 +142,13 @@ class PlaneacionMisIndicadoresTest extends TestCase
             ])
             ->assertRedirect();
 
-        $json = $this->actingAs($consultant->fresh())
+        $this->actingAs($consultant->fresh())
             ->getJson(route('calidad.planeacion.indicadores.datatable', [
                 'draw' => 1,
                 'start' => 0,
                 'length' => 25,
             ]))
-            ->assertOk()
-            ->json();
-
-        $this->assertSame(1, $json['recordsFiltered']);
-        $this->assertStringNotContainsString('aria-label="Capturar"', (string) $json['data'][0][4]);
+            ->assertForbidden();
     }
 
     public function test_mis_indicadores_page_renders_year_selector(): void

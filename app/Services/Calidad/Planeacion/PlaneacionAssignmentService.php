@@ -30,7 +30,13 @@ class PlaneacionAssignmentService
         'planeacion.dashboard.view',
     ];
 
-    public const NEVER_REVOKE = 'planeacion.indicadores.edit';
+    /**
+     * @var list<string>
+     */
+    public const NEVER_REVOKE = [
+        'planeacion.indicadores.edit',
+        'planeacion.view_all',
+    ];
 
     public function __construct(
         private readonly PlaneacionAuditLogService $audit,
@@ -162,11 +168,6 @@ class PlaneacionAssignmentService
         $this->ensurePermissionsExist(self::CAPTURE_PERMISSIONS);
         $user->givePermissionTo(self::CAPTURE_PERMISSIONS);
 
-        if ($canConsult) {
-            $this->ensurePermissionsExist(self::CONSULT_PERMISSIONS);
-            $user->givePermissionTo(self::CONSULT_PERMISSIONS);
-        }
-
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
@@ -177,8 +178,10 @@ class PlaneacionAssignmentService
             return;
         }
 
-        if ($user->can(self::NEVER_REVOKE)) {
-            return;
+        foreach (self::NEVER_REVOKE as $permission) {
+            if ($user->can($permission)) {
+                return;
+            }
         }
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -189,7 +192,7 @@ class PlaneacionAssignmentService
         $remainingByArea = $user->hasAssignedArea()
             ? QualityPlanningIndicatorAreaAssignee::query()->where('area_key', $user->area_key)->get()
             : collect();
-        $activeSubstitutions = $user->can('planeacion.indicadores.edit')
+        $activeSubstitutions = $user->can('planeacion.indicadores.edit') || $user->can('planeacion.view_all')
             ? collect()
             : QualityPlanningIndicatorSubstitution::query()
                 ->where('substitute_user_id', $userId)

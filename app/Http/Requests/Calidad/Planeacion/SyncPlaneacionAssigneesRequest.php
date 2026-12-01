@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Calidad\Planeacion;
 
+use App\Models\QualityPlanning\QualityPlanningIndicator;
 use App\Models\User;
 use App\Services\Access\PlaneacionEstrategicaAccessService;
 use Illuminate\Foundation\Http\FormRequest;
@@ -12,8 +13,11 @@ class SyncPlaneacionAssigneesRequest extends FormRequest
     public function authorize(): bool
     {
         $user = $this->user();
+        $indicator = $this->route('indicator');
 
-        return $user !== null && app(PlaneacionEstrategicaAccessService::class)->canEditIndicadores($user);
+        return $user !== null
+            && $indicator instanceof QualityPlanningIndicator
+            && app(PlaneacionEstrategicaAccessService::class)->canManageIndicator($user, $indicator);
     }
 
     /**

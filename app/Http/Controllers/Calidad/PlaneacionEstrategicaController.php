@@ -114,6 +114,7 @@ class PlaneacionEstrategicaController extends Controller
             $request,
             $this->datatable->filtersFromRequest($request),
             $user,
+            $this->access->canViewAll($user),
             $canEdit,
         );
     }
@@ -154,7 +155,7 @@ class PlaneacionEstrategicaController extends Controller
         $consultVersionId = $this->versionIdFromRequest($request, $indicator);
         $ficha = $this->fichaForRequest($request, $indicator);
 
-        $canManage = $this->access->canEditIndicadores(auth()->user());
+        $canManage = $this->access->canManageIndicator(auth()->user(), $indicator);
         $canEdit = $canManage && ! $indicator->isArchived();
         $consultVersion = $consultVersionId !== null
             ? $indicator->versions->firstWhere('id', $consultVersionId)
@@ -182,7 +183,7 @@ class PlaneacionEstrategicaController extends Controller
 
     public function edit(QualityPlanningIndicator $indicator): View
     {
-        abort_unless($this->access->canEditIndicadores(auth()->user()), 403);
+        abort_unless($this->access->canManageIndicator(auth()->user(), $indicator), 403);
         abort_if($indicator->isArchived(), 403);
 
         $indicator->load(['versions', 'currentPublishedVersion', 'assignees.user', 'areaAssignees', 'substitutions.holder', 'substitutions.substitute']);
@@ -214,7 +215,7 @@ class PlaneacionEstrategicaController extends Controller
 
     public function publish(QualityPlanningIndicator $indicator): RedirectResponse
     {
-        abort_unless($this->access->canEditIndicadores(auth()->user()), 403);
+        abort_unless($this->access->canManageIndicator(auth()->user(), $indicator), 403);
 
         $indicator = $this->indicators->publish($indicator, (int) auth()->id());
 
@@ -225,7 +226,7 @@ class PlaneacionEstrategicaController extends Controller
 
     public function archive(QualityPlanningIndicator $indicator): RedirectResponse
     {
-        abort_unless($this->access->canEditIndicadores(auth()->user()), 403);
+        abort_unless($this->access->canManageIndicator(auth()->user(), $indicator), 403);
 
         $this->indicators->archive($indicator, (int) auth()->id());
 
@@ -236,7 +237,7 @@ class PlaneacionEstrategicaController extends Controller
 
     public function restore(QualityPlanningIndicator $indicator): RedirectResponse
     {
-        abort_unless($this->access->canEditIndicadores(auth()->user()), 403);
+        abort_unless($this->access->canManageIndicator(auth()->user(), $indicator), 403);
 
         $this->indicators->restore($indicator, (int) auth()->id());
 
@@ -356,7 +357,7 @@ class PlaneacionEstrategicaController extends Controller
         return $this->captureDatatable->respond(
             $request,
             $user,
-            $this->access->canEditIndicadores($user),
+            $this->access->canViewAll($user),
             $year >= 2000 && $year <= 2100 ? $year : null,
         );
     }
@@ -608,9 +609,7 @@ class PlaneacionEstrategicaController extends Controller
                 ['value' => 'percentage', 'label' => 'Porcentaje'],
                 ['value' => 'number', 'label' => 'Número'],
             ],
-            'frequencies' => [
-                ['value' => QualityPlanningIndicatorVersion::FREQUENCY_MONTHLY, 'label' => 'Mensual'],
-            ],
+            'frequencies' => $this->frequencyFormOptions(),
             'operators' => [
                 ['value' => '>=', 'label' => 'Mayor o igual (≥)'],
                 ['value' => '<=', 'label' => 'Menor o igual (≤)'],
@@ -619,5 +618,21 @@ class PlaneacionEstrategicaController extends Controller
                 ['value' => '=', 'label' => 'Igual (=)'],
             ],
         ];
+    }
+
+    /**
+     * Opciones de frecuencia para el select del formulario (mensual, bimestral, trimestral, semestral, anual).
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    private function frequencyFormOptions(): array
+    {
+        $options = [];
+
+        foreach (QualityPlanningIndicatorVersion::frequencyOptions() as $value => $label) {
+            $options[] = ['value' => $value, 'label' => $label];
+        }
+
+        return $options;
     }
 }

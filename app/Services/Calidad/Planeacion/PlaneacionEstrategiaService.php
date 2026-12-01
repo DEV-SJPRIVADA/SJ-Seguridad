@@ -39,7 +39,7 @@ class PlaneacionEstrategiaService
                 'created_by_user_id' => $actor->id,
             ]);
 
-            $this->replaceItems($dofa, $quadrants);
+            $this->replaceItems($dofa, $quadrants, (int) $actor->id);
 
             $this->audit->logModelChange(
                 eventType: 'strategy',
@@ -76,7 +76,7 @@ class PlaneacionEstrategiaService
 
             // Los cuadrantes se gestionan línea por línea desde la matriz.
             if ($quadrants !== null) {
-                $this->replaceItems($dofa, $quadrants);
+                $this->replaceItems($dofa, $quadrants, (int) $actor->id);
             }
 
             $this->audit->logModelChange(
@@ -141,6 +141,7 @@ class PlaneacionEstrategiaService
             'starts_on' => $data['starts_on'] ?? null,
             'ends_on' => $data['ends_on'] ?? null,
             'sort' => $this->nextSort($dofa->objectives()->max('sort')),
+            'created_by_user_id' => $actor->id,
         ]);
 
         $this->audit->logModelChange(
@@ -209,6 +210,7 @@ class PlaneacionEstrategiaService
             'ends_on' => $data['ends_on'] ?? null,
             'progress' => max(0, min(100, (int) ($data['progress'] ?? 0))),
             'sort' => $this->nextSort($objective->strategies()->max('sort')),
+            'created_by_user_id' => $actor->id,
         ]);
 
         $this->audit->logModelChange(
@@ -277,6 +279,7 @@ class PlaneacionEstrategiaService
             'quadrant' => $quadrant,
             'description' => UppercaseFormText::uppercaseString($description),
             'sort' => $sort,
+            'created_by_user_id' => $actor->id,
         ]);
 
         $this->audit->logModelChange(
@@ -314,7 +317,7 @@ class PlaneacionEstrategiaService
     /**
      * @param  array<string, list<string>>  $quadrants
      */
-    private function replaceItems(QualityPlanningDofa $dofa, array $quadrants): void
+    private function replaceItems(QualityPlanningDofa $dofa, array $quadrants, int $actorId): void
     {
         $dofa->items()->delete();
 
@@ -332,6 +335,7 @@ class PlaneacionEstrategiaService
                     'quadrant' => $quadrant,
                     'description' => UppercaseFormText::uppercaseString($text),
                     'sort' => $sort++,
+                    'created_by_user_id' => $actorId,
                 ]);
             }
         }

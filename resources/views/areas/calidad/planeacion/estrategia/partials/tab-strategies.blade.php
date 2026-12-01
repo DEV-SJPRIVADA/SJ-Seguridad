@@ -31,7 +31,7 @@
                     <h3 class="planeacion-estrategia-group__title">{{ $objective->title }}</h3>
                 </div>
                 <span class="planeacion-estrategia-group__count">{{ $objective->strategies->count() }} estrategia(s)</span>
-                @if ($canEdit)
+                @if ($canFill && ($canViewAll || (int) $objective->created_by_user_id === (int) auth()->id()))
                     <button type="button" class="req-manage-filters__icon-btn req-manage-filters__icon-btn--primary" title="Agregar estrategia" aria-label="Agregar estrategia" x-on:click="adding = ! adding">
                         <x-lucide-plus width="18" height="18" aria-hidden="true" />
                     </button>
@@ -39,7 +39,7 @@
             </header>
 
             {{-- Alta de estrategia: formulario completo bajo demanda para cada objetivo. --}}
-            @if ($canEdit)
+            @if ($canFill && ($canViewAll || (int) $objective->created_by_user_id === (int) auth()->id()))
                 <form
                     method="POST"
                     action="{{ route('calidad.planeacion.estrategia.strategies.store', $objective) }}"
@@ -92,7 +92,12 @@
                     <li class="planeacion-estrategia-strategy">
                         <div class="planeacion-estrategia-strategy__body">
                             <div class="planeacion-estrategia-strategy__top">
-                                <p class="planeacion-estrategia-strategy__title">{{ $strategy->title }}</p>
+                                <p class="planeacion-estrategia-strategy__title">
+                                    {{ $strategy->title }}
+                                    @if ($showAuthor && $strategy->createdBy)
+                                        <span class="planeacion-estrategia-author">{{ $strategy->createdBy->name }}</span>
+                                    @endif
+                                </p>
                                 <span class="status-pill {{ $strategy->progress >= 100 ? 'status-pill--success' : ($strategy->progress > 0 ? 'status-pill--info' : 'status-pill--muted') }}">
                                     {{ $strategy->progress }}%
                                 </span>
@@ -120,7 +125,7 @@
                                 </div>
                             </div>
                         </div>
-                        @if ($canEdit)
+                        @if ($canViewAll || (int) $strategy->created_by_user_id === (int) auth()->id())
                             <form method="POST" action="{{ route('calidad.planeacion.estrategia.strategies.destroy', $strategy) }}">
                                 @csrf
                                 @method('DELETE')
