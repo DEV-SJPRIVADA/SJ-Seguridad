@@ -156,6 +156,7 @@ Código: `MtGi11DashboardService` (series y KPIs), `MtGi11Controller::dashboard`
 | --- | --- |
 | Plantilla XLSX | `GET /calidad/mt-gi-11/matriz/plantilla` |
 | Importar | `POST /calidad/mt-gi-11/matriz/importar` |
+| Reporte de carga | `GET /calidad/mt-gi-11/matriz/importar/reporte/{token}` |
 | Exportar filtrado | `GET /calidad/mt-gi-11/matriz/exportar` |
 
 - La plantilla lleva **claves internas en la fila 1** (oculta) y **etiquetas en la fila 2**. El importador detecta si la fila 2 es de etiquetas y salta a la 3. Incluye `id` opcional.
@@ -165,7 +166,7 @@ Código: `MtGi11DashboardService` (series y KPIs), `MtGi11Controller::dashboard`
 - En actualización no se cambia `created_by` ni los adjuntos; si `fecha_solicitud` va vacía se conserva la original.
 - Errores por fila (catálogo inexistente, fecha inválida, justificación vacía, fecha de estandarización anterior, GESTIONADO con campos vacíos, ID inválido) se reportan y **no** se guardan; el resto sí se importa.
 - Límite: `mt_gi_11.import.max_rows` (5000).
-- El resultado de la carga informa **creados**, **actualizados** y **con error**.
+- El resultado de la carga informa **creados**, **actualizados** y **con error**, y permite **descargar el reporte Excel** (resumen y filas fallidas) con el mismo patrón `HandlesImportFailureReports` del resto de masivos.
 
 ## Adjuntos
 
@@ -249,3 +250,4 @@ php artisan test --compact --filter=MtGi11
 | 2026-11-30 | Notificaciones por correo: el alta avisa a los correos configurables en Admin → Notificaciones (módulo `calidad`, aviso `mt_gi_11_solicitud_creada`, cualquier tipo de solicitud, con fallback) y el cambio de estado avisa solo al solicitante. |
 | 2026-12-01 | Rediseño del **Dashboard**: 7 KPIs en una fila (total, % gestionado, días promedio y los cuatro estados), seis gráficos (evolución mensual, dona por estado, tipo de solicitud, proceso, tipo de documento y cargo responsable) y filtros que refrescan KPIs y gráficos por AJAX con el endpoint `GET /calidad/mt-gi-11/dashboard/metricas`. |
 | 2026-12-01 | El import masivo pasa a **crear o actualizar**: por `id` (si viene en el Excel) o por consecutivo + versión + tipo de solicitud + nombre del documento. Sin `view_all` solo se actualizan solicitudes propias; si hay varias coincidencias se toma la más reciente. Subir el mismo archivo dos veces ya no duplica filas. |
+| 2026-12-01 | El modal de resultado de carga masiva permite **descargar el reporte Excel** (token por usuario, 24 h) con resumen y filas con error. |

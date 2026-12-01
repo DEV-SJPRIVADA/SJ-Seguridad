@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Calidad\MtGi11ImportService;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -21,7 +22,8 @@ use Tests\TestCase;
 /**
  * Import masivo MT-GI-11: resuelve catálogos por nombre, actualiza por id o
  * por llave de negocio (consecutivo + versión + tipo + nombre), permite
- * consecutivos repetidos cuando esa llave cambia y reporta errores por fila.
+ * consecutivos repetidos cuando esa llave cambia, reporta errores por fila y
+ * entrega el reporte Excel descargable del resultado.
  */
 class MtGi11ImportTest extends TestCase
 {
@@ -199,6 +201,127 @@ class MtGi11ImportTest extends TestCase
             ->assertOk();
 
         $this->assertArrayHasKey('id', MtGi11ImportTemplateExport::columns());
+    }
+
+    public function test_import_result_modal_offers_excel_report_download(): void
+    {
+        $path = $this->makeFile([
+            $this->baseRow(),
+            $this->baseRow(['proceso' => 'PROCESO QUE NO EXISTE', 'consecutivo' => 'MT-GI-11-201']),
+        ]);
+
+        try {
+            $response = $this->actingAs($this->editor)
+                ->post(route('calidad.mt-gi-11.matriz.import'), [
+                    'import_file' => new UploadedFile(
+                        $path,
+                        'mt_gi_11.xlsx',
+                        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        null,
+                        true,
+                    ),
+                ]);
+        } finally {
+            @unlink($path);
+        }
+
+        $response->assertRedirect(route('calidad.mt-gi-11.matriz'));
+        $response->assertSessionHas('import_result', function (array $result): bool {
+            return ($result['imported'] ?? 0) === 1
+                && ($result['skipped'] ?? 0) === 1
+                && ! empty($result['report_token']);
+        });
+
+        $token = (string) session('import_result')['report_token'];
+
+        $this->actingAs($this->editor)
+            ->get(route('calidad.mt-gi-11.matriz'))
+            ->assertOk()
+            ->assertSee('Resultado de carga masiva')
+            ->assertSee('title="Descargar reporte (.xlsx)"', false);
+
+        $download = $this->actingAs($this->editor)
+            ->get(route('calidad.mt-gi-11.matriz.import-report', $token));
+
+        $download->assertOk();
+        $download->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->assertStringContainsString(
+            'reporte_importacion_mt_gi_11',
+            (string) $download->headers->get('content-disposition'),
+        );
+    }
+
+    public function test_successful_import_also_offers_excel_report_download(): void
+    {
+        $path = $this->makeFile([$this->baseRow()]);
+
+        try {
+            $response = $this->actingAs($this->editor)
+                ->post(route('calidad.mt-gi-11.matriz.import'), [
+                    'import_file' => new UploadedFile(
+                        $path,
+                        'mt_gi_11.xlsx',
+                        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        null,
+                        true,
+                    ),
+                ]);
+        } finally {
+            @unlink($path);
+        }
+
+        $response->assertSessionHas('import_result', function (array $result): bool {
+            return ($result['imported'] ?? 0) === 1
+                && ($result['skipped'] ?? 0) === 0
+                && ! empty($result['report_token']);
+        });
+
+        $token = (string) session('import_result')['report_token'];
+
+        $this->actingAs($this->editor)
+            ->get(route('calidad.mt-gi-11.matriz.import-report', $token))
+            ->assertOk();
+    }
+
+    public function test_import_report_download_rejects_other_users_and_viewers(): void
+    {
+        $path = $this->makeFile([$this->baseRow(['justificacion' => ''])]);
+
+        try {
+            $this->actingAs($this->editor)
+                ->post(route('calidad.mt-gi-11.matriz.import'), [
+                    'import_file' => new UploadedFile(
+                        $path,
+                        'mt_gi_11.xlsx',
+                        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        null,
+                        true,
+                    ),
+                ]);
+        } finally {
+            @unlink($path);
+        }
+
+        $token = (string) session('import_result')['report_token'];
+        $this->assertNotSame('', $token);
+
+        $otherEditor = User::factory()->create(['is_active' => true, 'must_change_password' => false]);
+        $otherEditor->givePermissionTo([
+            'view.board.calidad.mt_gi_11',
+            'mt_gi_11.matriz.view',
+            'mt_gi_11.matriz.edit',
+        ]);
+
+        $this->actingAs($otherEditor)
+            ->get(route('calidad.mt-gi-11.matriz.import-report', $token))
+            ->assertForbidden();
+
+        $viewer = User::factory()->create(['is_active' => true, 'must_change_password' => false]);
+        $viewer->givePermissionTo(['view.board.calidad.mt_gi_11', 'mt_gi_11.matriz.view']);
+
+        $this->actingAs($viewer)
+            ->get(route('calidad.mt-gi-11.matriz.import-report', $token))
+            ->assertForbidden();
     }
 
     public function test_reimporting_the_same_file_updates_instead_of_duplicating(): void

@@ -39,7 +39,7 @@
                 <div class="alert alert--danger cursos-registros-page__alert">{{ session('error') }}</div>
             @endif
 
-            <x-import-result-modal download-route="calidad.mt-gi-11.matriz.plantilla" />
+            <x-import-result-modal download-route="calidad.mt-gi-11.matriz.import-report" />
 
             <div class="panel cursos-registros-panel">
                 <div class="panel__body panel__body--compact req-manage-shell">

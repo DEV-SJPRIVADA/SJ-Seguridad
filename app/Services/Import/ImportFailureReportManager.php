@@ -28,8 +28,9 @@ class ImportFailureReportManager
         string $moduleTitle,
         array $rawColumnKeys,
         string $fileNamePrefix,
+        bool $storeEvenIfEmpty = false,
     ): ?string {
-        if ($failures === []) {
+        if ($failures === [] && ! $storeEvenIfEmpty) {
             return null;
         }
 

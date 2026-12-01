@@ -78,6 +78,7 @@ En la barra de la tabla, el botón de **subir** abre el panel de *Masivos*:
 - Si vuelves a subir el **mismo archivo** (o uno con las mismas solicitudes), el sistema **actualiza** lo que ya existe en vez de crear duplicados.
 - La coincidencia usa el **ID** (si lo pones en el Excel) o, si no hay ID, el consecutivo + versión actualizada + tipo de solicitud + nombre del documento. Si hay varias iguales, se actualiza la más reciente. Solo se actualizan **tus** solicitudes; Calidad puede actualizar las de todos.
 - Si una fila tiene un error (un proceso que no existe, una fecha mal escrita, la justificación vacía, un ID que no existe o que no es tuyo), esa fila **no se guarda** y se te informa cuál y por qué; las demás sí se cargan.
+- Al terminar se abre el **Resultado de carga masiva**. Desde ahí puedes **descargar el reporte en Excel** (cuántas se crearon o actualizaron y el detalle de las filas con error).
 
 ## Exportar
 
@@ -169,3 +170,4 @@ Revisa en **Administración → Configuración de notificaciones** que el aviso 
 | Fecha | Cambio |
 | --- | --- |
 | 2026-12-01 | La carga masiva actualiza solicitudes existentes (por ID o por consecutivo + versión + tipo + nombre) en vez de duplicarlas al subir el mismo archivo. |
+| 2026-12-01 | El resultado de la carga masiva incluye la descarga del reporte en Excel. |

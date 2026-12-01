@@ -23,6 +23,7 @@ trait HandlesImportFailureReports
         array $summary,
         array $rawColumnKeys,
         string $fileNamePrefix,
+        bool $storeEvenIfEmpty = false,
     ): array {
         /** @var list<array<string, mixed>> $failures */
         $failures = $stats['failures'] ?? [];
@@ -40,6 +41,7 @@ trait HandlesImportFailureReports
             $moduleTitle,
             $rawColumnKeys,
             $fileNamePrefix,
+            $storeEvenIfEmpty,
         );
 
         $displayFailures = array_values(array_filter(

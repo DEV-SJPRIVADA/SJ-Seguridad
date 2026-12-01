@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Calidad;
 
 use App\Exports\MtGi11Export;
 use App\Exports\MtGi11ImportTemplateExport;
+use App\Http\Controllers\Concerns\HandlesImportFailureReports;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Calidad\MtGi11\ImportMtGi11Request;
 use App\Http\Requests\Calidad\MtGi11\StoreMtGi11AdjuntosRequest;
@@ -36,6 +37,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MtGi11Controller extends Controller
 {
+    use HandlesImportFailureReports;
     use HasMtGi11Tabs;
 
     public function __construct(
@@ -208,10 +210,38 @@ class MtGi11Controller extends Controller
             userId: (int) $user->id,
         );
 
+        $importResult = $this->buildImportResultPayload(
+            $user,
+            $stats,
+            'mt_gi_11',
+            'MT-GI-11 Matrices',
+            [
+                'Registros nuevos' => $stats['imported'],
+                'Registros actualizados' => $stats['updated'],
+                'Filas con error' => $stats['skipped'],
+                'Filas vacías' => $stats['empty_rows'],
+            ],
+            array_keys(MtGi11ImportTemplateExport::columns()),
+            'reporte_importacion_mt_gi_11',
+            true,
+        );
+
         return redirect()
             ->route('calidad.mt-gi-11.matriz')
             ->with('status', "Importación finalizada: {$stats['imported']} creados, {$stats['updated']} actualizados, {$stats['skipped']} con error.")
-            ->with('import_result', $stats);
+            ->with('import_done', true)
+            ->with('import_result', $importResult);
+    }
+
+    /**
+     * Descarga el reporte Excel de la última carga masiva (resumen y filas con error).
+     */
+    public function downloadImportReport(Request $request, string $token): StreamedResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && $this->access->canEdit($user), 403);
+
+        return $this->downloadImportFailureReport($user, $token, 'mt_gi_11');
     }
 
     public function create(): View

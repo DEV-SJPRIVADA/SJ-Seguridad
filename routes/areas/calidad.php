@@ -102,6 +102,7 @@ Route::middleware(['password.changed'])
         // Masivos: plantilla e importación
         Route::get('/matriz/plantilla', [MtGi11Controller::class, 'importTemplate'])->name('matriz.plantilla');
         Route::post('/matriz/importar', [MtGi11Controller::class, 'import'])->name('matriz.import');
+        Route::get('/matriz/importar/reporte/{token}', [MtGi11Controller::class, 'downloadImportReport'])->name('matriz.import-report');
 
         // Alta
         Route::get('/matriz/crear', [MtGi11Controller::class, 'create'])->name('matriz.create');
