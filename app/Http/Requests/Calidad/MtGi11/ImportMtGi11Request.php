@@ -6,7 +6,7 @@ use App\Services\Access\MtGi11AccessService;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Carga del archivo Excel para el alta masiva de solicitudes MT-GI-11.
+ * Carga del archivo Excel para alta o actualización masiva de solicitudes MT-GI-11.
  */
 class ImportMtGi11Request extends FormRequest
 {

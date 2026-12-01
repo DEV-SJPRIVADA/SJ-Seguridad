@@ -158,11 +158,14 @@ Código: `MtGi11DashboardService` (series y KPIs), `MtGi11Controller::dashboard`
 | Importar | `POST /calidad/mt-gi-11/matriz/importar` |
 | Exportar filtrado | `GET /calidad/mt-gi-11/matriz/exportar` |
 
-- La plantilla lleva **claves internas en la fila 1** (oculta) y **etiquetas en la fila 2**. El importador detecta si la fila 2 es de etiquetas y salta a la 3.
+- La plantilla lleva **claves internas en la fila 1** (oculta) y **etiquetas en la fila 2**. El importador detecta si la fila 2 es de etiquetas y salta a la 3. Incluye `id` opcional.
 - Los catálogos se capturan **por nombre** (sin distinguir mayúsculas).
 - **El consecutivo puede repetirse** dentro del archivo y contra la base. En la importación **sí es obligatorio** (a diferencia del alta manual).
-- Errores por fila (catálogo inexistente, fecha inválida, justificación vacía, fecha de estandarización anterior, GESTIONADO con campos vacíos) se reportan y **no** se guardan; el resto sí se importa.
+- **Upsert:** si la fila trae `id` y el usuario puede gestionar esa solicitud, se actualiza. Si el `id` no existe o pertenece a otro usuario (sin `view_all`) la fila falla y **no** se crea otra. Sin `id`, se busca en el alcance del usuario por `consecutivo` + `version_actualizada` + `tipo_solicitud` + `nombre_documento` y se actualiza la de mayor `id`; si no hay coincidencia se crea. Volver a subir el mismo archivo no duplica.
+- En actualización no se cambia `created_by` ni los adjuntos; si `fecha_solicitud` va vacía se conserva la original.
+- Errores por fila (catálogo inexistente, fecha inválida, justificación vacía, fecha de estandarización anterior, GESTIONADO con campos vacíos, ID inválido) se reportan y **no** se guardan; el resto sí se importa.
 - Límite: `mt_gi_11.import.max_rows` (5000).
+- El resultado de la carga informa **creados**, **actualizados** y **con error**.
 
 ## Adjuntos
 
@@ -226,7 +229,7 @@ php artisan test --compact --filter=MtGi11
 | `MtGi11SolicitudTest` | CRUD, mayúsculas, consecutivo repetido y opcional, validaciones, nueva versión, adjuntos, crear con `matriz.view` y Estandarización oculta |
 | `MtGi11VisibilityTest` | Alcance propio vs `view_all` en listado, detalle, dashboard y export |
 | `MtGi11DatatableTest` | Buscador global, filtros, tope de filas, orden, series del dashboard |
-| `MtGi11ImportTest` | Import con catálogos por nombre, consecutivos repetidos y errores por fila |
+| `MtGi11ImportTest` | Import con catálogos por nombre, upsert por `id` o llave de negocio, consecutivos repetidos, alcance propio vs `view_all` y errores por fila |
 | `MtGi11CatalogTest` | CRUD de catálogos, código técnico, color, borrado protegido |
 | `MtGi11NotificationTest` | Aviso de alta a correos configurados (fallback si no hay), aviso al solicitante solo por cambio de estado |
 
@@ -245,3 +248,4 @@ php artisan test --compact --filter=MtGi11
 | 2026-11-23 | El campo **Estado** se mueve dentro de la sección **Estandarización**. Con el estado **GESTIONADO** (detectado por código o nombre) todos los campos de la solicitud pasan a obligatorios en alta, edición e import; los adjuntos siguen opcionales. |
 | 2026-11-30 | Notificaciones por correo: el alta avisa a los correos configurables en Admin → Notificaciones (módulo `calidad`, aviso `mt_gi_11_solicitud_creada`, cualquier tipo de solicitud, con fallback) y el cambio de estado avisa solo al solicitante. |
 | 2026-12-01 | Rediseño del **Dashboard**: 7 KPIs en una fila (total, % gestionado, días promedio y los cuatro estados), seis gráficos (evolución mensual, dona por estado, tipo de solicitud, proceso, tipo de documento y cargo responsable) y filtros que refrescan KPIs y gráficos por AJAX con el endpoint `GET /calidad/mt-gi-11/dashboard/metricas`. |
+| 2026-12-01 | El import masivo pasa a **crear o actualizar**: por `id` (si viene en el Excel) o por consecutivo + versión + tipo de solicitud + nombre del documento. Sin `view_all` solo se actualizan solicitudes propias; si hay varias coincidencias se toma la más reciente. Subir el mismo archivo dos veces ya no duplica filas. |

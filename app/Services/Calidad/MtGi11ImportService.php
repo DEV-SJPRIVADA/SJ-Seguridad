@@ -10,6 +10,8 @@ use App\Models\Calidad\MtGi11Proceso;
 use App\Models\Calidad\MtGi11Solicitud;
 use App\Models\Calidad\MtGi11TipoDocumento;
 use App\Models\Calidad\MtGi11TipoSolicitud;
+use App\Models\User;
+use App\Services\Access\MtGi11AccessService;
 use App\Support\ImportFailureRow;
 use App\Support\UppercaseFormText;
 use Carbon\Carbon;
@@ -20,27 +22,37 @@ use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
- * Alta masiva de solicitudes MT-GI-11 desde Excel/CSV.
+ * Carga masiva de solicitudes MT-GI-11 desde Excel/CSV (alta o actualización).
  *
  * Reglas acordadas:
- * - El consecutivo NO se valida como único: varias versiones del mismo documento
- *   pueden repetirlo dentro del archivo y contra la base.
+ * - Si la fila trae `id` válido y el usuario puede gestionarla, se actualiza.
+ * - Si no hay `id`, se busca por consecutivo + versión actualizada + tipo de
+ *   solicitud + nombre del documento (en el alcance del usuario). Si hay
+ *   varias coincidencias se actualiza la de mayor `id`.
+ * - Sin coincidencia se crea. El consecutivo NO es único: versiones distintas
+ *   del mismo documento pueden repetirlo.
+ * - Sin `view_all` solo se actualizan solicitudes propias.
  * - Los catálogos se resuelven por nombre (sin distinguir mayúsculas).
  * - Las filas con error se reportan y no se guardan; el resto se importa.
  * - Todo texto libre se normaliza a MAYÚSCULAS antes de persistir.
  */
 final class MtGi11ImportService
 {
+    public function __construct(
+        private readonly MtGi11AccessService $access,
+    ) {}
+
     /**
      * @return array{
      *     imported: int,
+     *     updated: int,
      *     skipped: int,
      *     empty_rows: int,
      *     errors: list<string>,
      *     failures: list<array<string, mixed>>
      * }
      */
-    public function import(string $path, int $userId): array
+    public function import(string $path, User $user): array
     {
         if (! is_readable($path)) {
             throw new \InvalidArgumentException('No se puede leer el archivo: '.$path);
@@ -48,6 +60,7 @@ final class MtGi11ImportService
 
         $stats = [
             'imported' => 0,
+            'updated' => 0,
             'skipped' => 0,
             'empty_rows' => 0,
             'errors' => [],
@@ -89,8 +102,12 @@ final class MtGi11ImportService
             }
 
             try {
-                $this->importRow($raw, $headers, $lookups, $estadoDefault, $userId);
-                $stats['imported']++;
+                $updated = $this->importRow($raw, $lookups, $estadoDefault, $user);
+                if ($updated) {
+                    $stats['updated']++;
+                } else {
+                    $stats['imported']++;
+                }
             } catch (\Throwable $exception) {
                 $failure = ImportFailureRow::make(
                     $rowNumber,
@@ -205,16 +222,14 @@ final class MtGi11ImportService
 
     /**
      * @param  array<string, string>  $row
-     * @param  array<string, int>  $headers
      * @param  array<string, array<string, int>>  $lookups
      *
      * @throws \InvalidArgumentException
      */
-    private function importRow(array $row, array $headers, array $lookups, ?int $estadoDefault, int $userId): void
+    private function importRow(array $row, array $lookups, ?int $estadoDefault, User $user): bool
     {
-        // La fecha de solicitud es automática (hoy). El archivo puede traerla
-        // para cargas históricas; si viene vacía se usa la fecha del día.
-        $fechaSolicitud = $this->parseDate($row['fecha_solicitud'] ?? '') ?? now()->toDateString();
+        $fechaEnArchivo = $this->parseDate($row['fecha_solicitud'] ?? '');
+        $fechaSolicitud = $fechaEnArchivo ?? now()->toDateString();
 
         $consecutivo = trim((string) ($row['consecutivo'] ?? ''));
         if ($consecutivo === '') {
@@ -292,12 +307,97 @@ final class MtGi11ImportService
             'estado_id' => $estadoId,
         ]);
 
-        DB::transaction(function () use ($payload, $userId): void {
+        $existing = $this->resolveExisting($row, $payload, $user);
+
+        DB::transaction(function () use ($payload, $user, $existing, $fechaEnArchivo): void {
+            if ($existing !== null) {
+                // En actualización, si el Excel no trae fecha se conserva la original.
+                if ($fechaEnArchivo === null) {
+                    unset($payload['fecha_solicitud']);
+                }
+
+                $existing->fill($payload + [
+                    'updated_by' => (int) $user->id,
+                ])->save();
+
+                return;
+            }
+
             MtGi11Solicitud::query()->create($payload + [
-                'created_by' => $userId,
-                'updated_by' => $userId,
+                'created_by' => (int) $user->id,
+                'updated_by' => (int) $user->id,
             ]);
         });
+
+        return $existing !== null;
+    }
+
+    /**
+     * Localiza la solicitud a actualizar: primero por `id`, si no por la llave
+     * de negocio en el alcance del usuario (la más reciente si hay varias).
+     *
+     * @param  array<string, string>  $row
+     * @param  array<string, mixed>  $payload
+     */
+    private function resolveExisting(array $row, array $payload, User $user): ?MtGi11Solicitud
+    {
+        $id = $this->parseOptionalId((string) ($row['id'] ?? ''));
+
+        if ($id !== null) {
+            $existing = MtGi11Solicitud::query()->find($id);
+
+            if ($existing === null) {
+                throw new \InvalidArgumentException("No existe una solicitud con ID {$id}.");
+            }
+
+            if (! $this->access->canManageSolicitud($user, (int) $existing->created_by)) {
+                throw new \InvalidArgumentException("No puedes actualizar la solicitud ID {$id}: pertenece a otro usuario.");
+            }
+
+            return $existing;
+        }
+
+        $query = MtGi11Solicitud::query()
+            ->visibleTo((int) $user->id, $this->access->canViewAll($user))
+            ->where('consecutivo', (string) $payload['consecutivo'])
+            ->where('tipo_solicitud_id', (int) $payload['tipo_solicitud_id'])
+            ->where('nombre_documento', (string) $payload['nombre_documento']);
+
+        $version = $payload['version_actualizada'] ?? null;
+        if ($version === null) {
+            $query->whereNull('version_actualizada');
+        } else {
+            $query->where('version_actualizada', (int) $version);
+        }
+
+        return $query->orderByDesc('id')->first();
+    }
+
+    /**
+     * @throws \InvalidArgumentException
+     */
+    private function parseOptionalId(string $raw): ?int
+    {
+        $raw = trim($raw);
+
+        if ($raw === '') {
+            return null;
+        }
+
+        $esEntero = preg_match('/^\d+$/', $raw) === 1
+            || (is_numeric($raw) && (int) $raw == (float) $raw && (int) $raw > 0);
+
+        if (! $esEntero) {
+            throw new \InvalidArgumentException('El ID debe ser un número entero positivo.');
+        }
+
+        $id = (int) $raw;
+
+        if ($id <= 0) {
+            throw new \InvalidArgumentException('El ID debe ser un número entero positivo.');
+        }
+
+        return $id;
     }
 
     /**
@@ -394,7 +494,6 @@ final class MtGi11ImportService
     }
 
     private function parseDate(string $value): ?string
-
     {
         $value = trim($value);
 

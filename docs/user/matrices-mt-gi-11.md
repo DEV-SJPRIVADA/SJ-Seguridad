@@ -74,8 +74,10 @@ En la barra de la tabla, el botón de **subir** abre el panel de *Masivos*:
 2. Llena el Excel: la fila 3 en adelante son los datos. Los catálogos se escriben por **nombre** (ej. `FORMATO`, `GESTIÓN HUMANA`).
 3. **Importar archivo**.
 
-- Puedes repetir el consecutivo si son versiones del mismo documento.
-- Si una fila tiene un error (un proceso que no existe, una fecha mal escrita, la justificación vacía), esa fila **no se guarda** y se te informa cuál y por qué; las demás sí se cargan.
+- Puedes repetir el consecutivo si son versiones del mismo documento (distinta versión, tipo de solicitud o nombre).
+- Si vuelves a subir el **mismo archivo** (o uno con las mismas solicitudes), el sistema **actualiza** lo que ya existe en vez de crear duplicados.
+- La coincidencia usa el **ID** (si lo pones en el Excel) o, si no hay ID, el consecutivo + versión actualizada + tipo de solicitud + nombre del documento. Si hay varias iguales, se actualiza la más reciente. Solo se actualizan **tus** solicitudes; Calidad puede actualizar las de todos.
+- Si una fila tiene un error (un proceso que no existe, una fecha mal escrita, la justificación vacía, un ID que no existe o que no es tuyo), esa fila **no se guarda** y se te informa cuál y por qué; las demás sí se cargan.
 
 ## Exportar
 
@@ -144,6 +146,9 @@ La solicitud queda cerrada: el sistema exige consecutivo, código y versión act
 **¿Por qué puedo repetir el consecutivo?**
 Porque un mismo documento puede tener varias solicitudes (versiones). Lo que identifica cada fila es el **ID**, no el consecutivo.
 
+**¿Qué pasa si cargo el mismo Excel dos veces?**
+La segunda vez se **actualizan** las solicitudes que ya coinciden (por ID o por consecutivo + versión + tipo + nombre). No se duplican. Si el archivo no trae ID, solo se actualizan las tuyas.
+
 **¿Por qué no puedo cambiar la fecha de solicitud?**
 Porque el sistema la registra automáticamente el día en que haces la solicitud y no debe alterarse después. Al editar se conserva la fecha original.
 
@@ -158,3 +163,9 @@ Necesitas el permiso de tablero y al menos el de consulta. Pídelo al administra
 
 **No me llegó el correo de Calidad cuando alguien registró una solicitud.**
 Revisa en **Administración → Configuración de notificaciones** que el aviso *«Nueva solicitud de estandarización (MT-GI-11)»* tenga correos asignados y activos; si no tiene ninguno, el sistema envía al correo de respaldo de esa pantalla.
+
+## Control de cambios
+
+| Fecha | Cambio |
+| --- | --- |
+| 2026-12-01 | La carga masiva actualiza solicitudes existentes (por ID o por consecutivo + versión + tipo + nombre) en vez de duplicarlas al subir el mismo archivo. |

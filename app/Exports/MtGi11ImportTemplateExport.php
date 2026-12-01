@@ -14,6 +14,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Fila 1 = claves internas (las lee el importador), fila 2 = etiquetas visibles.
  * Los catálogos se capturan por nombre y el importador los resuelve; si un
  * valor no existe, la fila se reporta como error sin guardar.
+ * La columna `id` es opcional: con ID se actualiza esa solicitud; sin ID se
+ * busca por consecutivo + versión + tipo de solicitud + nombre del documento.
  */
 class MtGi11ImportTemplateExport
 {
@@ -25,6 +27,7 @@ class MtGi11ImportTemplateExport
     public static function columns(): array
     {
         return [
+            'id' => 'ID (opcional: si existe se actualiza esa solicitud)',
             'fecha_solicitud' => 'Fecha de solicitud (AAAA-MM-DD, opcional: vacío = hoy)',
             'proceso' => 'Proceso',
             'consecutivo' => 'Consecutivo de solicitud',

@@ -19,8 +19,9 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 /**
- * Import masivo MT-GI-11: resuelve catálogos por nombre, permite consecutivos
- * repetidos y reporta solo errores reales por fila.
+ * Import masivo MT-GI-11: resuelve catálogos por nombre, actualiza por id o
+ * por llave de negocio (consecutivo + versión + tipo + nombre), permite
+ * consecutivos repetidos cuando esa llave cambia y reporta errores por fila.
  */
 class MtGi11ImportTest extends TestCase
 {
@@ -111,12 +112,13 @@ class MtGi11ImportTest extends TestCase
         $path = $this->makeFile([$this->baseRow()]);
 
         try {
-            $stats = app(MtGi11ImportService::class)->import($path, (int) $this->editor->id);
+            $stats = app(MtGi11ImportService::class)->import($path, $this->editor);
         } finally {
             @unlink($path);
         }
 
         $this->assertSame(1, $stats['imported']);
+        $this->assertSame(0, $stats['updated']);
         $this->assertSame(0, $stats['skipped']);
 
         $solicitud = MtGi11Solicitud::query()->firstOrFail();
@@ -134,12 +136,13 @@ class MtGi11ImportTest extends TestCase
         ]);
 
         try {
-            $stats = app(MtGi11ImportService::class)->import($path, (int) $this->editor->id);
+            $stats = app(MtGi11ImportService::class)->import($path, $this->editor);
         } finally {
             @unlink($path);
         }
 
         $this->assertSame(2, $stats['imported']);
+        $this->assertSame(0, $stats['updated']);
         $this->assertSame(0, $stats['skipped']);
         $this->assertSame(2, MtGi11Solicitud::query()->where('consecutivo', 'MT-GI-11-100')->count());
     }
@@ -152,7 +155,7 @@ class MtGi11ImportTest extends TestCase
         ]);
 
         try {
-            $stats = app(MtGi11ImportService::class)->import($path, (int) $this->editor->id);
+            $stats = app(MtGi11ImportService::class)->import($path, $this->editor);
         } finally {
             @unlink($path);
         }
@@ -172,7 +175,7 @@ class MtGi11ImportTest extends TestCase
         $path = $this->makeFile([$this->baseRow(['justificacion' => ''])]);
 
         try {
-            $stats = app(MtGi11ImportService::class)->import($path, (int) $this->editor->id);
+            $stats = app(MtGi11ImportService::class)->import($path, $this->editor);
         } finally {
             @unlink($path);
         }
@@ -194,5 +197,208 @@ class MtGi11ImportTest extends TestCase
         $this->actingAs($this->editor)
             ->get(route('calidad.mt-gi-11.matriz.plantilla'))
             ->assertOk();
+
+        $this->assertArrayHasKey('id', MtGi11ImportTemplateExport::columns());
+    }
+
+    public function test_reimporting_the_same_file_updates_instead_of_duplicating(): void
+    {
+        $first = $this->makeFile([$this->baseRow()]);
+        $second = $this->makeFile([$this->baseRow([
+            'justificacion' => 'justificacion corregida en la segunda carga',
+            'responsable_proceso' => 'maria gomez',
+        ])]);
+
+        try {
+            $created = app(MtGi11ImportService::class)->import($first, $this->editor);
+            $updated = app(MtGi11ImportService::class)->import($second, $this->editor);
+        } finally {
+            @unlink($first);
+            @unlink($second);
+        }
+
+        $this->assertSame(1, $created['imported']);
+        $this->assertSame(0, $created['updated']);
+        $this->assertSame(0, $updated['imported']);
+        $this->assertSame(1, $updated['updated']);
+        $this->assertSame(1, MtGi11Solicitud::query()->count());
+
+        $solicitud = MtGi11Solicitud::query()->firstOrFail();
+        $this->assertSame('JUSTIFICACION CORREGIDA EN LA SEGUNDA CARGA', $solicitud->justificacion);
+        $this->assertSame('MARIA GOMEZ', $solicitud->responsable_proceso);
+        $this->assertSame($this->editor->id, $solicitud->created_by);
+        $this->assertSame($this->editor->id, $solicitud->updated_by);
+    }
+
+    public function test_import_updates_by_id_when_the_user_can_manage_it(): void
+    {
+        $solicitud = $this->persistSolicitud(['nombre_documento' => 'DOCUMENTO ORIGINAL']);
+        $path = $this->makeFile([$this->baseRow([
+            'id' => (string) $solicitud->id,
+            'nombre_documento' => 'documento por id',
+            'consecutivo' => 'MT-GI-11-999',
+        ])]);
+
+        try {
+            $stats = app(MtGi11ImportService::class)->import($path, $this->editor);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(0, $stats['imported']);
+        $this->assertSame(1, $stats['updated']);
+        $this->assertSame(1, MtGi11Solicitud::query()->count());
+
+        $solicitud->refresh();
+        $this->assertSame('DOCUMENTO POR ID', $solicitud->nombre_documento);
+        $this->assertSame('MT-GI-11-999', $solicitud->consecutivo);
+    }
+
+    public function test_import_rejects_unknown_id_without_creating(): void
+    {
+        $path = $this->makeFile([$this->baseRow(['id' => '99999'])]);
+
+        try {
+            $stats = app(MtGi11ImportService::class)->import($path, $this->editor);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(0, $stats['imported']);
+        $this->assertSame(0, $stats['updated']);
+        $this->assertSame(1, $stats['skipped']);
+        $this->assertStringContainsString('No existe una solicitud con ID 99999', $stats['errors'][0]);
+        $this->assertSame(0, MtGi11Solicitud::query()->count());
+    }
+
+    public function test_import_rejects_id_owned_by_another_user_without_view_all(): void
+    {
+        $other = User::factory()->create(['is_active' => true, 'must_change_password' => false]);
+        $solicitud = $this->persistSolicitud(['created_by' => $other->id, 'updated_by' => $other->id]);
+        $path = $this->makeFile([$this->baseRow(['id' => (string) $solicitud->id])]);
+
+        try {
+            $stats = app(MtGi11ImportService::class)->import($path, $this->editor);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(0, $stats['imported']);
+        $this->assertSame(0, $stats['updated']);
+        $this->assertSame(1, $stats['skipped']);
+        $this->assertStringContainsString('pertenece a otro usuario', $stats['errors'][0]);
+        $this->assertSame(1, MtGi11Solicitud::query()->count());
+        $this->assertSame('DOCUMENTO IMPORTADO', $solicitud->fresh()->nombre_documento);
+    }
+
+    public function test_import_without_id_creates_when_matching_row_belongs_to_someone_else(): void
+    {
+        $other = User::factory()->create(['is_active' => true, 'must_change_password' => false]);
+        $this->persistSolicitud(['created_by' => $other->id, 'updated_by' => $other->id]);
+        $path = $this->makeFile([$this->baseRow(['justificacion' => 'solicitud propia del editor'])]);
+
+        try {
+            $stats = app(MtGi11ImportService::class)->import($path, $this->editor);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(1, $stats['imported']);
+        $this->assertSame(0, $stats['updated']);
+        $this->assertSame(2, MtGi11Solicitud::query()->count());
+        $this->assertSame(1, MtGi11Solicitud::query()->where('created_by', $this->editor->id)->count());
+    }
+
+    public function test_import_with_view_all_updates_another_users_row_by_business_key(): void
+    {
+        $calidad = User::factory()->create(['is_active' => true, 'must_change_password' => false]);
+        $calidad->givePermissionTo([
+            'view.board.calidad.mt_gi_11',
+            'mt_gi_11.matriz.view',
+            'mt_gi_11.matriz.edit',
+            'mt_gi_11.view_all',
+        ]);
+
+        $other = User::factory()->create(['is_active' => true, 'must_change_password' => false]);
+        $solicitud = $this->persistSolicitud(['created_by' => $other->id, 'updated_by' => $other->id]);
+        $path = $this->makeFile([$this->baseRow(['justificacion' => 'actualizado por calidad'])]);
+
+        try {
+            $stats = app(MtGi11ImportService::class)->import($path, $calidad);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(0, $stats['imported']);
+        $this->assertSame(1, $stats['updated']);
+        $this->assertSame(1, MtGi11Solicitud::query()->count());
+        $this->assertSame('ACTUALIZADO POR CALIDAD', $solicitud->fresh()->justificacion);
+        $this->assertSame($other->id, $solicitud->fresh()->created_by);
+        $this->assertSame($calidad->id, $solicitud->fresh()->updated_by);
+    }
+
+    public function test_import_updates_the_most_recent_match_when_several_exist(): void
+    {
+        $older = $this->persistSolicitud();
+        $newer = $this->persistSolicitud();
+        $path = $this->makeFile([$this->baseRow(['justificacion' => 'queda en la mas reciente'])]);
+
+        try {
+            $stats = app(MtGi11ImportService::class)->import($path, $this->editor);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(0, $stats['imported']);
+        $this->assertSame(1, $stats['updated']);
+        $this->assertSame(2, MtGi11Solicitud::query()->count());
+        $this->assertSame('JUSTIFICACION DE LA IMPORTACION', $older->fresh()->justificacion);
+        $this->assertSame('QUEDA EN LA MAS RECIENTE', $newer->fresh()->justificacion);
+    }
+
+    public function test_import_keeps_original_fecha_solicitud_when_file_leaves_it_empty(): void
+    {
+        $originalFecha = now()->subDays(5)->toDateString();
+        $solicitud = $this->persistSolicitud(['fecha_solicitud' => $originalFecha]);
+        $path = $this->makeFile([$this->baseRow([
+            'fecha_solicitud' => '',
+            'justificacion' => 'sin cambiar la fecha',
+        ])]);
+
+        try {
+            $stats = app(MtGi11ImportService::class)->import($path, $this->editor);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(1, $stats['updated']);
+        $this->assertSame($originalFecha, $solicitud->fresh()->fecha_solicitud?->toDateString());
+        $this->assertSame('SIN CAMBIAR LA FECHA', $solicitud->fresh()->justificacion);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     */
+    private function persistSolicitud(array $overrides = []): MtGi11Solicitud
+    {
+        return MtGi11Solicitud::query()->create(array_merge([
+            'fecha_solicitud' => now()->toDateString(),
+            'created_by' => $this->editor->id,
+            'proceso_id' => MtGi11Proceso::query()->firstOrFail()->id,
+            'consecutivo' => 'MT-GI-11-100',
+            'tipo_documento_id' => MtGi11TipoDocumento::query()->firstOrFail()->id,
+            'nombre_documento' => 'DOCUMENTO IMPORTADO',
+            'tipo_solicitud_id' => MtGi11TipoSolicitud::query()->firstOrFail()->id,
+            'codigo_actual' => 'PR-GI-09',
+            'version_actual' => '01',
+            'justificacion' => 'JUSTIFICACION DE LA IMPORTACION',
+            'responsable_proceso' => 'ANA LOPEZ',
+            'cargo_responsable_id' => MtGi11CargoResponsable::query()->where('code', 'JEFE')->value('id'),
+            'codigo_estandarizacion' => 'PR-GI-09-V2',
+            'fecha_estandarizacion' => null,
+            'version_actualizada' => 2,
+            'estado_id' => MtGi11Estado::query()->where('code', 'PENDIENTE')->value('id'),
+            'updated_by' => $this->editor->id,
+        ], $overrides));
     }
 }

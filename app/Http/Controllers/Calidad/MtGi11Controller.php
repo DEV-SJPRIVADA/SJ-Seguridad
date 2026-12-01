@@ -14,6 +14,7 @@ use App\Http\Requests\Calidad\MtGi11\UpdateMtGi11SolicitudRequest;
 use App\Models\Calidad\MtGi11Adjunto;
 use App\Models\Calidad\MtGi11Estado;
 use App\Models\Calidad\MtGi11Solicitud;
+use App\Models\User;
 use App\Services\Access\MtGi11AccessService;
 use App\Services\Calidad\MtGi11AdjuntoService;
 use App\Services\Calidad\MtGi11AuditLogService;
@@ -181,8 +182,8 @@ class MtGi11Controller extends Controller
 
     public function import(ImportMtGi11Request $request): RedirectResponse
     {
-        $user = auth()->user();
-        abort_unless($user !== null, 403);
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
 
         $path = $request->file('import_file')?->getRealPath();
 
@@ -191,7 +192,7 @@ class MtGi11Controller extends Controller
         }
 
         try {
-            $stats = $this->importService->import($path, (int) $user->id);
+            $stats = $this->importService->import($path, $user);
         } catch (\Throwable $exception) {
             return back()->withErrors(['import_file' => $exception->getMessage()]);
         }
@@ -199,13 +200,17 @@ class MtGi11Controller extends Controller
         $this->audit->logEvent(
             action: 'import',
             eventType: 'import',
-            metadata: ['imported' => $stats['imported'], 'skipped' => $stats['skipped']],
+            metadata: [
+                'imported' => $stats['imported'],
+                'updated' => $stats['updated'],
+                'skipped' => $stats['skipped'],
+            ],
             userId: (int) $user->id,
         );
 
         return redirect()
             ->route('calidad.mt-gi-11.matriz')
-            ->with('status', "Importación finalizada: {$stats['imported']} registro(s) creados, {$stats['skipped']} con error.")
+            ->with('status', "Importación finalizada: {$stats['imported']} creados, {$stats['updated']} actualizados, {$stats['skipped']} con error.")
             ->with('import_result', $stats);
     }
 
