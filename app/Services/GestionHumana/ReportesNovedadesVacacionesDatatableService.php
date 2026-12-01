@@ -6,6 +6,7 @@ use App\Models\PayrollCatalogItem;
 use App\Models\ReportesNovedadesVacacion;
 use App\Support\DisplayDate;
 use App\Support\ReportesNovedadesPeriodFilter;
+use App\Support\ReportesNovedadesSearch;
 use App\Support\ReportesNovedadesUi;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -58,16 +59,10 @@ final class ReportesNovedadesVacacionesDatatableService
      */
     public function filteredQuery(array $filters, ?Request $request = null): Builder
     {
-        $q = trim((string) ($filters['q'] ?? ''));
+        $query = ReportesNovedadesVacacion::query();
 
-        $query = ReportesNovedadesVacacion::query()
-            ->when($q !== '', function (Builder $query) use ($q): void {
-                $like = '%'.$q.'%';
-                $query->where(function (Builder $inner) use ($like): void {
-                    $inner->where('document_number', 'like', $like)
-                        ->orWhere('employee_name', 'like', $like);
-                });
-            });
+        // Búsqueda combinada: término del panel de filtros (`q`) y del buscador del DataTable.
+        ReportesNovedadesSearch::apply($query, $filters, $request);
 
         $query = ReportesNovedadesPeriodFilter::applyToQuery($query, $filters, 'fecha_inicio');
 

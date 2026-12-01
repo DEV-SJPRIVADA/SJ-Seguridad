@@ -5,6 +5,7 @@ namespace App\Services\GestionHumana;
 use App\Models\ReportesNovedadesIncapacidad;
 use App\Support\DisplayDate;
 use App\Support\ReportesNovedadesPeriodFilter;
+use App\Support\ReportesNovedadesSearch;
 use App\Support\ReportesNovedadesUi;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -57,20 +58,15 @@ final class ReportesNovedadesIncapacidadesDatatableService
      */
     public function filteredQuery(array $filters, ?Request $request = null): Builder
     {
-        $q = trim((string) ($filters['q'] ?? ''));
         $extemporanea = trim((string) ($filters['extemporanea'] ?? ''));
 
         $query = ReportesNovedadesIncapacidad::query()
-            ->when($q !== '', function (Builder $query) use ($q): void {
-                $like = '%'.$q.'%';
-                $query->where(function (Builder $inner) use ($like): void {
-                    $inner->where('document_number', 'like', $like)
-                        ->orWhere('employee_name', 'like', $like);
-                });
-            })
             ->when(in_array($extemporanea, ['0', '1'], true), function (Builder $query) use ($extemporanea): void {
                 $query->where('extemporanea', $extemporanea === '1');
             });
+
+        // Búsqueda combinada: término del panel de filtros (`q`) y del buscador del DataTable.
+        ReportesNovedadesSearch::apply($query, $filters, $request);
 
         $query = ReportesNovedadesPeriodFilter::applyToQuery($query, $filters, 'fecha_inicio');
 

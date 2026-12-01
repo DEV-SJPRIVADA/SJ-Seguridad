@@ -68,6 +68,7 @@ En cada pestana puede filtrar, exportar a Excel y consultar el **historial** de 
 6. En **Incapacidades**, el icono de clip abre **Adjuntos**. Ahí se ven el nombre, la fecha, quién lo subió y el tamaño. El icono de ojo abre la **vista previa** del PDF o JPG; el de descarga guarda el archivo. Con **Editar** puede agregar varios PDF o JPG (de una vez o en otro momento) y eliminar uno. Al eliminar la incapacidad se borran también sus archivos. Nómina y quien solo consulta pueden ver, previsualizar y descargar, no subir ni borrar.
 7. En cualquier pestana, si una **cédula** aparece en más de una fila del listado filtrado, el valor de la columna **Cédula** se muestra en **rojo** para que detecte los duplicados de inmediato. La marca se calcula sobre todos los registros del filtro (no solo la página visible) y no se incluye en el export a Excel.
 8. Puede **ordenar** el listado haciendo clic en el encabezado de cualquier columna (Cédula, Nombre, Cargo, Destino, Novedad, Días, Inicio, Fin, Obs. devolución, Obs. Nómina, etc.). Un clic ordena ascendente y otro descendente. La columna **Acciones** no se ordena y, en **Incapacidades**, **Días entrega** tampoco (es un cálculo). En **Incapacidades**, **Extemporánea** (Sí/No) aparece después de Días entrega, seguida de **Obs. devolución**; ambas se pueden ordenar. Al entrar sin ordenar, se muestra primero la fecha más reciente. El orden es independiente de los filtros y el export a Excel conserva el orden por defecto.
+9. Sobre la tabla tiene un **buscador** ("Buscar"). Escriba la cédula o el nombre y el listado se acota en el acto a ese término en todas las hojas. Puede combinarlo con los filtros del panel (mes, quincena o rango de fechas, y Extemporánea en Incapacidades): el resultado cumple ambos criterios. Para el export a Excel aplique el filtro del panel, no el buscador de la tabla.
 
 ### Retiros automaticos
 
@@ -77,6 +78,7 @@ Cuando se desvincula un empleado (desde Ficha o desde Desvinculaciones masivas),
 
 | Version | Fecha | Autor | Descripcion del cambio |
 | --- | --- | --- | --- |
+| 1.17 | 2026-12-01 | Agent | Las cuatro hojas: el **buscador de la tabla** (cédula o nombre) vuelve a acotar el listado y se combina con los filtros del panel. |
 | 1.16 | 2026-11-18 | Agent | Incapacidades: la columna del listado muestra **Obs. devolución** (`observacion_devolucion`) en lugar de **Observaciones**. |
 | 1.15 | 2026-11-17 | Agent | Incapacidades: columna **Observaciones** en el listado, después de **Extemporánea** (ordenable). |
 | 1.14 | 2026-11-10 | Agent | Incapacidades: filtro **Extemporánea** (Sí / No / Todas) en Filtros; aplica al listado y al Excel. |
