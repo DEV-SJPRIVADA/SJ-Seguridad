@@ -350,12 +350,39 @@
 
 /* ---------------------------------------------------------------------------
    Dashboard
+   KPIs en una fila (7 cards: totales + 4 estados) y charts en tres filas.
 --------------------------------------------------------------------------- */
 
-.mt-gi-11-dashboard-page__charts-row--two {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
+/* Grilla propia: 7 métricas entran en una fila sin dejar huecos a la derecha. */
+.mt-gi-11-dashboard-page .mt-gi-11-dashboard-page__kpi-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+/* Cards enlazadas al listado: sin subrayado ni color de link, con realce al pasar. */
+.mt-gi-11-dashboard-page a.cursos-dashboard-page__kpi {
+    text-decoration: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+.mt-gi-11-dashboard-page a.cursos-dashboard-page__kpi:hover {
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+}
+
+.mt-gi-11-dashboard-page a.cursos-dashboard-page__kpi:focus-visible {
+    outline: 2px solid #0369a1;
+    outline-offset: 2px;
+}
+
+/* Barras de acento de los KPIs calculados (no dependen de un catálogo). */
+.mt-gi-11-dashboard-page__kpi--total { border-left-color: #0f172a; }
+.mt-gi-11-dashboard-page__kpi--avance { border-left-color: #15803d; }
+.mt-gi-11-dashboard-page__kpi--dias { border-left-color: #0d9488; }
+
+/* Charts por filas: la altura la fija el JS según el número de categorías. */
+.mt-gi-11-dashboard-page .mt-gi-11-dashboard-page__chart--rows {
+    min-height: 200px;
+    height: auto;
 }
 
 /* Halo blanco bajo las etiquetas numéricas de Apex. */
@@ -370,14 +397,29 @@
    Responsive
 --------------------------------------------------------------------------- */
 
+@media (max-width: 1200px) {
+    /* Portátil angosto: 4 + 3 en dos filas, sin apilar en columna. */
+    .mt-gi-11-dashboard-page .mt-gi-11-dashboard-page__kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 900px) {
     .mt-gi-11-form-page__field--wide,
     .mt-gi-11-form-page__field--full {
         grid-column: 1 / -1;
     }
 
-    .mt-gi-11-dashboard-page__charts-row--two {
-        grid-template-columns: minmax(0, 1fr);
+    /* Tablet: KPIs en 3 columnas; los charts ya se apilan desde 959px (capa GH). */
+    .mt-gi-11-dashboard-page .mt-gi-11-dashboard-page__kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 639px) {
+    /* Móvil: dos columnas de KPI y barras horizontales con el alto que fija el JS. */
+    .mt-gi-11-dashboard-page .mt-gi-11-dashboard-page__kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 

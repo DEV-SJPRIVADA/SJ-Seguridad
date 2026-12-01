@@ -130,6 +130,26 @@ Se inyecta en `prepareForValidation()` del Form Request, de modo que un valor en
 - Orden por defecto: `fecha_solicitud DESC, id DESC`.
 - Tope duro de 100 filas por página en el servidor.
 
+## Dashboard
+
+Shell clonado del dashboard de Gestión Humana (`cursos-dashboard-page` + `gh-area-dashboard-page`).
+
+| Pieza | Contenido |
+| --- | --- |
+| Filtros | Fecha solicitud desde/hasta, proceso, tipo de documento y estado (`<x-searchable-select>`) |
+| KPIs (7 en una fila) | Total, **% gestionado**, **días promedio** y un card por estado del catálogo |
+| Gráficos (6) | Evolución mensual (línea), distribución por estado (dona con total al centro), tipo de solicitud (columnas), proceso / tipo de documento / cargo responsable (barras horizontales) |
+
+- **Alcance:** todas las series respetan `scopeVisibleTo()` (propias sin `view_all`, todas con él), igual que listado y export.
+- **Filtros por AJAX:** cada cambio de filtro llama `GET /calidad/mt-gi-11/dashboard/metricas` (JSON con `metrics`, `filters` y `kpiLinks`) y repinta KPIs y gráficos sin recargar. El botón limpiar filtros reinicia los cinco controles.
+- **% gestionado:** solicitudes en estado GESTIONADO sobre el total filtrado (`MtGi11Estado::gestionadoId()`). `0,0 %` cuando no hay registros.
+- **Días promedio:** `AVG(fecha_estandarizacion − fecha_solicitud)` solo sobre registros con ambas fechas; `—` si no hay ninguno. SQL ramificado por driver (`julianday` en SQLite, `DATEDIFF` en MySQL).
+- **Evolución mensual:** últimos 12 meses (mes actual incluido), con los meses en cero rellenados. Agrupación `strftime('%Y-%m')` en SQLite y `DATE_FORMAT(..., '%Y-%m')` en MySQL.
+- **KPIs enlazados:** total y cada estado abren la matriz con los mismos filtros aplicados.
+- **Sin permiso propio:** se abre con `mt_gi_11.matriz.view`.
+
+Código: `MtGi11DashboardService` (series y KPIs), `MtGi11Controller::dashboard` / `dashboardMetrics`, `resources/views/areas/calidad/mt_gi_11/dashboard.blade.php` (Alpine `mtGi11DashboardPage`), `resources/js/mt-gi-11-dashboard-charts.js` (Apex, `window.renderMtGi11DashboardCharts`) y `.mt-gi-11-dashboard-page__*` en `123-calidad-mt-gi-11.css`.
+
 ## Masivos
 
 | Acción | Ruta |
@@ -224,3 +244,4 @@ php artisan test --compact --filter=MtGi11
 | 2026-11-23 | `mt_gi_11.matriz.view` habilita **crear** solicitudes (`canCreate`); editar, eliminar, importar y nueva versión siguen con `matriz.edit`. El consecutivo del alta pasa a ser **opcional** (se autogenera `MT-GI-11-{id}` si va vacío) y la sección **Estandarización** solo se muestra con `matriz.edit` o `view_all`. |
 | 2026-11-23 | El campo **Estado** se mueve dentro de la sección **Estandarización**. Con el estado **GESTIONADO** (detectado por código o nombre) todos los campos de la solicitud pasan a obligatorios en alta, edición e import; los adjuntos siguen opcionales. |
 | 2026-11-30 | Notificaciones por correo: el alta avisa a los correos configurables en Admin → Notificaciones (módulo `calidad`, aviso `mt_gi_11_solicitud_creada`, cualquier tipo de solicitud, con fallback) y el cambio de estado avisa solo al solicitante. |
+| 2026-12-01 | Rediseño del **Dashboard**: 7 KPIs en una fila (total, % gestionado, días promedio y los cuatro estados), seis gráficos (evolución mensual, dona por estado, tipo de solicitud, proceso, tipo de documento y cargo responsable) y filtros que refrescan KPIs y gráficos por AJAX con el endpoint `GET /calidad/mt-gi-11/dashboard/metricas`. |

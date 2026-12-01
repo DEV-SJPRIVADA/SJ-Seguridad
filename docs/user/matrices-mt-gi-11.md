@@ -83,9 +83,30 @@ El botón de **Excel** exporta exactamente lo que tienes filtrado. Incluye una c
 
 ## Dashboard
 
-- **Total** de solicitudes y un recuadro por **estado**, cada uno con su color.
-- Dos gráficos: solicitudes **por proceso** y **por tipo de documento**.
-- Al pulsar un recuadro de estado te lleva al listado ya filtrado.
+Al entrar ves el resumen del tablero con los filtros arriba (fechas, proceso, tipo de documento y estado).
+
+**Indicadores (arriba):**
+
+- **Total solicitudes**: todas las que entran en el filtro actual.
+- **% Gestionado**: qué parte del total ya llegó al estado GESTIONADO (avance del proceso).
+- **Días promedio**: cuánto tarda en promedio una solicitud desde que se registra hasta que se estandariza (solo cuenta las que ya tienen fecha de estandarización; si ninguna la tiene, muestra `—`).
+- Un recuadro por **estado**, con su color, y el número de solicitudes en ese estado.
+
+**Gráficos:**
+
+- **Evolución mensual de solicitudes**: los últimos 12 meses.
+- **Distribución por estado**: dona con el total al centro.
+- **Solicitudes por tipo de solicitud** (creación, actualización, eliminación, estandarización).
+- **Solicitudes por proceso**.
+- **Solicitudes por tipo de documento**.
+- **Solicitudes por cargo responsable**.
+
+**Cómo se usa:**
+
+- Cambia cualquier filtro y el tablero se actualiza solo, sin recargar la página.
+- Al pulsar el **Total** o el recuadro de un **estado** te lleva al listado ya filtrado con esas mismas condiciones.
+- El botón de la **X** limpia todos los filtros y devuelve el tablero al estado inicial.
+- Todo lo que ves respeta tu alcance: si no tienes visibilidad total, solo se cuentan tus solicitudes.
 
 ## Catálogos (solo administradores)
 

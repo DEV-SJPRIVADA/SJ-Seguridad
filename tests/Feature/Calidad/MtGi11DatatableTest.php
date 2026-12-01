@@ -184,8 +184,85 @@ class MtGi11DatatableTest extends TestCase
         $this->assertArrayHasKey('estados', $metrics);
         $this->assertArrayHasKey('proceso', $metrics);
         $this->assertArrayHasKey('tipo_documento', $metrics);
+        $this->assertArrayHasKey('tipo_solicitud', $metrics);
+        $this->assertArrayHasKey('cargo_responsable', $metrics);
+        $this->assertArrayHasKey('estado', $metrics);
+        $this->assertArrayHasKey('evolucion', $metrics);
+        $this->assertArrayHasKey('pct_gestionado', $metrics['kpis']);
+        $this->assertArrayHasKey('promedio_dias', $metrics['kpis']);
         $this->assertSame(1, $metrics['kpis']['total']);
         $this->assertCount(4, $metrics['estados']);
+    }
+
+    public function test_dashboard_evolucion_covers_twelve_months(): void
+    {
+        $this->makeSolicitud(['fecha_solicitud' => now()->startOfMonth()->toDateString()]);
+
+        $metrics = $this->actingAs($this->user)
+            ->get(route('calidad.mt-gi-11.dashboard'))
+            ->assertOk()
+            ->viewData('metrics');
+
+        $this->assertCount(12, $metrics['evolucion']['labels']);
+        $this->assertCount(12, $metrics['evolucion']['data']);
+        // El mes actual es el último punto de la serie.
+        $this->assertSame(1, $metrics['evolucion']['data'][11]);
+    }
+
+    public function test_dashboard_percent_gestionado_and_average_days(): void
+    {
+        $gestionado = MtGi11Estado::query()->where('code', 'GESTIONADO')->value('id')
+            ?? MtGi11Estado::query()->create([
+                'code' => 'GESTIONADO',
+                'name' => 'GESTIONADO',
+                'color' => 'success',
+            ])->id;
+
+        $this->makeSolicitud([
+            'estado_id' => $gestionado,
+            'fecha_solicitud' => now()->subDays(10)->toDateString(),
+            'fecha_estandarizacion' => now()->toDateString(),
+        ]);
+        $this->makeSolicitud();
+
+        $metrics = $this->actingAs($this->user)
+            ->get(route('calidad.mt-gi-11.dashboard'))
+            ->assertOk()
+            ->viewData('metrics');
+
+        $this->assertSame(2, $metrics['kpis']['total']);
+        $this->assertSame(1, $metrics['kpis']['gestionado']);
+        $this->assertSame(50.0, $metrics['kpis']['pct_gestionado']);
+        $this->assertSame(10, $metrics['kpis']['promedio_dias']);
+    }
+
+    public function test_dashboard_metrics_endpoint_returns_json_payload(): void
+    {
+        $this->makeSolicitud();
+
+        $this->actingAs($this->user)
+            ->getJson(route('calidad.mt-gi-11.dashboard.metrics', ['estado_id' => '']))
+            ->assertOk()
+            ->assertJsonStructure([
+                'metrics' => ['kpis', 'estados', 'proceso', 'tipo_documento', 'tipo_solicitud', 'cargo_responsable', 'estado', 'evolucion'],
+                'filters',
+                'kpiLinks' => ['total', 'estados'],
+            ])
+            ->assertJsonPath('metrics.kpis.total', 1);
+    }
+
+    public function test_dashboard_metrics_endpoint_applies_filters(): void
+    {
+        $proceso = MtGi11Proceso::query()->firstOrFail();
+        $otro = MtGi11Proceso::query()->where('id', '!=', $proceso->id)->firstOrFail();
+
+        $this->makeSolicitud(['proceso_id' => $proceso->id]);
+        $this->makeSolicitud(['proceso_id' => $otro->id]);
+
+        $this->actingAs($this->user)
+            ->getJson(route('calidad.mt-gi-11.dashboard.metrics', ['proceso_id' => $proceso->id]))
+            ->assertOk()
+            ->assertJsonPath('metrics.kpis.total', 1);
     }
 
     /**

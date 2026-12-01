@@ -81,6 +81,26 @@ class MtGi11Controller extends Controller
             'metrics' => $metrics,
             'options' => $this->filterOptions(),
             'kpiLinks' => $this->kpiLinks($filters),
+            'metricsUrl' => route('calidad.mt-gi-11.dashboard.metrics'),
+        ]);
+    }
+
+    /**
+     * Métricas del dashboard en JSON: el tablero repinta KPIs y gráficos
+     * sin recargar la página al cambiar un filtro.
+     */
+    public function dashboardMetrics(Request $request): JsonResponse
+    {
+        $user = auth()->user();
+        abort_unless($user !== null && $this->access->canView($user), 403);
+
+        $filters = $this->datatable->filtersFromRequest($request);
+        $metrics = $this->dashboard->metrics($filters, (int) $user->id, $this->access->canViewAll($user));
+
+        return response()->json([
+            'metrics' => $metrics,
+            'filters' => $this->datatable->activeQuery($filters),
+            'kpiLinks' => $this->kpiLinks($filters),
         ]);
     }
 

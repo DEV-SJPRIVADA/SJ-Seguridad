@@ -90,8 +90,9 @@ Route::middleware(['password.changed'])
     ->group(function (): void {
         Route::get('/', [MtGi11Controller::class, 'index'])->name('index');
 
-        // Dashboard
+        // Dashboard: vista y endpoint JSON para refrescar filtros sin recargar
         Route::get('/dashboard', [MtGi11Controller::class, 'dashboard'])->name('dashboard');
+        Route::get('/dashboard/metricas', [MtGi11Controller::class, 'dashboardMetrics'])->name('dashboard.metrics');
 
         // Matriz: listado, datatable y export
         Route::get('/matriz', [MtGi11Controller::class, 'matriz'])->name('matriz');
