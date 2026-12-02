@@ -6,6 +6,7 @@ use App\Models\EmployeeFichaEmploymentPeriod;
 use App\Models\EmployeeFichaProfile;
 use App\Models\PersonalRequisitionFichaEntry;
 use App\Services\GestionHumana\EmployeeFichaEmploymentPeriodService;
+use App\Services\GestionHumana\EmployeeFichaMandatoryFields;
 use App\Services\GestionHumana\EmployeeFichaNameParser;
 use App\Services\GestionHumana\EmployeeFichaProfileCatalogSync;
 use App\Services\GestionHumana\EmployeeFichaProfilePrefill;
@@ -15,8 +16,11 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * Carta de contratación desde Pendientes: guarda solo datos mínimos en perfil/periodo
- * sin mover a En ficha (moved_to_ficha_at permanece null).
+ * Carta de contratación desde Pendientes.
+ *
+ * Por defecto guarda datos mínimos y deja el registro en Pendientes. Si
+ * `contract_requires_complete_ficha` está activo, exige ficha completa y, al
+ * generar, marca En ficha y abre el vínculo.
  */
 class ContratacionQuickLetterService
 {
@@ -26,6 +30,7 @@ class ContratacionQuickLetterService
         private readonly EmployeeFichaEmploymentPeriodService $periodService,
         private readonly ContratacionLetterPackGeneratorService $packGenerator,
         private readonly EmployeeOperationalGate $operationalGate,
+        private readonly EmployeeFichaMandatoryFields $mandatoryFields,
     ) {}
 
     /**
@@ -34,6 +39,8 @@ class ContratacionQuickLetterService
     public function profileForForm(PersonalRequisitionFichaEntry $entry): EmployeeFichaProfile
     {
         $this->assertEligiblePending($entry);
+        $entry->loadMissing('profile');
+        $this->assertCompleteFichaIfRequired($entry);
 
         return $this->profilePrefill->buildForEntry($entry);
     }
@@ -62,7 +69,8 @@ class ContratacionQuickLetterService
      *     output_type: string,
      *     template_ids: list<int>,
      *     period: EmployeeFichaEmploymentPeriod,
-     *     entry: PersonalRequisitionFichaEntry
+     *     entry: PersonalRequisitionFichaEntry,
+     *     promoted_to_ficha: bool
      * }
      */
     public function saveAndGenerate(
@@ -71,8 +79,10 @@ class ContratacionQuickLetterService
         int $userId,
     ): array {
         $this->assertEligiblePending($entry);
+        $entry->loadMissing('profile');
+        $this->assertCompleteFichaIfRequired($entry);
 
-        /** @var array{period: EmployeeFichaEmploymentPeriod, entry: PersonalRequisitionFichaEntry} $prepared */
+        /** @var array{period: EmployeeFichaEmploymentPeriod, entry: PersonalRequisitionFichaEntry, opens_period?: bool, promoted_to_ficha?: bool} $prepared */
         $prepared = DB::transaction(function () use ($entry, $data, $userId): array {
             $entry = PersonalRequisitionFichaEntry::query()
                 ->pending()
@@ -81,6 +91,7 @@ class ContratacionQuickLetterService
                 ->findOrFail($entry->id);
 
             $this->assertEligiblePending($entry);
+            $this->assertCompleteFichaIfRequired($entry);
 
             $parsedName = EmployeeFichaNameParser::parse((string) $data['full_name']);
             $document = preg_replace('/\D+/', '', (string) $data['document_number']) ?: (string) $data['document_number'];
@@ -122,8 +133,31 @@ class ContratacionQuickLetterService
             $this->profileCatalogSync->sync($profile);
             $profile->save();
 
-            // Con el parámetro activo (las colas se abren al pasar a ficha), la carta rápida
-            // no abre vínculo laboral: se usa un periodo transitorio solo para las variables Word.
+            $promoteToFicha = $this->operationalGate->contractRequiresCompleteFicha();
+
+            if ($promoteToFicha) {
+                $entry->update([
+                    'moved_to_ficha_at' => now(),
+                    'moved_to_ficha_by' => $userId,
+                ]);
+
+                $period = $this->periodService->openOrSyncActivePeriod(
+                    $entry->fresh(['profile']),
+                    $profile->getAttributes(),
+                    $userId,
+                    $entry->personal_requisition_id,
+                );
+
+                return [
+                    'period' => $period,
+                    'entry' => $entry->fresh(['profile', 'requisition.city', 'requisition.position']),
+                    'opens_period' => true,
+                    'promoted_to_ficha' => true,
+                ];
+            }
+
+            // Con el parámetro de colas activo, la carta rápida no abre vínculo:
+            // se usa un periodo transitorio solo para las variables Word.
             if ($this->operationalGate->queuesRequireFicha()) {
                 return [
                     'period' => $this->periodService->transientActivePeriodFromProfileAttributes(
@@ -132,6 +166,7 @@ class ContratacionQuickLetterService
                     ),
                     'entry' => $entry->fresh(['profile', 'requisition.city', 'requisition.position']),
                     'opens_period' => false,
+                    'promoted_to_ficha' => false,
                 ];
             }
 
@@ -144,6 +179,8 @@ class ContratacionQuickLetterService
             return [
                 'period' => $period,
                 'entry' => $entry->fresh(['profile', 'requisition.city', 'requisition.position']),
+                'opens_period' => true,
+                'promoted_to_ficha' => false,
             ];
         });
 
@@ -169,7 +206,22 @@ class ContratacionQuickLetterService
         return array_merge($result, [
             'period' => $opensPeriod ? $prepared['period']->fresh() : $prepared['period'],
             'entry' => $prepared['entry'],
+            'promoted_to_ficha' => (bool) ($prepared['promoted_to_ficha'] ?? false),
         ]);
+    }
+
+    /**
+     * Con el segundo parámetro activo, la carta no se genera si faltan obligatorios.
+     *
+     * @throws ValidationException
+     */
+    public function assertCompleteFichaIfRequired(PersonalRequisitionFichaEntry $entry): void
+    {
+        if (! $this->operationalGate->contractRequiresCompleteFicha()) {
+            return;
+        }
+
+        $this->mandatoryFields->assertComplete($entry->profile);
     }
 
     public function assertEligiblePending(PersonalRequisitionFichaEntry $entry): void

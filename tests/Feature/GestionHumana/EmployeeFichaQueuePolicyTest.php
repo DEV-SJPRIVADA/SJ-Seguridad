@@ -40,6 +40,7 @@ class EmployeeFichaQueuePolicyTest extends TestCase
     public function test_default_requires_ficha_and_hides_pending_person_from_queues(): void
     {
         $this->assertTrue(EmployeeFichaOperationSetting::queuesRequireFicha());
+        $this->assertFalse(EmployeeFichaOperationSetting::contractRequiresCompleteFicha());
 
         $pending = $this->createEntry('920000001', 'Pendiente Cola', movedToFicha: false);
         $this->enqueueCurso($pending);
@@ -104,14 +105,36 @@ class EmployeeFichaQueuePolicyTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($admin)
-            ->patch(route('gestion-humana.ficha-empleados.catalogs.policy.update'), ['queues_require_ficha' => 1])
+            ->patch(route('gestion-humana.ficha-empleados.catalogs.policy.update'), [
+                'queues_require_ficha' => 1,
+                'contract_requires_complete_ficha' => 0,
+            ])
             ->assertRedirect();
 
         $this->actingAs($policy)
-            ->patch(route('gestion-humana.ficha-empleados.catalogs.policy.update'), ['queues_require_ficha' => 0])
+            ->patch(route('gestion-humana.ficha-empleados.catalogs.policy.update'), [
+                'queues_require_ficha' => 0,
+                'contract_requires_complete_ficha' => 0,
+            ])
             ->assertRedirect();
 
         $this->assertFalse(EmployeeFichaOperationSetting::queuesRequireFicha());
+        $this->assertFalse(EmployeeFichaOperationSetting::contractRequiresCompleteFicha());
+    }
+
+    public function test_policy_user_can_enable_contract_requires_complete_ficha(): void
+    {
+        $policy = $this->userWith(['ficha_empleados.policy', 'view.board.gestion_humana.ficha_empleados']);
+
+        $this->actingAs($policy)
+            ->patch(route('gestion-humana.ficha-empleados.catalogs.policy.update'), [
+                'queues_require_ficha' => 1,
+                'contract_requires_complete_ficha' => 1,
+            ])
+            ->assertRedirect();
+
+        $this->assertTrue(EmployeeFichaOperationSetting::queuesRequireFicha());
+        $this->assertTrue(EmployeeFichaOperationSetting::contractRequiresCompleteFicha());
     }
 
     public function test_policy_user_sees_switch_but_not_payroll_catalogs(): void
@@ -121,10 +144,11 @@ class EmployeeFichaQueuePolicyTest extends TestCase
         $response = $this->actingAs($policy)
             ->get(route('gestion-humana.ficha-empleados.catalogs.index'))
             ->assertOk()
-            ->assertSee('Apertura de colas')
+            ->assertSee('Política de ficha')
             ->assertDontSee('Catálogos de empleados');
 
         $response->assertSee('Exigir que la persona esté en ficha');
+        $response->assertSee('Exigir ficha completa para generar la carta');
     }
 
     public function test_manage_user_sees_switch_only_with_policy_permission(): void
@@ -134,7 +158,7 @@ class EmployeeFichaQueuePolicyTest extends TestCase
         $this->actingAs($manager)
             ->get(route('gestion-humana.ficha-empleados.catalogs.index'))
             ->assertOk()
-            ->assertDontSee('Apertura de colas')
+            ->assertDontSee('Política de ficha')
             ->assertSee('Catálogos de empleados');
     }
 

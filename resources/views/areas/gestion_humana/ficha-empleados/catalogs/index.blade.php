@@ -9,12 +9,12 @@
                 <div class="alert alert--success ficha-empleados-catalogs-page__alert">{{ session('status') }}</div>
             @endif
 
-            {{-- Apertura de colas: solo visible para quien define la política de Gestión Humana. --}}
+            {{-- Política de Ficha: solo visible para quien define apertura de colas y carta. --}}
             @if ($canConfigurePolicy)
                 <div class="panel ficha-empleados-policy">
                     <div class="panel__header">
-                        <h2 class="panel-title">Apertura de colas</h2>
-                        <p class="panel-text">Define en qué momento se habilitan cursos, acreditaciones y psicofísicos para una persona contratada.</p>
+                        <h2 class="panel-title">Política de ficha</h2>
+                        <p class="panel-text">Define cuándo se abren las colas operativas y si la carta de contratación exige ficha completa.</p>
                     </div>
                     <div class="panel__body">
                         <form method="POST"
@@ -23,29 +23,59 @@
                             @csrf
                             @method('PATCH')
 
-                            <div class="ficha-empleados-policy__state">
-                                <span class="ficha-empleados-policy__badge {{ $queuesRequireFicha ? 'ficha-empleados-policy__badge--on' : 'ficha-empleados-policy__badge--off' }}">
-                                    {{ $queuesRequireFicha ? 'Activado' : 'Desactivado' }}
-                                </span>
-                                <p class="ficha-empleados-policy__text">
-                                    @if ($queuesRequireFicha)
-                                        Las colas se abren al pasar a ficha (Gestionar empleado o alta manual). Quien está en Pendientes no aparece en Cursos, Acreditaciones ni Validaciones de psicofísicos.
-                                    @else
-                                        Las colas se abren al marcar Contratado, aunque la persona siga en Pendientes. Pasar a ficha sigue habilitando el vínculo, las desvinculaciones y el archivo.
-                                    @endif
-                                </p>
-                            </div>
+                            <div class="ficha-empleados-policy__items">
+                                <div class="ficha-empleados-policy__item">
+                                    <div class="ficha-empleados-policy__state">
+                                        <span class="ficha-empleados-policy__badge {{ $queuesRequireFicha ? 'ficha-empleados-policy__badge--on' : 'ficha-empleados-policy__badge--off' }}">
+                                            {{ $queuesRequireFicha ? 'Activado' : 'Desactivado' }}
+                                        </span>
+                                        <p class="ficha-empleados-policy__text">
+                                            @if ($queuesRequireFicha)
+                                                Las colas se abren al pasar a ficha (Gestionar empleado, carta con ficha completa o alta manual). Quien está en Pendientes no aparece en Cursos, Acreditaciones ni Validaciones de psicofísicos.
+                                            @else
+                                                Las colas se abren al marcar Contratado, aunque la persona siga en Pendientes. Pasar a ficha sigue habilitando el vínculo, las desvinculaciones y el archivo.
+                                            @endif
+                                        </p>
+                                    </div>
 
-                            <label class="ficha-empleados-policy__toggle" for="queues_require_ficha">
-                                <input type="hidden" name="queues_require_ficha" value="0">
-                                <input type="checkbox"
-                                       id="queues_require_ficha"
-                                       name="queues_require_ficha"
-                                       value="1"
-                                       class="form-check"
-                                       @checked($queuesRequireFicha)>
-                                <span class="ficha-empleados-policy__toggle-text">Exigir que la persona esté en ficha para abrir las colas</span>
-                            </label>
+                                    <label class="ficha-empleados-policy__toggle" for="queues_require_ficha">
+                                        <input type="hidden" name="queues_require_ficha" value="0">
+                                        <input type="checkbox"
+                                               id="queues_require_ficha"
+                                               name="queues_require_ficha"
+                                               value="1"
+                                               class="form-check"
+                                               @checked($queuesRequireFicha)>
+                                        <span class="ficha-empleados-policy__toggle-text">Exigir que la persona esté en ficha para abrir las colas</span>
+                                    </label>
+                                </div>
+
+                                <div class="ficha-empleados-policy__item">
+                                    <div class="ficha-empleados-policy__state">
+                                        <span class="ficha-empleados-policy__badge {{ $contractRequiresCompleteFicha ? 'ficha-empleados-policy__badge--on' : 'ficha-empleados-policy__badge--off' }}">
+                                            {{ $contractRequiresCompleteFicha ? 'Activado' : 'Desactivado' }}
+                                        </span>
+                                        <p class="ficha-empleados-policy__text">
+                                            @if ($contractRequiresCompleteFicha)
+                                                La carta de Pendientes queda inactiva hasta guardar Gestionar empleado. El registro sale de Pendientes al generar la carta. El import masivo no exige carta.
+                                            @else
+                                                Gestionar empleado pasa a En ficha de inmediato, como ahora. La carta de Pendientes se puede generar sin ficha completa.
+                                            @endif
+                                        </p>
+                                    </div>
+
+                                    <label class="ficha-empleados-policy__toggle" for="contract_requires_complete_ficha">
+                                        <input type="hidden" name="contract_requires_complete_ficha" value="0">
+                                        <input type="checkbox"
+                                               id="contract_requires_complete_ficha"
+                                               name="contract_requires_complete_ficha"
+                                               value="1"
+                                               class="form-check"
+                                               @checked($contractRequiresCompleteFicha)>
+                                        <span class="ficha-empleados-policy__toggle-text">Exigir ficha completa para generar la carta de contratación</span>
+                                    </label>
+                                </div>
+                            </div>
 
                             <div class="ficha-empleados-policy__actions">
                                 <button type="submit" class="btn btn--primary btn--sm">

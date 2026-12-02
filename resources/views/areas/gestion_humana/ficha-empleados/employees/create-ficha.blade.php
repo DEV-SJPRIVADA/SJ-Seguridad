@@ -85,6 +85,8 @@
                         <p class="panel-text">
                             @if ($isRehire ?? false)
                                 Nuevo vínculo laboral desde requisición. Los datos personales se conservan; actualice las condiciones laborales.
+                            @elseif ($fichaEntry && ($stayInPendientesUntilLetter ?? false))
+                                Complete los campos obligatorios. Al guardar, el registro permanece en Pendientes; pase a En ficha al generar la carta de contratación.
                             @elseif ($fichaEntry)
                                 Completa o corrige los datos antes de moverlo a Ficha empleados.
                             @else

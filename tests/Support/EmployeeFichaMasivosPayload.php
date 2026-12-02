@@ -16,6 +16,7 @@ trait EmployeeFichaMasivosPayload
             ['ccf', 'CCF01', 'Caja Compensacion Test', 1],
             ['bank', 'B01', 'Banco Test', 1],
             ['payment_method', '1', 'Transferencia', 1],
+            ['account_type', '1', 'Ahorros', 1],
             ['work_center', 'WC01', 'Centro Trabajo Test', 1],
         ];
 

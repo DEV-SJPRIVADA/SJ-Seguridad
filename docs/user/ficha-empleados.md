@@ -10,8 +10,8 @@ Aplica al tablero **Ficha empleados**, visible unicamente en el area **Gestion H
 
 - Ver la lista de espera (**Pendientes**) y los registros ya movidos (**En ficha**), con busqueda por cedula, nombre o codigo de requisicion.
 - Exportar a Excel el listado con el filtro activo (pendientes en formato nompr07 con los datos ya guardados en contrato/perfil).
-- Ejecutar **Gestionar Empleado** (solo con permiso de edicion): abre el formulario de ficha precargado con los datos de la requisicion, permite revisar/corregir antes de guardar, y solo al presionar **Crear empleado** el registro se mueve de Pendientes a En ficha.
-- Generar **Carta de contratación** desde Pendientes (mismo permiso de edición): formulario corto solo con los datos de la carta; el empleado **sigue en Pendientes** hasta que complete la ficha.
+- Ejecutar **Gestionar Empleado** (solo con permiso de edicion): abre el formulario de ficha precargado con los datos de la requisicion, permite revisar/corregir antes de guardar. Por defecto, al guardar el registro pasa a **En ficha**. Si la política «Exigir ficha completa para generar la carta» está activa, al guardar **sigue en Pendientes** y debe generar la carta para salir de la cola.
+- Generar **Carta de contratación** desde Pendientes (mismo permiso de edición): formulario corto solo con los datos de la carta. Por defecto el empleado **sigue en Pendientes**. Si la política de carta está activa, el icono se habilita solo con ficha completa y al generar pasa a **En ficha**.
 
 **Fuera de alcance en esta version:** no existe modulo de alta de usuarios/nomina/expediente; "En ficha" es solo un marcador informativo, no crea cuentas ni registros en otros modulos. No hay edicion ni eliminacion de registros desde esta pantalla — las correcciones de cedula/nombre se hacen reabriendo la requisicion en **Requisiciones → Gestion**.
 
@@ -22,8 +22,8 @@ Aplica al tablero **Ficha empleados**, visible unicamente en el area **Gestion H
 | Lista de espera | Conjunto de personas contratadas que aun no han sido movidas a la ficha (pill **Pendientes**). |
 | Ficha empleados | Registro informativo de personas ya revisadas/movidas por Gestion Humana (pill **En ficha**). |
 | Cedula / Nombre del contratado | Datos capturados en la requisicion al marcar el estado **Contratado**; distintos de "Cedula/Nombre a quien reemplaza" del motivo Reemplazo. |
-| Gestionar Empleado | Boton de la fila (en **Pendientes**) que abre el formulario de ficha precargado con los datos de la requisicion; el registro solo pasa a **En ficha** cuando se guarda con **Crear empleado**. Reemplaza la accion anterior "Agregar a ficha empleados" (movimiento inmediato de un clic, sin revisar datos, ya retirada). |
-| Carta de contratación (rápida) | Icono de documento en la fila de **Pendientes** (contrataciones nuevas y **reingresos**). Abre un formulario corto con los datos que usa la carta Word; al generar descarga el archivo y **no** mueve el registro a En ficha. Si ya se generó, el icono se ve en verde («Carta generada»). Luego complete la ficha con **Gestionar Empleado** / **Gestionar reingreso**. |
+| Gestionar Empleado | Boton de la fila (en **Pendientes**) que abre el formulario de ficha precargado con los datos de la requisicion. Por defecto, al guardar pasa a **En ficha**. Con la política de carta activa, guarda la ficha y deja el registro en Pendientes hasta generar la carta. |
+| Carta de contratación (rápida) | Icono de documento en la fila de **Pendientes** (contrataciones nuevas y **reingresos**). Por defecto descarga el Word y **no** mueve a En ficha (el icono pasa a verde). Con la política de carta activa, el icono permanece apagado hasta completar Gestionar empleado y, al generar, el registro **sale de Pendientes**. El import masivo no exige carta. |
 | Cedula duplicada | Situacion en la que la misma cedula ya esta registrada en otra requisicion; requiere confirmacion antes de reasignar el registro. Si ocurre al guardar el formulario de **Gestionar Empleado**, en cambio, bloquea el guardado con un error de validacion (no se permite duplicado ahi). |
 
 ## Responsabilidades
@@ -46,7 +46,7 @@ Aplica al tablero **Ficha empleados**, visible unicamente en el area **Gestion H
 2. En la seccion **Cierre**, cambie el **Estado** a **Contratado**.
 3. Complete **Cedula persona contratada** y **Nombre completo persona contratada** (obligatorios solo con este estado); no los confunda con **Cedula/Nombre a quien reemplaza** (seccion Motivo).
 4. Guarde. Si la cedula ya esta registrada en otra requisicion, aparecera una alerta de confirmacion indicando el codigo de esa requisicion; confirme solo si esta seguro de que es la misma persona (el registro existente se reasigna a la requisicion actual).
-5. La persona queda automaticamente en la lista de espera de **Ficha empleados** (pill **Pendientes**). Además se crea un **perfil mínimo** (aún no En ficha). Si la **Apertura de colas** esta activada (recomendado), esa persona **no** aparece todavia en Cursos, Acreditaciones ni Validaciones de psicofisicos hasta que complete **Gestionar Empleado**; si esta desactivada, aparece desde ya. Completar la ficha sigue siendo lo que lo mueve a **En ficha** y lo incluye en Plantilla masivos.
+5. La persona queda automaticamente en la lista de espera de **Ficha empleados** (pill **Pendientes**). Además se crea un **perfil mínimo** (aún no En ficha). Si la política de colas esta activada (recomendado), esa persona **no** aparece todavia en Cursos, Acreditaciones ni Validaciones de psicofisicos hasta que pase a **En ficha**; si esta desactivada, aparece desde ya. Pasar a En ficha (Gestionar empleado o, si aplica, generar la carta) es lo que lo incluye en Plantilla masivos.
 
 ### Consultar la lista de espera (Pendientes)
 
@@ -68,16 +68,16 @@ Aplica al tablero **Ficha empleados**, visible unicamente en el area **Gestion H
 6. Para confirmar, use el icono **Guardar** (disquete) en la barra superior. Si falta un campo obligatorio, la cédula ya existe u otro dato es inválido, verá un aviso rojo arriba del formulario con la lista de motivos y, cuando aplique, el mensaje bajo el campo; la página se desplaza hacia el primer error. Corrija e intente de nuevo.
    - Si el sistema muestra el motivo en texto (por ejemplo, «El empleado ya tiene un vinculo laboral activo») y usted **no** lo esperaba, repórtelo a soporte con la cédula: ese caso ya no debería aparecer al mover un pendiente a ficha (corregido 2026-10-28).
    - Si aparece **«Código de incidente: FICHA-…»**, el fallo es técnico: anote ese código, la cédula del empleado y la hora del intento, y envíelos a soporte. Con ese código se localiza el detalle exacto en los logs del servidor.
-7. Al guardar con exito, el registro desaparece de **Pendientes**, queda con fecha y usuario que lo movio (**moved_to_ficha_at**/**moved_to_ficha_by**), y usted es redirigido al **listado principal** (pill **En ficha**), donde ya aparece el nuevo registro.
+7. Al guardar con exito, por defecto el registro desaparece de **Pendientes** y pasa a **En ficha**. Si está activa la política «Exigir ficha completa para generar la carta», el registro **sigue en Pendientes** y el sistema le pide generar la carta de contratación para pasarlo a En ficha.
 
 **Nota:** si intenta abrir **Gestionar Empleado** de un registro que ya fue movido a ficha (por ejemplo, si otra persona lo gestionó primero), el sistema lo regresa al listado de Pendientes con un mensaje explicando que el registro ya no está disponible.
 
 ### Carta de contratación desde Pendientes (antes de En ficha)
 
-1. En la pill **Pendientes**, pulse el icono de **Carta de contratación** (documento) de la fila. También aparece en filas con badge **Reingreso**.
+1. En la pill **Pendientes**, pulse el icono de **Carta de contratación** (documento) de la fila. También aparece en filas con badge **Reingreso**. Si la política de carta está activa y aún no guardó Gestionar empleado, el icono se ve apagado: complete primero la ficha.
 2. Complete solo los datos de la carta: nombre, documento, lugar y fecha de nacimiento, dirección, ciudad de residencia, teléfono, correo, salario, fecha de ingreso y cargo. La ciudad de la requisición se muestra solo lectura.
 3. Elija plantilla(s) de contratación y firmante; pulse el icono de generar (documento) en la barra superior.
-4. Se descarga el Word/ZIP. El empleado **sigue en Pendientes**. Los datos mínimos quedan guardados para cuando complete la ficha con **Gestionar Empleado** / **Gestionar reingreso**. En el listado, el icono de carta pasa a color verde para indicar que ya se generó (puede volver a abrirla para regenerar).
+4. Se descarga el Word/ZIP. **Por defecto** el empleado sigue en Pendientes y el icono pasa a verde. **Si la política de carta está activa**, el registro sale de Pendientes y queda En ficha.
 5. Si ya está **En ficha**, genere la carta desde la barra de acciones de la ficha (flujo anterior).
 
 **Nota sobre reintegro:** un empleado solo **desvinculado** en En ficha no tiene botón de reintegro ahí. El reingreso nace cuando una nueva requisición queda en estado **Contratado** con esa cédula: si es **recontratable** pasa solo; si está desvinculado y **no aparece en Seguimientos**, el sistema pide confirmación y, al aceptar, también vuelve a **Pendientes** con badge Reingreso. Si es **no recontratable**, se bloquea. Ahí sí puede generar la carta rápida y luego Gestionar reingreso.
@@ -165,19 +165,27 @@ Al gestionar un empleado desde una requisicion, la **ciudad de trabajo** se prec
 
 Alternativa masiva: `php artisan employee-ficha:seed-catalogs --from=docs/Contratacion` o importacion masiva de empleados (upsert de pares codigo/nombre).
 
-### Apertura de colas (Cursos, Acreditaciones y psicofisicos)
+### Política de ficha (colas y carta)
 
-En **Catalogos**, arriba de los catalogos, aparece el panel **Apertura de colas**. Solo lo ven y lo pueden cambiar los usuarios autorizados (administracion o el permiso especifico); quien solo agrega empleados a la ficha no lo ve.
+En **Catalogos**, arriba de los catalogos, aparece el panel **Política de ficha**. Solo lo ven y lo pueden cambiar los usuarios autorizados (administracion o el permiso especifico); quien solo agrega empleados a la ficha no lo ve.
 
-- **Activado (recomendado):** las colas de Cursos, Acreditaciones y Validaciones de psicofisicos muestran a la persona solo cuando ya esta **En ficha**. La carta rapida de contratacion se puede generar igual, pero **no** abre vinculo laboral ni colas.
-- **Desactivado:** las colas se abren al marcar **Contratado**, aunque la persona siga en **Pendientes**, y la carta rapida abre el vinculo (comportamiento anterior).
+**Exigir que la persona esté en ficha para abrir las colas**
 
-Cambiar el interruptor no borra colas ni cierra vinculos: al activarlo u desactivarlo la lista se actualiza sola. Guardar **Gestionar Empleado** siempre habilita el vinculo, las desvinculaciones, el archivo y la plantilla de masivos, este activado o no.
+- **Activado (recomendado):** las colas de Cursos, Acreditaciones y Validaciones de psicofisicos muestran a la persona solo cuando ya esta **En ficha**.
+- **Desactivado:** las colas se abren al marcar **Contratado**, aunque la persona siga en **Pendientes**.
+
+**Exigir ficha completa para generar la carta de contratación**
+
+- **Desactivado (por defecto):** Gestionar empleado pasa a En ficha de inmediato y la carta de Pendientes se puede generar sin ficha completa (el registro sigue en Pendientes).
+- **Activado:** la carta de Pendientes queda inactiva hasta guardar Gestionar empleado. El registro sale de Pendientes al generar la carta. El import masivo **no** exige carta.
+
+Cambiar los interruptores no borra colas ni cierra vinculos: al activarlos o desactivarlos la lista se actualiza sola.
 
 ## Control de cambios
 
 | Version | Fecha | Autor | Descripcion del cambio |
 | --- | --- | --- | --- |
+| 1.53 | 2026-12-02 | Agent | Segundo interruptor en Catalogos: **Exigir ficha completa para generar la carta**. Activado, la carta de Pendientes se habilita al guardar Gestionar empleado y el registro sale de cola al generar la carta. El import masivo no exige carta. Desactivado deja el flujo actual. |
 | 1.52 | 2026-12-02 | Agent | Interruptor **Apertura de colas** en Catalogos: activado (default) las colas de Cursos, Acreditaciones y psicofisicos se abren al pasar a ficha y la carta rapida no abre vinculo; desactivado deja el comportamiento anterior (desde Contratado). Solo lo cambian usuarios autorizados y queda en auditoría. |
 | 1.51 | 2026-11-19 | Agent | En Pendientes, la fecha de ingreso es la de la requisición Contratado (reingreso), no la del vínculo anterior. |
 | 1.50 | 2026-11-19 | Agent | Al marcar Contratado: desvinculado no recontratable se bloquea; desvinculado sin Seguimientos pide confirmación y, si acepta, vuelve a Pendientes como reingreso. |

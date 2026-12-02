@@ -130,7 +130,7 @@ Un solo look. Regla Cursor: [`.cursor/rules/icon-buttons-ui.mdc`](../../.cursor/
 | Contexto | Clases | Uso |
 | --- | --- | --- |
 | Chrome / filtros / toolbar / modales | `.req-manage-filters__icon-btn` + `--primary` \| `--ghost` \| `--danger` | Filtrar, limpiar, export, import, nuevo, cerrar |
-| Acciones de fila | `.cursos-catalogo-page__icon-btn` (+ `--danger`) | Editar / eliminar en tablas |
+| Acciones de fila | `.cursos-catalogo-page__icon-btn` (+ `--danger` / `--success` / `--disabled`) | Editar / eliminar / carta / acción no disponible |
 
 | Accion | Variante | Icono |
 | --- | --- | --- |

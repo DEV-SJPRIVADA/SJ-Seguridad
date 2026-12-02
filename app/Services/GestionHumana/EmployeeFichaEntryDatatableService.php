@@ -14,6 +14,11 @@ use Illuminate\Support\Collection;
 
 final class EmployeeFichaEntryDatatableService
 {
+    public function __construct(
+        private readonly EmployeeOperationalGate $operationalGate,
+        private readonly EmployeeFichaMandatoryFields $mandatoryFields,
+    ) {}
+
     /**
      * @param  Builder<PersonalRequisitionFichaEntry>  $query
      */
@@ -50,7 +55,9 @@ final class EmployeeFichaEntryDatatableService
             ]);
         } elseif ($estado === 'pendientes') {
             // Periodo activo: saber si ya hay carta de contratación generada (icono en acciones).
+            // Perfil: decidir si la carta está habilitada cuando se exige ficha completa.
             $query->with([
+                'profile',
                 'employmentPeriods' => fn ($periods) => $periods
                     ->where('status', EmployeeFichaEmploymentPeriod::STATUS_ACTIVO)
                     ->orderByDesc('sequence'),
@@ -254,21 +261,34 @@ final class EmployeeFichaEntryDatatableService
         // Carta rápida: contrataciones nuevas y reingresos en Pendientes.
         $letterHref = route('gestion-humana.ficha-empleados.employees.contratacion.quick', $entry);
         $hasLetter = $this->pendingHasGeneratedContratacionLetter($entry);
-        $letterClass = $hasLetter
-            ? 'cursos-catalogo-page__icon-btn cursos-catalogo-page__icon-btn--success'
-            : 'cursos-catalogo-page__icon-btn';
-        $letterTitle = $hasLetter
-            ? 'Carta generada (volver a generar)'
-            : 'Carta de contratación';
+        $letterBlocked = $this->operationalGate->contractRequiresCompleteFicha()
+            && ! $this->mandatoryFields->isComplete($entry->profile);
 
-        $actions .= sprintf(
-            '<a href="%s" class="%s" title="%s" aria-label="%s">%s</a>',
-            e($letterHref),
-            e($letterClass),
-            e($letterTitle),
-            e($letterTitle),
-            $this->fileTextSvg(),
-        );
+        if ($letterBlocked) {
+            $letterTitle = 'Complete la ficha (Gestionar empleado) para generar la carta de contratación';
+            $actions .= sprintf(
+                '<span class="cursos-catalogo-page__icon-btn cursos-catalogo-page__icon-btn--disabled" title="%s" aria-label="%s" aria-disabled="true" role="link">%s</span>',
+                e($letterTitle),
+                e($letterTitle),
+                $this->fileTextSvg(),
+            );
+        } else {
+            $letterClass = $hasLetter
+                ? 'cursos-catalogo-page__icon-btn cursos-catalogo-page__icon-btn--success'
+                : 'cursos-catalogo-page__icon-btn';
+            $letterTitle = $hasLetter
+                ? 'Carta generada (volver a generar)'
+                : 'Carta de contratación';
+
+            $actions .= sprintf(
+                '<a href="%s" class="%s" title="%s" aria-label="%s">%s</a>',
+                e($letterHref),
+                e($letterClass),
+                e($letterTitle),
+                e($letterTitle),
+                $this->fileTextSvg(),
+            );
+        }
 
         return sprintf(
             '<div class="table-actions ficha-empleados-row__actions">%s%s</div>',

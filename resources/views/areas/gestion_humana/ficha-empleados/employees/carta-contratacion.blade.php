@@ -3,7 +3,7 @@
         @include('areas.gestion_humana.partials.ficha-empleados-subnav', ['subTabs' => $subTabs])
     </x-slot>
 
-    {{-- Carta rápida: solo campos de plantilla de contratación; no mueve a En ficha --}}
+    {{-- Carta rápida: campos de plantilla de contratación. Con política activa, al generar pasa a En ficha. --}}
     <div
         class="page-section ficha-empleados-page ficha-empleados-page--form"
         x-data="{
@@ -33,17 +33,25 @@
                             Carta de contratación — {{ $fichaEntry->hired_full_name }}
                         </h2>
                         <p class="panel-text">
-                            Complete solo los datos de la carta. El empleado permanece en Pendientes
-                            @if ($fichaEntry->isRehirePending())
-                                (reingreso)
-                            @endif
-                            ; después puede completar la ficha con
-                            @if ($fichaEntry->isRehirePending())
-                                Gestionar reingreso
+                            @if ($promotesToFichaOnGenerate ?? false)
+                                Complete los datos de la carta. Al generar, el empleado pasa a En ficha
+                                @if ($fichaEntry->isRehirePending())
+                                    (reingreso)
+                                @endif
+                                .
                             @else
-                                Gestionar Empleado
+                                Complete solo los datos de la carta. El empleado permanece en Pendientes
+                                @if ($fichaEntry->isRehirePending())
+                                    (reingreso)
+                                @endif
+                                ; después puede completar la ficha con
+                                @if ($fichaEntry->isRehirePending())
+                                    Gestionar reingreso
+                                @else
+                                    Gestionar Empleado
+                                @endif
+                                .
                             @endif
-                            .
                         </p>
                     </div>
 

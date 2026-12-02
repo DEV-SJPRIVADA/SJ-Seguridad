@@ -22,9 +22,35 @@ final class EmployeeOperationalGate
 {
     public const MESSAGE_QUEUE_CLOSED = 'Esta persona aún no está en ficha. Complete «Gestionar empleado» para habilitar cursos, acreditaciones y psicofísicos.';
 
+    public function __construct(
+        private readonly EmployeeFichaMandatoryFields $mandatoryFields,
+    ) {}
+
     public function queuesRequireFicha(): bool
     {
         return EmployeeFichaOperationSetting::queuesRequireFicha();
+    }
+
+    /**
+     * Carta de Pendientes bloqueada hasta ficha completa; al generarla pasa a En ficha.
+     */
+    public function contractRequiresCompleteFicha(): bool
+    {
+        return EmployeeFichaOperationSetting::contractRequiresCompleteFicha();
+    }
+
+    public function profileHasMandatoryFields(?EmployeeFichaProfile $profile): bool
+    {
+        return $this->mandatoryFields->isComplete($profile);
+    }
+
+    /**
+     * Con el segundo parámetro activo, Gestionar empleado guarda el perfil
+     * pero no marca En ficha: eso ocurre al generar la carta.
+     */
+    public function shouldPromotePendingOnManage(): bool
+    {
+        return ! $this->contractRequiresCompleteFicha();
     }
 
     /**

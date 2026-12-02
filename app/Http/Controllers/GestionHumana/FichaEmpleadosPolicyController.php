@@ -10,10 +10,10 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
- * Interruptor de apertura de colas de Gestión Humana.
+ * Parámetros de operación de Ficha (colas y carta de contratación).
  *
- * Solo lo puede mover quien define la política (`ficha_empleados.policy`) o
- * quien administra usuarios; quien solo agrega empleados a la ficha no lo ve.
+ * Solo los mueve quien define la política (`ficha_empleados.policy`) o
+ * quien administra usuarios; quien solo agrega empleados a la ficha no los ve.
  */
 class FichaEmpleadosPolicyController extends Controller
 {
@@ -31,31 +31,53 @@ class FichaEmpleadosPolicyController extends Controller
 
         $validated = $request->validate([
             'queues_require_ficha' => ['required', 'boolean'],
+            'contract_requires_complete_ficha' => ['required', 'boolean'],
         ]);
 
         $setting = EmployeeFichaOperationSetting::singleton();
-        $before = (bool) $setting->queues_require_ficha;
-        $after = (bool) $validated['queues_require_ficha'];
+        $before = [
+            'queues_require_ficha' => (bool) $setting->queues_require_ficha,
+            'contract_requires_complete_ficha' => (bool) $setting->contract_requires_complete_ficha,
+        ];
+        $after = [
+            'queues_require_ficha' => (bool) $validated['queues_require_ficha'],
+            'contract_requires_complete_ficha' => (bool) $validated['contract_requires_complete_ficha'],
+        ];
 
         if ($before !== $after) {
-            $setting->queues_require_ficha = $after;
+            $setting->queues_require_ficha = $after['queues_require_ficha'];
+            $setting->contract_requires_complete_ficha = $after['contract_requires_complete_ficha'];
             $setting->updated_by = $request->user()?->id;
             $setting->save();
 
-            // Traza del cambio de política: valor anterior y nuevo.
+            // Traza del cambio de política: valor anterior y nuevo de ambos interruptores.
             $this->auditLogService->logModelChange(
                 eventType: 'ficha_operation_setting',
                 action: 'update',
                 model: $setting,
-                before: ['queues_require_ficha' => $before],
-                after: ['queues_require_ficha' => $after],
+                before: $before,
+                after: $after,
             );
         }
 
         return redirect()
             ->route('gestion-humana.ficha-empleados.catalogs.index')
-            ->with('status', $after
-                ? 'Listo: las colas de cursos, acreditaciones y psicofísicos se abren al pasar a ficha.'
-                : 'Listo: las colas se abren al marcar Contratado, como antes.');
+            ->with('status', $this->statusMessage($after));
+    }
+
+    /**
+     * @param  array{queues_require_ficha: bool, contract_requires_complete_ficha: bool}  $after
+     */
+    private function statusMessage(array $after): string
+    {
+        $queues = $after['queues_require_ficha']
+            ? 'Las colas se abren al pasar a ficha.'
+            : 'Las colas se abren al marcar Contratado.';
+
+        $contract = $after['contract_requires_complete_ficha']
+            ? 'La carta de Pendientes exige ficha completa y, al generarla, pasa a En ficha.'
+            : 'Gestionar empleado pasa a En ficha de inmediato.';
+
+        return 'Listo: '.$queues.' '.$contract;
     }
 }

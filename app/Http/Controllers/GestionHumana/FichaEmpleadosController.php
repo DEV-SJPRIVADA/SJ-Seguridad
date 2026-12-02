@@ -29,6 +29,7 @@ use App\Services\GestionHumana\EmployeeFichaEntryDatatableService;
 use App\Services\GestionHumana\EmployeeFichaImportService;
 use App\Services\GestionHumana\EmployeeFichaProfileCatalogSync;
 use App\Services\GestionHumana\EmployeeFichaProfilePrefill;
+use App\Services\GestionHumana\EmployeeOperationalGate;
 use App\Services\GestionHumana\EmployeeTerminationFollowupService;
 use App\Services\GestionHumana\FichaLetterGenerateTypesBuilder;
 use App\Services\GestionHumana\PendingEmployeeFichaImportRowMapper;
@@ -75,6 +76,7 @@ class FichaEmpleadosController extends Controller
         private readonly EmployeeCursoPendingService $cursoPendingService,
         private readonly EmployeeAcreditacionPendingService $acreditacionPendingService,
         private readonly FichaLetterGenerateTypesBuilder $letterGenerateTypesBuilder,
+        private readonly EmployeeOperationalGate $operationalGate,
     ) {}
 
     public function index(Request $request): View
@@ -463,6 +465,8 @@ class FichaEmpleadosController extends Controller
             'canEditRequiresAcreditacion' => $canEditRequiresAcreditacion,
             'canEditRequiresPsicofisicos' => $canEditRequiresPsicofisicos,
             'canViewRequirementFlags' => $canViewRequirementFlags,
+            'stayInPendientesUntilLetter' => $fichaEntry !== null
+                && $this->operationalGate->contractRequiresCompleteFicha(),
         ]);
     }
 
@@ -474,7 +478,9 @@ class FichaEmpleadosController extends Controller
 
         try {
             if ($fichaEntryId !== null) {
-                $entry = DB::transaction(function () use ($request, $validated, $userId, $fichaEntryId): PersonalRequisitionFichaEntry {
+                $promoteToFicha = $this->operationalGate->shouldPromotePendingOnManage();
+
+                $entry = DB::transaction(function () use ($request, $validated, $userId, $fichaEntryId, $promoteToFicha): PersonalRequisitionFichaEntry {
                     $entry = PersonalRequisitionFichaEntry::query()->pending()->findOrFail($fichaEntryId);
 
                     $hiredDocument = trim($validated['hired_document']);
@@ -486,16 +492,23 @@ class FichaEmpleadosController extends Controller
                     $nameParts = array_filter([$firstSurname, $secondSurname, $firstName, $secondName], fn ($v) => $v !== null && $v !== '');
                     $computedFullName = $nameParts !== [] ? implode(' ', $nameParts) : trim((string) ($validated['hired_full_name'] ?? $entry->hired_full_name));
 
-                    $entry->update([
+                    $entryPayload = [
                         'hired_document' => $hiredDocument,
                         'first_surname' => $firstSurname ?: null,
                         'second_surname' => $secondSurname ?: null,
                         'first_name' => $firstName ?: null,
                         'second_name' => $secondName ?: null,
                         'hired_full_name' => $computedFullName,
-                        'moved_to_ficha_at' => now(),
-                        'moved_to_ficha_by' => $userId,
-                    ]);
+                    ];
+
+                    // Con el segundo parámetro activo, el perfil se guarda y el registro
+                    // permanece en Pendientes hasta generar la carta de contratación.
+                    if ($promoteToFicha) {
+                        $entryPayload['moved_to_ficha_at'] = now();
+                        $entryPayload['moved_to_ficha_by'] = $userId;
+                    }
+
+                    $entry->update($entryPayload);
 
                     $profile = $entry->profile ?? new EmployeeFichaProfile(['personal_requisition_ficha_entry_id' => $entry->id]);
 
@@ -525,24 +538,28 @@ class FichaEmpleadosController extends Controller
 
                     $this->profileCatalogSync->syncAndSave($profile);
 
-                    $this->employmentPeriodService->openOrSyncActivePeriod(
-                        $entry,
-                        $profile->fresh()->getAttributes(),
-                        $userId,
-                        $entry->personal_requisition_id,
-                    );
-                    $this->employmentPeriodService->syncProfileFromActivePeriod($entry, $profile)->save();
+                    if ($promoteToFicha) {
+                        $this->employmentPeriodService->openOrSyncActivePeriod(
+                            $entry,
+                            $profile->fresh()->getAttributes(),
+                            $userId,
+                            $entry->personal_requisition_id,
+                        );
+                        $this->employmentPeriodService->syncProfileFromActivePeriod($entry, $profile)->save();
+                    }
 
                     return $entry->fresh(['requisition', 'profile']);
                 });
 
                 $this->enqueueCursoPendingIfEligible($entry, $userId);
 
-                $isRehire = ($entry->employmentPeriods()->count() ?? 0) > 1;
+                $isRehire = ($entry->employmentPeriods()->count() ?? 0) > 1
+                    || $entry->isRehirePending();
 
                 $metadata = [
                     'hired_document' => $entry->hired_document,
                     'source' => $isRehire ? 'rehire' : 'waiting_list',
+                    'promoted_to_ficha' => $promoteToFicha,
                 ];
 
                 if ($entry->personal_requisition_id !== null) {
@@ -551,10 +568,18 @@ class FichaEmpleadosController extends Controller
 
                 $this->auditLogService->logEvent(
                     eventType: 'ficha_entry',
-                    action: $isRehire ? 'rehire' : 'promote',
+                    action: $promoteToFicha
+                        ? ($isRehire ? 'rehire' : 'promote')
+                        : 'update',
                     metadata: $metadata,
                     model: $entry,
                 );
+
+                if (! $promoteToFicha) {
+                    return redirect()
+                        ->route('gestion-humana.ficha-empleados.employees.index', ['estado' => 'pendientes'])
+                        ->with('status', 'Ficha guardada. Genere la carta de contratación para pasar a En ficha.');
+                }
 
                 return redirect()
                     ->route('gestion-humana.ficha-empleados.employees.index')

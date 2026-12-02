@@ -26,11 +26,13 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\PhpWord;
+use Tests\Support\EmployeeFichaMasivosPayload;
 use Tests\TestCase;
 use ZipArchive;
 
 class ContratacionQuickLetterTest extends TestCase
 {
+    use EmployeeFichaMasivosPayload;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -39,6 +41,7 @@ class ContratacionQuickLetterTest extends TestCase
 
         $this->seed(DatabaseSeeder::class);
         PermissionCatalog::sync();
+        $this->seedFe028CatalogFixtures();
         Storage::fake('local');
         Config::set('audit.enabled', true);
         Config::set('audit.queue', false);
@@ -443,6 +446,110 @@ class ContratacionQuickLetterTest extends TestCase
             ])
             ->assertRedirect()
             ->assertSessionHasErrors('document_number');
+    }
+
+    public function test_quick_form_redirects_when_contract_requires_complete_ficha_and_incomplete(): void
+    {
+        EmployeeFichaOperationSetting::singleton()->update([
+            'contract_requires_complete_ficha' => true,
+        ]);
+
+        $manager = $this->managerUser();
+        $entry = $this->createPendingEntry();
+
+        $this->actingAs($manager)
+            ->get(route('gestion-humana.ficha-empleados.employees.contratacion.quick', $entry))
+            ->assertRedirect(route('gestion-humana.ficha-empleados.employees.index', ['estado' => 'pendientes']))
+            ->assertSessionHasErrors('ficha_entry');
+    }
+
+    public function test_generate_quick_rejected_when_ficha_incomplete(): void
+    {
+        EmployeeFichaOperationSetting::singleton()->update([
+            'contract_requires_complete_ficha' => true,
+        ]);
+
+        $manager = $this->managerUser();
+        $entry = $this->createPendingEntry();
+        $city = $this->seedCity();
+        $signatory = $this->seedSignatory();
+        $template = $this->seedContratacionTemplate('${NOMBRE_COMPLETO}');
+
+        $this->actingAs($manager)
+            ->post(route('gestion-humana.ficha-empleados.employees.contratacion.quick.generate', $entry), [
+                'full_name' => 'Pérez Ana',
+                'document_number' => $entry->hired_document,
+                'birth_place' => 'Cali',
+                'address' => 'Calle 1 #2-3',
+                'residence_city_code' => $city->code,
+                'phone' => '3001112233',
+                'email' => 'ana@example.com',
+                'birth_date' => '1990-01-10',
+                'salary' => '1.500.000',
+                'hire_date' => now()->toDateString(),
+                'position_name' => 'Vigilante',
+                'template_ids' => [$template->id],
+                'signatory_id' => $signatory->id,
+            ])
+            ->assertSessionHasErrors('ficha_entry');
+
+        $this->assertNull($entry->fresh()->moved_to_ficha_at);
+    }
+
+    public function test_generate_quick_promotes_when_contract_requires_complete_ficha(): void
+    {
+        EmployeeFichaOperationSetting::singleton()->update([
+            'contract_requires_complete_ficha' => true,
+        ]);
+
+        $manager = $this->managerUser();
+        $entry = $this->createPendingEntry('930000010', 'Carta Promueve');
+        $city = $this->seedCity();
+        $signatory = $this->seedSignatory();
+        $template = $this->seedContratacionTemplate('${NOMBRE_COMPLETO} ${DOCUMENTO}');
+
+        $this->actingAs($manager)
+            ->post(route('gestion-humana.ficha-empleados.employees.store'), array_merge(
+                $this->masivosCorePayload(),
+                [
+                    'ficha_entry_id' => $entry->id,
+                    'hired_document' => $entry->hired_document,
+                    'hired_full_name' => $entry->hired_full_name,
+                    'document_type' => 'C',
+                ],
+            ))
+            ->assertSessionHasNoErrors();
+
+        $this->assertNull($entry->fresh()->moved_to_ficha_at);
+
+        $response = $this->actingAs($manager)
+            ->post(route('gestion-humana.ficha-empleados.employees.contratacion.quick.generate', $entry), [
+                'full_name' => 'Pérez Gómez Ana María',
+                'document_number' => $entry->hired_document,
+                'birth_place' => 'Medellín',
+                'address' => 'Calle 10 #20-30',
+                'residence_city_code' => $city->code,
+                'phone' => '3001234567',
+                'email' => 'ana.perez@example.com',
+                'birth_date' => '1995-04-15',
+                'salary' => '1.500.000',
+                'hire_date' => now()->toDateString(),
+                'position_name' => 'Vigilante',
+                'template_ids' => [$template->id],
+                'signatory_id' => $signatory->id,
+            ]);
+
+        $response->assertOk();
+        $response->assertDownload();
+
+        $entry->refresh();
+        $this->assertNotNull($entry->moved_to_ficha_at);
+        $this->assertTrue($entry->movedBy->is($manager));
+        $this->assertTrue(
+            $entry->employmentPeriods()
+                ->where('status', EmployeeFichaEmploymentPeriod::STATUS_ACTIVO)
+                ->exists()
+        );
     }
 
     public function test_pending_datatable_shows_quick_letter_action(): void

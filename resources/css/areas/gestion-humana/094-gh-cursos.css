@@ -214,6 +214,18 @@
     border-color: rgba(22, 163, 74, 0.45);
 }
 
+/* Acción de fila no disponible (p. ej. carta de Pendientes hasta ficha completa). */
+.cursos-catalogo-page__icon-btn--disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    background: #f3f4f6;
+    color: #6b7280;
+}
+
+.cursos-catalogo-page__icon-btn--disabled:hover {
+    background: #f3f4f6;
+}
+
 .cursos-catalogo-page__delete-form {
     display: inline-flex;
     margin: 0;

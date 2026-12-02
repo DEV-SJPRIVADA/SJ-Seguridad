@@ -12,9 +12,12 @@ use App\Models\TerminationLetterDocumentTemplate;
 use App\Services\Access\FichaEmpleadosAccessService;
 use App\Services\GestionHumana\ContratacionLetter\ContratacionLetterPackGeneratorService;
 use App\Services\GestionHumana\ContratacionLetter\ContratacionQuickLetterService;
+use App\Services\GestionHumana\EmployeeAcreditacionPendingService;
+use App\Services\GestionHumana\EmployeeCursoPendingService;
 use App\Services\GestionHumana\EmployeeFichaAuditLogService;
 use App\Services\GestionHumana\EmployeeFichaCatalogService;
 use App\Services\GestionHumana\EmployeeFichaProfilePrefill;
+use App\Services\GestionHumana\EmployeeOperationalGate;
 use App\Traits\HasFichaEmpleadosTabs;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -38,6 +41,9 @@ class ContratacionLetterController extends Controller
         private readonly EmployeeFichaAuditLogService $auditLogService,
         private readonly EmployeeFichaCatalogService $catalogService,
         private readonly EmployeeFichaProfilePrefill $profilePrefill,
+        private readonly EmployeeOperationalGate $operationalGate,
+        private readonly EmployeeCursoPendingService $cursoPendingService,
+        private readonly EmployeeAcreditacionPendingService $acreditacionPendingService,
     ) {}
 
     public function templates(EmployeeFichaEmploymentPeriod $period): JsonResponse
@@ -108,7 +114,7 @@ class ContratacionLetterController extends Controller
     /**
      * Formulario corto desde Pendientes (antes de En ficha).
      */
-    public function quickForm(PersonalRequisitionFichaEntry $fichaEntry): View
+    public function quickForm(PersonalRequisitionFichaEntry $fichaEntry): View|RedirectResponse
     {
         $this->authorizeManage();
 
@@ -116,7 +122,14 @@ class ContratacionLetterController extends Controller
 
         abort_unless($fichaEntry->moved_to_ficha_at === null, 404);
 
-        $profile = $this->quickLetterService->profileForForm($fichaEntry);
+        try {
+            $profile = $this->quickLetterService->profileForForm($fichaEntry);
+        } catch (ValidationException $e) {
+            return redirect()
+                ->route('gestion-humana.ficha-empleados.employees.index', ['estado' => 'pendientes'])
+                ->withErrors($e->errors());
+        }
+
         $templates = $this->contratacionTemplatesPayload();
         $firmas = $this->firmasPayload();
 
@@ -135,6 +148,7 @@ class ContratacionLetterController extends Controller
                 ])
                 ->all(),
             'subTabs' => $this->getFichaEmpleadosSubTabs('empleados'),
+            'promotesToFichaOnGenerate' => $this->operationalGate->contractRequiresCompleteFicha(),
         ]);
     }
 
@@ -164,6 +178,24 @@ class ContratacionLetterController extends Controller
             );
         }
 
+        $promoted = (bool) ($result['promoted_to_ficha'] ?? false);
+
+        if ($promoted) {
+            $this->enqueueCursoPendingIfEligible($result['entry'], (int) $request->user()->id);
+
+            $this->auditLogService->logEvent(
+                eventType: 'ficha_entry',
+                action: 'promote',
+                metadata: [
+                    'hired_document' => $result['entry']->hired_document,
+                    'source' => 'contratacion_letter_quick',
+                    'ficha_entry_id' => $result['entry']->id,
+                ],
+                model: $result['entry'],
+                userId: (int) $request->user()->id,
+            );
+        }
+
         $this->auditLogService->logEvent(
             eventType: 'contratacion_letter_pack',
             action: 'generate_quick',
@@ -178,6 +210,7 @@ class ContratacionLetterController extends Controller
                 'download_name' => $result['download_name'],
                 'document_number' => $result['entry']->hired_document,
                 'still_pending' => $result['entry']->moved_to_ficha_at === null,
+                'promoted_to_ficha' => $promoted,
             ],
             model: $result['period']->exists ? $result['period'] : null,
             userId: (int) $request->user()->id,
@@ -282,6 +315,30 @@ class ContratacionLetterController extends Controller
                 'name' => (string) $item->name,
             ])
             ->all();
+    }
+
+    /**
+     * Encola cursos/acreditaciones al pasar a En ficha desde la carta rápida.
+     */
+    private function enqueueCursoPendingIfEligible(PersonalRequisitionFichaEntry $entry, int $userId): void
+    {
+        $profile = $entry->profile;
+        $documentNumber = trim((string) ($profile?->document_number ?? $entry->hired_document ?? ''));
+
+        if ($documentNumber === '') {
+            return;
+        }
+
+        $payload = [
+            'document_number' => $documentNumber,
+            'full_name' => $profile?->full_name ?? $entry->hired_full_name,
+            'employee_ficha_profile_id' => $profile?->id,
+            'personal_requisition_ficha_entry_id' => $entry->id,
+            'enqueued_by' => $userId,
+        ];
+
+        $this->cursoPendingService->enqueueIfEligible($payload);
+        $this->acreditacionPendingService->enqueueIfEligible($payload);
     }
 
     private function authorizeManage(): void

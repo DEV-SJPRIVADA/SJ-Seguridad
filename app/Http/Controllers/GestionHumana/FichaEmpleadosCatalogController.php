@@ -38,6 +38,7 @@ class FichaEmpleadosCatalogController extends Controller
             'canManage' => $canManage,
             'canConfigurePolicy' => $this->fichaEmpleadosAccess->canConfigurePolicy(auth()->user()),
             'queuesRequireFicha' => EmployeeFichaOperationSetting::queuesRequireFicha(),
+            'contractRequiresCompleteFicha' => EmployeeFichaOperationSetting::contractRequiresCompleteFicha(),
             'subTabs' => $this->getFichaEmpleadosSubTabs('catalogos'),
         ]);
     }
