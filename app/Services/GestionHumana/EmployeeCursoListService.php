@@ -21,6 +21,7 @@ class EmployeeCursoListService
      *     document_number?: string|null,
      *     document_numbers?: list<string>|string|null,
      *     full_name?: string|null,
+     *     cargo?: string|null,
      *     curso_tipo_id?: int|string|null,
      *     vigencia?: string|null,
      *     estado?: string|null,
@@ -63,6 +64,20 @@ class EmployeeCursoListService
         $name = trim((string) ($filters['full_name'] ?? ''));
         if ($name !== '') {
             $query->where('full_name', 'like', '%'.$name.'%');
+        }
+
+        // Cargo en vivo desde la ficha del empleado (misma cédula), no snapshot del curso.
+        $cargo = trim((string) ($filters['cargo'] ?? ''));
+        if ($cargo !== '' && $cargo !== 'todos') {
+            $query->whereExists(function ($sub) use ($cargo): void {
+                $sub->selectRaw('1')
+                    ->from('employee_ficha_profiles')
+                    ->whereColumn(
+                        'employee_ficha_profiles.document_number',
+                        'employee_cursos.document_number',
+                    )
+                    ->where('employee_ficha_profiles.position_name', $cargo);
+            });
         }
 
         $tipoId = $filters['curso_tipo_id'] ?? null;
@@ -179,5 +194,62 @@ class EmployeeCursoListService
     public function all(array $filters): Collection
     {
         return $this->filteredQuery($filters)->get();
+    }
+
+    /**
+     * Cargo (position_name) en vivo por cédula, para listado y export.
+     * Si una cédula tuviera más de una ficha, se usa la de mayor id.
+     *
+     * @param  iterable<int, string|null>  $documentNumbers
+     * @return Collection<string, string>
+     */
+    public function positionNamesByDocument(iterable $documentNumbers): Collection
+    {
+        $docs = collect($documentNumbers)
+            ->filter(fn ($doc): bool => filled($doc))
+            ->map(fn ($doc): string => (string) $doc)
+            ->unique()
+            ->values();
+
+        if ($docs->isEmpty()) {
+            return collect();
+        }
+
+        return EmployeeFichaProfile::query()
+            ->whereIn('document_number', $docs->all())
+            ->orderBy('id')
+            ->get(['document_number', 'position_name'])
+            ->mapWithKeys(fn (EmployeeFichaProfile $profile): array => [
+                (string) $profile->document_number => trim((string) ($profile->position_name ?? '')),
+            ]);
+    }
+
+    /**
+     * Cargos distintos existentes en Ficha, para el filtro searchable.
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    public function cargoFilterOptions(): array
+    {
+        $values = EmployeeFichaProfile::query()
+            ->whereNotNull('position_name')
+            ->where('position_name', '!=', '')
+            ->distinct()
+            ->orderBy('position_name')
+            ->pluck('position_name')
+            ->map(fn ($value): string => trim((string) $value))
+            ->filter(fn (string $value): bool => $value !== '')
+            ->unique()
+            ->values();
+
+        $options = [
+            ['value' => '', 'label' => 'Todos'],
+        ];
+
+        foreach ($values as $value) {
+            $options[] = ['value' => $value, 'label' => $value];
+        }
+
+        return $options;
     }
 }

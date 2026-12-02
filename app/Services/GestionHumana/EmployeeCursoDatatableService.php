@@ -63,6 +63,9 @@ final class EmployeeCursoDatatableService
 
         $inProfileDocs = $this->documentNumbersInProfile($cursos);
         $duplicateDocs = $this->duplicateDocumentNumbers($cursos);
+        $positionNames = $this->listService->positionNamesByDocument(
+            $cursos->pluck('document_number')->all(),
+        );
 
         $rows = $cursos
             ->map(fn (EmployeeCurso $curso): array => $this->formatRow(
@@ -70,6 +73,7 @@ final class EmployeeCursoDatatableService
                 $canEdit,
                 $inProfileDocs->has((string) $curso->document_number),
                 $duplicateDocs->has((string) $curso->document_number),
+                (string) ($positionNames->get((string) $curso->document_number) ?? ''),
             ))
             ->values()
             ->all();
@@ -198,6 +202,16 @@ final class EmployeeCursoDatatableService
                 ->orWhere('escuela_codigo', 'like', $like)
                 ->orWhere('escuela_nit', 'like', $like)
                 ->orWhere('estado', 'like', $like)
+                // El buscador global también encuentra por CARGO de la ficha.
+                ->orWhereExists(function ($sub) use ($like): void {
+                    $sub->selectRaw('1')
+                        ->from('employee_ficha_profiles')
+                        ->whereColumn(
+                            'employee_ficha_profiles.document_number',
+                            'employee_cursos.document_number',
+                        )
+                        ->where('employee_ficha_profiles.position_name', 'like', $like);
+                })
                 ->orWhereHas('cursoTipo', fn (Builder $tipo) => $tipo->where('tipo_curso', 'like', $like));
         });
     }
@@ -221,12 +235,18 @@ final class EmployeeCursoDatatableService
         match ($logical) {
             0 => $query->orderBy('document_number', $direction),
             1 => $query->orderBy('full_name', $direction),
-            3 => $query->orderBy('escuela_nombre', $direction),
-            4 => $query->orderBy('escuela_codigo', $direction),
-            5 => $query->orderBy('escuela_nit', $direction),
-            6 => $query->orderBy('fecha_expedicion', $direction)->orderBy('id', $direction),
-            7 => $query->orderBy('numero_curso', $direction),
-            9 => $query->orderBy('estado', $direction),
+            // Cargo vive en la ficha: se ordena por el position_name del empleado (misma regla que la columna: ficha de mayor id).
+            2 => $query->orderByRaw(
+                '(select position_name from employee_ficha_profiles'
+                .' where employee_ficha_profiles.document_number = employee_cursos.document_number'
+                .' order by id desc limit 1) '.$direction,
+            ),
+            4 => $query->orderBy('escuela_nombre', $direction),
+            5 => $query->orderBy('escuela_codigo', $direction),
+            6 => $query->orderBy('escuela_nit', $direction),
+            7 => $query->orderBy('fecha_expedicion', $direction)->orderBy('id', $direction),
+            8 => $query->orderBy('numero_curso', $direction),
+            10 => $query->orderBy('estado', $direction),
             default => $query->orderByDesc('fecha_expedicion')->orderByDesc('id'),
         };
     }
@@ -234,8 +254,13 @@ final class EmployeeCursoDatatableService
     /**
      * @return list<string>
      */
-    private function formatRow(EmployeeCurso $curso, bool $canEdit, bool $inProfile, bool $isDuplicateCedula): array
-    {
+    private function formatRow(
+        EmployeeCurso $curso,
+        bool $canEdit,
+        bool $inProfile,
+        bool $isDuplicateCedula,
+        string $cargo,
+    ): array {
         $vigencia = $curso->computeVigencia();
         $vigenciaClass = match ($vigencia) {
             EmployeeCurso::VIGENCIA_VIGENTE => 'status-pill status-pill--success',
@@ -259,6 +284,7 @@ final class EmployeeCursoDatatableService
         $cells = array_merge($cells, [
             $this->formatDocumentNumberCell((string) $curso->document_number, $isDuplicateCedula),
             e((string) $curso->full_name),
+            e($cargo !== '' ? $cargo : '—'),
             e((string) ($curso->cursoTipo?->tipo_curso ?: '—')),
             e((string) ($escuelaDisplay['nombre'] ?: '—')),
             e((string) ($escuelaDisplay['codigo'] ?: '—')),

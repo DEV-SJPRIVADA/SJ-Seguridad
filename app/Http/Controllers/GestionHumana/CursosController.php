@@ -174,6 +174,8 @@ class CursosController extends Controller
                 [['value' => '', 'label' => 'Todos']],
                 $tipoOptions,
             ),
+            // Cargo: opciones en vivo desde la ficha de empleados para el filtro searchable.
+            'filterCargoOptions' => $this->listService->cargoFilterOptions(),
             'filterEstadoOptions' => [
                 ['value' => 'todos', 'label' => 'Todos'],
                 ['value' => EmployeeCurso::ESTADO_SOLICITADO, 'label' => 'SOLICITADO'],
@@ -729,9 +731,13 @@ class CursosController extends Controller
                 ->pluck('document_number')
                 ->mapWithKeys(fn ($doc): array => [(string) $doc => true]);
 
+        // Cargo en vivo de la ficha, por cédula (misma fuente que el listado).
+        $positionNames = $this->listService->positionNamesByDocument($exportDocs);
+
         $columns = [
             ['key' => 'document_number', 'label' => 'CEDULA'],
             ['key' => 'full_name', 'label' => 'NOMBRE COMPLETO'],
+            ['key' => 'cargo', 'label' => 'CARGO'],
             ['key' => 'tipo_curso', 'label' => 'TIPO CURSO'],
             ['key' => 'escuela_nombre', 'label' => 'ESCUELA'],
             ['key' => 'escuela_codigo', 'label' => 'CODIGO ESCUELA'],
@@ -748,6 +754,7 @@ class CursosController extends Controller
         $data = $rows->map(fn (EmployeeCurso $curso): array => [
             'document_number' => $curso->document_number,
             'full_name' => $curso->full_name,
+            'cargo' => $positionNames->get((string) $curso->document_number) ?: '',
             'tipo_curso' => $curso->cursoTipo?->tipo_curso,
             'escuela_nombre' => $curso->escuela_nombre,
             'escuela_codigo' => $curso->escuela_codigo,
@@ -955,6 +962,7 @@ class CursosController extends Controller
                 $request->input('document_numbers'),
             ),
             'full_name' => trim((string) $request->input('full_name', '')),
+            'cargo' => trim((string) $request->input('cargo', '')),
             'curso_tipo_id' => (string) $request->input('curso_tipo_id', ''),
             'vigencia' => strtoupper(trim((string) $request->input('vigencia', ''))),
             'estado' => (string) $request->input('estado', 'todos'),
@@ -1023,6 +1031,10 @@ class CursosController extends Controller
 
         if ($filters['full_name'] !== '') {
             $query['full_name'] = $filters['full_name'];
+        }
+
+        if (($filters['cargo'] ?? '') !== '') {
+            $query['cargo'] = $filters['cargo'];
         }
 
         if ($filters['curso_tipo_id'] !== '') {

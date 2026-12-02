@@ -618,6 +618,102 @@ class CursosRegistrosTest extends TestCase
             ->assertSee('EN PERFIL', false);
     }
 
+    public function test_cargo_de_ficha_aparece_en_listado_filtro_busqueda_y_export(): void
+    {
+        $viewer = $this->viewerUser();
+        $tipo = CursoTipo::factory()->create(['tipo_curso' => 'ALTURAS']);
+
+        $this->createCursoWithActiveFicha([
+            'curso_tipo_id' => $tipo->id,
+            'document_number' => 'CARGO-1',
+            'full_name' => 'Guarda Con Cargo',
+            'numero_curso' => 'CG-1',
+            'fecha_expedicion' => '2026-01-01',
+        ], 'GUARDA');
+
+        $this->createCursoWithActiveFicha([
+            'curso_tipo_id' => $tipo->id,
+            'document_number' => 'CARGO-2',
+            'full_name' => 'Supervisor Con Cargo',
+            'numero_curso' => 'CG-2',
+            'fecha_expedicion' => '2026-01-01',
+        ], 'SUPERVISOR');
+
+        // La columna CARGO viene intercalada entre nombre y tipo de curso.
+        $datatable = $this->actingAs($viewer)
+            ->getJson(route('gestion-humana.cursos.registros.datatable', [
+                'draw' => 1,
+                'start' => 0,
+                'length' => 25,
+                'cargo' => 'GUARDA',
+            ]))
+            ->assertOk();
+
+        $this->assertSame(1, $datatable->json('recordsFiltered'));
+        $row = collect($datatable->json('data'))->first();
+        $this->assertStringContainsString('Guarda Con Cargo', (string) ($row[1] ?? ''));
+        $this->assertSame('GUARDA', $row[2] ?? null);
+        $this->assertSame('ALTURAS', $row[3] ?? null);
+
+        // Orden por CARGO (columna 2 con permiso de edición: cédula, nombre, cargo…).
+        $ordered = $this->actingAs($viewer)
+            ->getJson(route('gestion-humana.cursos.registros.datatable', [
+                'draw' => 1,
+                'start' => 0,
+                'length' => 25,
+                'order' => [['column' => 2, 'dir' => 'asc']],
+            ]))
+            ->assertOk();
+
+        $orderedCargos = collect($ordered->json('data'))->map(fn (array $row): string => (string) ($row[2] ?? ''))->all();
+        $this->assertSame(['GUARDA', 'SUPERVISOR'], $orderedCargos);
+
+        // Buscador global también encuentra por cargo.
+        $search = $this->actingAs($viewer)
+            ->getJson(route('gestion-humana.cursos.registros.datatable', [
+                'draw' => 1,
+                'start' => 0,
+                'length' => 25,
+                'search' => ['value' => 'SUPERVISOR'],
+            ]))
+            ->assertOk();
+
+        $this->assertSame(1, $search->json('recordsFiltered'));
+        $this->assertStringContainsString(
+            'Supervisor Con Cargo',
+            implode(' ', (array) collect($search->json('data'))->first()),
+        );
+
+        // El filtro queda disponible en la vista.
+        $this->actingAs($viewer)
+            ->get(route('gestion-humana.cursos.registros'))
+            ->assertOk()
+            ->assertSee('CARGO', false)
+            ->assertSee('name="cargo"', false)
+            ->assertSee('GUARDA', false);
+
+        // Export respeta el filtro y trae la columna CARGO.
+        $response = $this->actingAs($viewer)
+            ->get(route('gestion-humana.cursos.registros.export', ['cargo' => 'GUARDA']))
+            ->assertOk();
+
+        $temp = tempnam(sys_get_temp_dir(), 'cursos-cargo-');
+        file_put_contents($temp, $response->streamedContent());
+
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($temp));
+        $sharedStrings = (string) $zip->getFromName('xl/sharedStrings.xml');
+        $zip->close();
+
+        if (is_file($temp)) {
+            unlink($temp);
+        }
+
+        $this->assertStringContainsString('CARGO', $sharedStrings);
+        $this->assertStringContainsString('Guarda Con Cargo', $sharedStrings);
+        $this->assertStringNotContainsString('Supervisor Con Cargo', $sharedStrings);
+    }
+
     public function test_datatable_requires_view_permission(): void
     {
         $user = User::factory()->create(['must_change_password' => false]);
@@ -657,7 +753,7 @@ class CursosRegistrosTest extends TestCase
     /**
      * @param  array<string, mixed>  $attributes
      */
-    private function createCursoWithActiveFicha(array $attributes): EmployeeCurso
+    private function createCursoWithActiveFicha(array $attributes, string $cargo = ''): EmployeeCurso
     {
         $curso = EmployeeCurso::factory()->create($attributes);
 
@@ -665,6 +761,7 @@ class CursosRegistrosTest extends TestCase
             'document_number' => $curso->document_number,
             'full_name' => $curso->full_name,
             'employment_status' => EmployeeFichaProfile::STATUS_ACTIVO,
+            'position_name' => $cargo !== '' ? $cargo : null,
         ]);
 
         return $curso;

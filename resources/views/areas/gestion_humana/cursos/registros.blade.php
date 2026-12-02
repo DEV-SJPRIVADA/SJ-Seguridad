@@ -4,6 +4,7 @@
         $showMasivosModal = $errors->has('import_file');
         $hasActiveFilters = ($filters['document_number'] ?? '') !== ''
             || ($filters['full_name'] ?? '') !== ''
+            || ($filters['cargo'] ?? '') !== ''
             || ($filters['curso_tipo_id'] ?? '') !== ''
             || ($filters['vigencia'] ?? '') !== ''
             || (($filters['estado'] ?? 'todos') !== '' && ($filters['estado'] ?? 'todos') !== 'todos')
@@ -74,6 +75,19 @@
                                 <div class="form-field">
                                     <label class="form-label" for="filter_full_name">Nombre</label>
                                     <input id="filter_full_name" name="full_name" type="text" class="form-input" value="{{ $filters['full_name'] }}">
+                                </div>
+                                {{-- Cargo en vivo desde la ficha del empleado (misma cédula del curso) --}}
+                                <div class="form-field">
+                                    <label class="form-label" for="filter_cargo">Cargo</label>
+                                    <x-searchable-select
+                                        id="filter_cargo"
+                                        name="cargo"
+                                        :options="$filterCargoOptions"
+                                        :value="$filters['cargo']"
+                                        placeholder="Todos"
+                                        search-placeholder="Buscar cargo…"
+                                        :allow-clear="true"
+                                    />
                                 </div>
                                 <div class="form-field">
                                     <label class="form-label" for="filter_curso_tipo_id">Tipo curso</label>
@@ -282,6 +296,7 @@
                                     @endif
                                     <th>CÉDULA</th>
                                     <th>NOMBRE COMPLETO</th>
+                                    <th>CARGO</th>
                                     <th>TIPO CURSO</th>
                                     <th>ESCUELA</th>
                                     <th>CÓDIGO</th>
@@ -831,10 +846,10 @@
                 $table.closest('.req-manage-shell__table, .data-table-wrap').addClass('data-table-wrap--dt-compact');
 
                 const canEdit = $table.data('dt-can-edit') === 1 || $table.data('dt-can-edit') === '1';
-                // Columnas: [select?] cédula, nombre, tipo, escuela, código, nit, fecha, no.curso, vigencia, estado, obs, en perfil, doc, [acciones?]
+                // Columnas: [select?] cédula, nombre, cargo, tipo, escuela, código, nit, fecha, no.curso, vigencia, estado, obs, en perfil, doc, [acciones?]
                 const columnDefs = [
-                    { targets: canEdit ? [0, 13, 14] : [12], orderable: false, searchable: false },
-                    { targets: canEdit ? [9, 12] : [8, 11], orderable: false },
+                    { targets: canEdit ? [0, 14, 15] : [13], orderable: false, searchable: false },
+                    { targets: canEdit ? [10, 13] : [9, 12], orderable: false },
                 ];
 
                 const api = $table.DataTable({
@@ -851,7 +866,7 @@
                     lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
                     pageLength: 10,
                     responsive: false,
-                    order: [[canEdit ? 7 : 6, 'desc']],
+                    order: [[canEdit ? 8 : 7, 'desc']],
                     columnDefs: columnDefs,
                 });
 
