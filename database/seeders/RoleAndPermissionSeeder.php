@@ -27,6 +27,8 @@ class RoleAndPermissionSeeder extends Seeder
                 'purchase.tab.approval',
                 'manage.requisition.parameters',
                 'requisitions.approve.management',
+                // Define desde cuándo se abren las colas de Gestión Humana (cursos, acreditaciones, psicofísicos).
+                'ficha_empleados.policy',
                 'view.board.gestion_humana.requisiciones',
                 'view.board.gestion_humana.plantillas_word',
                 'plantillas_word.view',

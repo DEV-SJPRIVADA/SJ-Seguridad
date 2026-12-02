@@ -5,6 +5,7 @@ namespace App\Http\Controllers\GestionHumana;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\GestionHumana\StorePayrollCatalogItemRequest;
 use App\Http\Requests\GestionHumana\UpdatePayrollCatalogItemRequest;
+use App\Models\EmployeeFichaOperationSetting;
 use App\Models\PayrollCatalogItem;
 use App\Services\Access\FichaEmpleadosAccessService;
 use App\Services\GestionHumana\EmployeeFichaCatalogService;
@@ -23,10 +24,20 @@ class FichaEmpleadosCatalogController extends Controller
 
     public function index(): View
     {
-        $this->authorizeManage();
+        abort_unless(
+            $this->fichaEmpleadosAccess->canManage(auth()->user())
+            || $this->fichaEmpleadosAccess->canConfigurePolicy(auth()->user()),
+            403
+        );
+
+        $canManage = $this->fichaEmpleadosAccess->canManage(auth()->user());
 
         return view('areas.gestion_humana.ficha-empleados.catalogs.index', [
-            'catalogs' => $this->catalogService->catalogsForAdmin(),
+            // Quien solo define la apertura de colas no ve los catálogos de nómina.
+            'catalogs' => $canManage ? $this->catalogService->catalogsForAdmin() : [],
+            'canManage' => $canManage,
+            'canConfigurePolicy' => $this->fichaEmpleadosAccess->canConfigurePolicy(auth()->user()),
+            'queuesRequireFicha' => EmployeeFichaOperationSetting::queuesRequireFicha(),
             'subTabs' => $this->getFichaEmpleadosSubTabs('catalogos'),
         ]);
     }

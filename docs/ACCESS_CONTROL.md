@@ -198,7 +198,7 @@ Cada area puede tener tableros internos definidos en `config/access.php`. Los ta
 - `gestion_clientes` (etiqueta UI: **Gestion Clientes**; solo en area `comercial`; sidebar por `view.board.comercial.gestion_clientes` o permisos funcionales `comercial.clients.*` / `services.*` / `parameters.edit`; pestañas con `comercial.clients.view|edit`, `comercial.services.view|edit`, `comercial.parameters.edit`)
 - En area `comercial`, el board `dashboard` redirige a `comercial/dashboard` (KPIs de matriz); acceso **solo** por `view.board.comercial.dashboard` (o bypass `manage.users`)
 - En area `gestion_humana`, tableros de area unica (no transversales de solicitante):
-  - `ficha_empleados` — **Ficha empleados** (`view.board.gestion_humana.ficha_empleados` + `ficha_empleados.view` / `manage` / `terminate`)
+  - `ficha_empleados` — **Ficha empleados** (`view.board.gestion_humana.ficha_empleados` + `ficha_empleados.view` / `manage` / `terminate` + `ficha_empleados.policy` para el interruptor de **apertura de colas** en Catálogos; `manage` **no** implica `policy`)
   - `desvinculaciones` — **Desvinculaciones** (`view.board.gestion_humana.desvinculaciones` + `desvinculaciones.view` / `masivos` / `seguimientos.edit`)
   - `reportes_novedades` — **MT-GH-04 Novedades** (`view.board.gestion_humana.reportes_novedades` + `reportes_novedades.{hoja}.view` / `edit` / `review` × Vacaciones, Incapacidades, Retiros, Permisos)
   - `cursos` — **Cursos** (`view.board.gestion_humana.cursos` + `cursos.view` / `edit`)

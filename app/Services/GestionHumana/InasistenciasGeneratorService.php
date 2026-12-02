@@ -36,6 +36,7 @@ class InasistenciasGeneratorService
         private readonly LetterVariableBuilder $variableBuilder,
         private readonly TerminationLetterDocxRenderer $docxRenderer,
         private readonly DocumentNumberListParser $documentNumberListParser,
+        private readonly EmployeeOperationalGate $operationalGate,
     ) {}
 
     /**
@@ -83,6 +84,21 @@ class InasistenciasGeneratorService
                     'ciudad' => '',
                     'status' => 'no_encontrado',
                     'warning' => 'No se encontró ficha para esta cédula. Puede completar nombre, cargo y ciudad manualmente.',
+                    'profile_id' => null,
+                ];
+
+                continue;
+            }
+
+            // Con el parámetro activo, quien sigue en Pendientes no se precarga en la carta.
+            if ($this->operationalGate->queuesRequireFicha() && $this->operationalGate->hasPendingEntry($cedula)) {
+                $results[] = [
+                    'cedula' => $cedula,
+                    'nombre_completo' => '',
+                    'cargo' => '',
+                    'ciudad' => '',
+                    'status' => 'no_encontrado',
+                    'warning' => EmployeeOperationalGate::MESSAGE_QUEUE_CLOSED,
                     'profile_id' => null,
                 ];
 

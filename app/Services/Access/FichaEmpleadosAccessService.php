@@ -30,7 +30,9 @@ class FichaEmpleadosAccessService
             return true;
         }
 
-        return $user->can('ficha_empleados.view') || $user->can('ficha_empleados.manage');
+        return $user->can('ficha_empleados.view')
+            || $user->can('ficha_empleados.manage')
+            || $user->can('ficha_empleados.policy');
     }
 
     public function canManage(User $user): bool
@@ -40,6 +42,19 @@ class FichaEmpleadosAccessService
         }
 
         return $user->can('ficha_empleados.manage');
+    }
+
+    /**
+     * Puede definir el parámetro de apertura de colas (Ficha → Catálogos).
+     * No lo hereda quien solo agrega empleados a la ficha.
+     */
+    public function canConfigurePolicy(User $user): bool
+    {
+        if ($this->isAdminBypass($user)) {
+            return true;
+        }
+
+        return $user->can('ficha_empleados.policy');
     }
 
     public function canTerminate(User $user): bool
@@ -62,7 +77,8 @@ class FichaEmpleadosAccessService
 
         $tabs = array_keys(config('access.ficha_empleados_tabs', []));
 
-        if (! $this->canManage($user)) {
+        // Catálogos: visible con gestión de ficha o con el permiso de apertura de colas.
+        if (! $this->canManage($user) && ! $this->canConfigurePolicy($user)) {
             $tabs = array_values(array_filter($tabs, fn (string $tab): bool => $tab !== 'catalogos'));
         }
 

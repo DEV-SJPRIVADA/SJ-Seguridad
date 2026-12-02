@@ -9,6 +9,7 @@ use App\Services\GestionHumana\EmployeeFichaEmploymentPeriodService;
 use App\Services\GestionHumana\EmployeeFichaNameParser;
 use App\Services\GestionHumana\EmployeeFichaProfileCatalogSync;
 use App\Services\GestionHumana\EmployeeFichaProfilePrefill;
+use App\Services\GestionHumana\EmployeeOperationalGate;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -24,6 +25,7 @@ class ContratacionQuickLetterService
         private readonly EmployeeFichaProfileCatalogSync $profileCatalogSync,
         private readonly EmployeeFichaEmploymentPeriodService $periodService,
         private readonly ContratacionLetterPackGeneratorService $packGenerator,
+        private readonly EmployeeOperationalGate $operationalGate,
     ) {}
 
     /**
@@ -120,6 +122,19 @@ class ContratacionQuickLetterService
             $this->profileCatalogSync->sync($profile);
             $profile->save();
 
+            // Con el parámetro activo (las colas se abren al pasar a ficha), la carta rápida
+            // no abre vínculo laboral: se usa un periodo transitorio solo para las variables Word.
+            if ($this->operationalGate->queuesRequireFicha()) {
+                return [
+                    'period' => $this->periodService->transientActivePeriodFromProfileAttributes(
+                        $entry->fresh(['profile']),
+                        $profile->getAttributes(),
+                    ),
+                    'entry' => $entry->fresh(['profile', 'requisition.city', 'requisition.position']),
+                    'opens_period' => false,
+                ];
+            }
+
             $period = $this->periodService->openOrSyncPeriodForQuickLetter(
                 $entry->fresh(['profile']),
                 $profile->getAttributes(),
@@ -132,15 +147,27 @@ class ContratacionQuickLetterService
             ];
         });
 
-        $result = $this->packGenerator->generate(
-            $prepared['period'],
-            $prepared['entry'],
-            $data['template_ids'],
-            $data['signatory_id'],
-        );
+        $opensPeriod = (bool) ($prepared['opens_period'] ?? true);
+
+        if ($opensPeriod) {
+            $result = $this->packGenerator->generate(
+                $prepared['period'],
+                $prepared['entry'],
+                $data['template_ids'],
+                $data['signatory_id'],
+            );
+        } else {
+            // Sin vínculo: el Word se guarda bajo la entrada pendiente.
+            $result = $this->packGenerator->generateDraft(
+                $prepared['entry'],
+                $prepared['period'],
+                $data['template_ids'],
+                $data['signatory_id'],
+            );
+        }
 
         return array_merge($result, [
-            'period' => $prepared['period']->fresh(),
+            'period' => $opensPeriod ? $prepared['period']->fresh() : $prepared['period'],
             'entry' => $prepared['entry'],
         ]);
     }

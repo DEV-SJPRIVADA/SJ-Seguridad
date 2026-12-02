@@ -14,6 +14,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class MtSt04ValidacionesService
 {
+    public function __construct(
+        private readonly EmployeeOperationalGate $operationalGate,
+    ) {}
+
     /**
      * @param  array{
      *     q?: string|null,
@@ -34,6 +38,9 @@ final class MtSt04ValidacionesService
                     ->from('mt_st_04_registros')
                     ->whereColumn('mt_st_04_registros.document_number', 'employee_ficha_profiles.document_number');
             });
+
+        // Con el parámetro activo, solo aparecen personas ya en ficha.
+        $this->operationalGate->applyToProfileQuery($query);
 
         if ($cola === 'omitidos') {
             $query->where('requires_psicofisicos', false);

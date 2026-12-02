@@ -83,13 +83,26 @@ Servicio: `App\Services\GestionHumana\EmployeeFichaOnHiredBootstrap`. Tests: `te
 | `ficha_empleados.view` | Ver pestaña Empleados (Pendientes + En ficha), usar filtros, exportar Excel |
 | `ficha_empleados.manage` | Todo lo de `ficha_empleados.view` + `create`/`store` de empleados (alta manual y **Gestionar Empleado** desde un pendiente) |
 | `ficha_empleados.terminate` | Registrar desvinculacion formal (causal, fechas, recontratable) — cierra el vinculo activo |
+| `ficha_empleados.policy` | Definir en **Catalogos** la apertura de colas (al pasar a ficha o al marcar Contratado). **No** lo implica `ficha_empleados.manage` |
 
 - `ficha_empleados.manage` **implica** `ficha_empleados.view` en `FichaEmpleadosAccessService` (no via herencia Spatie).
 - Ambos son **independientes** de `requisitions.tab.gestion`: un usuario puede tener cualquier combinacion (Gestion sin Ficha empleados, Ficha empleados sin Gestion, o ambos).
 - `manage.users` hace bypass total (ver/gestionar/tablero) — patron identico a `CommercialAccessService`.
 - Grupo Admin UI: `admin_ui.other_areas.gestion_humana.subgroups.ficha_empleados` (label "Ficha empleados") junto al subgrupo `boards` existente (que incluye `view.board.gestion_humana.ficha_empleados`).
 
-Servicio: `App\Services\Access\FichaEmpleadosAccessService` — `isAdminBypass()`, `canViewFichaEmpleadosBoard()`, `canView()`, `canManage()`, `visibleTabsFor()`.
+Servicio: `App\Services\Access\FichaEmpleadosAccessService` — `isAdminBypass()`, `canViewFichaEmpleadosBoard()`, `canView()`, `canManage()`, `canConfigurePolicy()`, `visibleTabsFor()`.
+
+### Apertura de colas (`ficha_empleados.policy`)
+
+- Tabla `employee_ficha_operation_settings` (fila única, `queues_require_ficha` default `true`, `updated_by`). Lectura sin crear fila: `EmployeeFichaOperationSetting::queuesRequireFicha()`.
+- Criterio único: `App\Services\GestionHumana\EmployeeOperationalGate`.
+  - **Activado (default):** Cursos, Acreditaciones y Validaciones MT-ST-04 ocultan a quien tiene una entrada **pendiente** (`moved_to_ficha_at` null). La carta rápida de contratación guarda el perfil y genera el Word **sin** abrir vínculo. Los lookups de Inasistencias y Cliente interno no precargan a esa persona.
+  - **Desactivado:** comportamiento previo (colas abiertas al marcar Contratado; carta rápida abre vínculo). No borra filas de cola ni cierra períodos al alternar.
+  - Registros históricos **sin** entrada pendiente (legado / import directo) nunca se ocultan.
+- UI: panel **Apertura de colas** en `catalogs/index.blade.php`, arriba del grid. Ruta `PATCH .../catalogos/apertura-colas` (`gestion-humana.ficha-empleados.catalogs.policy.update`).
+- Acceso: `manage.users` o `ficha_empleados.policy`. `ficha_empleados.manage` **no** implica el permiso. Quien solo tiene `policy` ve únicamente el interruptor (sin catálogos de nómina) y necesita además `view.board.gestion_humana.ficha_empleados` para el tablero.
+- Auditoría: `ficha_operation_setting` / `update` con `queues_require_ficha` antes/después (`EmployeeFichaAuditLogService`).
+- Tests: `tests/Feature/GestionHumana/EmployeeFichaQueuePolicyTest.php`.
 
 ## Rutas
 
@@ -162,13 +175,13 @@ Reemplaza el antiguo flujo de un clic (`promote`, `PATCH .../{fichaEntry}/agrega
 - `index(): View` — tablero de catálogos nómina (`payroll_catalog_items`).
 - `store` / `update` / `destroy` — CRUD por `catalog_type` (`config/employee_ficha.catalog_type_labels`).
 - Servicio compartido: `EmployeeFichaCatalogService` (opciones formulario + admin).
-- Pestaña **Catalogos** visible solo con `ficha_empleados.manage` (`FichaEmpleadosAccessService::visibleTabsFor()`).
+- Pestaña **Catalogos** visible con `ficha_empleados.manage` **o** `ficha_empleados.policy` (`FichaEmpleadosAccessService::visibleTabsFor()`). Con solo `policy` se muestra únicamente el panel **Apertura de colas**; el CRUD de catálogos y el modal siguen exigiendo `manage`.
 
 ## Modelo `employee_ficha_profiles`
 
 Perfil 1:1 con `personal_requisition_ficha_entry` (nullable si import masivo crea entrada sin requisición). Campos alineados a `EMPLEADOS.xlsx` + `employment_status` (`activo`|`desvinculado`) y `termination_date` (snapshot del ultimo cierre).
 
-**Bootstrap al Contratado:** puede existir perfil con entry aún **Pendiente** (`moved_to_ficha_at` null) — identidad + flags `requires_*` + estado activo, **sin** periodo abierto. Eso desbloquea Cursos / Acreditaciones / Validaciones MT-ST-04; **no** implica En ficha ni filas en Plantilla masivos.
+**Bootstrap al Contratado:** puede existir perfil con entry aún **Pendiente** (`moved_to_ficha_at` null) — identidad + flags `requires_*` + estado activo, **sin** periodo abierto. Con el parámetro de apertura **activado** (default) ese perfil **no** aparece en Cursos / Acreditaciones / Validaciones MT-ST-04 hasta pasar a ficha; con el parámetro **desactivado** se comporta como antes (ver "Apertura de colas"). **No** implica En ficha ni filas en Plantilla masivos.
 
 **Ciudad de trabajo:** columnas `work_city_code` / `work_city_name` (catalogo `city`). Prefill desde la ciudad de la requisicion (`EmployeeFichaProfilePrefill`; upsert al catalogo Ciudad si no existe). Editable en formulario. Incluidas en plantilla de **importacion / exportar datos para actualizar** (`codigo_ciudad_trabajo`, `ciudad_trabajo`). **No** forman parte de `PlantillaMasivosMapper` / export nómina.
 
@@ -233,6 +246,7 @@ Permite generar cartas Word de tipo `contratacion` **antes** de mover el registr
 2. Formulario mínimo + plantillas + firmante.
 3. Al generar: guarda/actualiza `EmployeeFichaProfile` con esos campos (en reingreso pasa a `activo` y limpia `termination_date`), abre o sincroniza periodo `activo` vía `EmployeeFichaEmploymentPeriodService::openOrSyncPeriodForQuickLetter` (secuencia nueva si solo había vínculos cerrados), genera el pack Word y descarga.
 4. **`moved_to_ficha_at` permanece `null`** — el empleado sigue en Pendientes. Luego completa con **Gestionar Empleado** / **Gestionar reingreso**.
+4b. **Apertura de colas activada (default):** la carta no abre periodo. Se arma un vínculo **transitorio en memoria** solo para las variables Word (`EmployeeFichaEmploymentPeriodService::transientActivePeriodFromProfileAttributes`) y el archivo se guarda en `ficha-empleados/contratacion-letters/pendientes/{entry}/`. La auditoría `contratacion_letter_pack`/`generate_quick` registra `opens_period=false` y `period_id=null`. Con el parámetro desactivado se abre/sincroniza el periodo como antes.
 5. Temp Word: prioriza `sys_get_temp_dir` (como el generador original); `WordTempDirectory` solo cae a `storage/framework/cache` si el temp del sistema no es usable. Escape XML activo. Si la generación falla, `generateQuick` redirige al formulario con mensaje (y log) en lugar de 500 opaco.
 6. Si el pendiente no tiene perfil pero la cédula ya existe en otra entrada (reingreso mal sincronizado), reasigna perfil + periodos al pendiente actual; bloquea si la cédula sigue activa en ficha.
 
@@ -413,7 +427,7 @@ Campos avanzados de plantilla (centro trabajo, CCF, jornada, retención, sucursa
 - `resources/views/areas/gestion_humana/ficha-empleados/partials/ficha-requisition-reference.blade.php` — referencia readonly requisicion.
 - `resources/views/areas/gestion_humana/ficha-empleados/employees/edit-ficha.blade.php` — formulario perfil empleado.
 - `resources/views/areas/gestion_humana/ficha-empleados/partials/employee-psicofisicos-modal.blade.php` — modal consulta MT-ST-04 (psicofísico + vial) por cédula.
-- `resources/views/areas/gestion_humana/ficha-empleados/catalogs/index.blade.php` — admin catalogos nómina (EPS, AFP, cargo, etc.).
+- `resources/views/areas/gestion_humana/ficha-empleados/catalogs/index.blade.php` — admin catalogos nómina (EPS, AFP, cargo, etc.) + panel **Apertura de colas** (`ficha_empleados.policy`).
 - `resources/views/areas/gestion_humana/partials/ficha-empleados-subnav.blade.php` — subnav `.module-tab`.
 
 ## Tests
@@ -426,6 +440,7 @@ Campos avanzados de plantilla (centro trabajo, CCF, jornada, retención, sucursa
 - `tests/Feature/GestionHumana/EmployeeFichaPrefillFe028Test.php`
 - `tests/Feature/GestionHumana/EmployeeFichaMasivosExportFe028Test.php`
 - `tests/Feature/GestionHumana/EmployeeFichaSalaryTest.php`
+- `tests/Feature/GestionHumana/EmployeeFichaQueuePolicyTest.php` (apertura de colas y permisos del interruptor)
 
 Cobertura FEAT-028: catalogos, sync codigo→nombre, obligatorios, formulario UI, prefill honesto, export sin fallbacks, NIT vacio, round-trip guardar→export.
 

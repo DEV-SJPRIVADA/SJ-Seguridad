@@ -24,6 +24,7 @@ final class EmployeeCursoValidacionesService
 
     public function __construct(
         private readonly DocumentNumberListParser $documentNumberListParser,
+        private readonly EmployeeOperationalGate $operationalGate,
     ) {}
 
     public function isValidCola(string $cola): bool
@@ -74,6 +75,9 @@ final class EmployeeCursoValidacionesService
                     ->from('employee_cursos')
                     ->whereColumn('employee_cursos.document_number', 'employee_ficha_profiles.document_number');
             });
+
+        // Con el parámetro activo, quien sigue en Pendientes no entra a la cola.
+        $this->operationalGate->applyToProfileQuery($query);
 
         $cedula = trim((string) ($filters['document_number'] ?? ''));
         if ($cedula !== '') {
@@ -158,6 +162,16 @@ final class EmployeeCursoValidacionesService
                 $q->whereNull('fecha_expedicion')
                     ->orWhereDate('fecha_expedicion', '<', $actualizarThreshold);
             });
+
+        // Con el parámetro activo, los cursos de quien sigue en Pendientes no entran a la cola.
+        if ($this->operationalGate->queuesRequireFicha()) {
+            $query->whereNotExists(function ($sub): void {
+                $sub->selectRaw('1')
+                    ->from('personal_requisition_ficha_entries')
+                    ->whereColumn('personal_requisition_ficha_entries.hired_document', 'employee_cursos.document_number')
+                    ->whereNull('personal_requisition_ficha_entries.moved_to_ficha_at');
+            });
+        }
 
         $cedula = trim((string) ($filters['document_number'] ?? ''));
         if ($cedula !== '') {

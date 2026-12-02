@@ -168,7 +168,9 @@ class ContratacionLetterController extends Controller
             eventType: 'contratacion_letter_pack',
             action: 'generate_quick',
             metadata: [
-                'period_id' => $result['period']->id,
+                // El periodo es transitorio (no persistido) cuando la carta se genera sin abrir vínculo.
+                'period_id' => $result['period']->exists ? $result['period']->id : null,
+                'opens_period' => $result['period']->exists,
                 'ficha_entry_id' => $result['entry']->id,
                 'template_ids' => $result['template_ids'],
                 'output_type' => $result['output_type'],
@@ -177,7 +179,7 @@ class ContratacionLetterController extends Controller
                 'document_number' => $result['entry']->hired_document,
                 'still_pending' => $result['entry']->moved_to_ficha_at === null,
             ],
-            model: $result['period'],
+            model: $result['period']->exists ? $result['period'] : null,
             userId: (int) $request->user()->id,
         );
 

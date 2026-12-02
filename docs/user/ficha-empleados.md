@@ -46,7 +46,7 @@ Aplica al tablero **Ficha empleados**, visible unicamente en el area **Gestion H
 2. En la seccion **Cierre**, cambie el **Estado** a **Contratado**.
 3. Complete **Cedula persona contratada** y **Nombre completo persona contratada** (obligatorios solo con este estado); no los confunda con **Cedula/Nombre a quien reemplaza** (seccion Motivo).
 4. Guarde. Si la cedula ya esta registrada en otra requisicion, aparecera una alerta de confirmacion indicando el codigo de esa requisicion; confirme solo si esta seguro de que es la misma persona (el registro existente se reasigna a la requisicion actual).
-5. La persona queda automaticamente en la lista de espera de **Ficha empleados** (pill **Pendientes**). Además se crea un **perfil mínimo** (aún no En ficha): ya puede aparecer en colas de **Cursos**, **Acreditaciones** y **Validaciones** de psicofísicos. Completar la ficha con **Gestionar Empleado** / import sigue siendo lo que lo mueve a **En ficha** y lo incluye en Plantilla masivos.
+5. La persona queda automaticamente en la lista de espera de **Ficha empleados** (pill **Pendientes**). Además se crea un **perfil mínimo** (aún no En ficha). Si la **Apertura de colas** esta activada (recomendado), esa persona **no** aparece todavia en Cursos, Acreditaciones ni Validaciones de psicofisicos hasta que complete **Gestionar Empleado**; si esta desactivada, aparece desde ya. Completar la ficha sigue siendo lo que lo mueve a **En ficha** y lo incluye en Plantilla masivos.
 
 ### Consultar la lista de espera (Pendientes)
 
@@ -158,17 +158,27 @@ Al gestionar un empleado desde una requisicion, la **ciudad de trabajo** se prec
 
 ### Administrar catalogos (selectores de ficha)
 
-1. Vaya a la pestaña **Catalogos** (solo usuarios con permiso de edicion de ficha).
+1. Vaya a la pestaña **Catalogos** (usuarios con permiso de edicion de ficha o del interruptor de apertura de colas).
 2. Elija el catalogo (EPS, AFP, Ciudad, Cargo, Centro de costo, Centro de trabajo, Caja compensacion, Banco, Forma de pago, Tipo cuenta, Jornada, etc.).
 3. Agregue registros con **codigo**, **nombre**, orden y estado activo.
 4. Edite o elimine entradas existentes; los inactivos no aparecen en los selectores de crear/editar empleado.
 
 Alternativa masiva: `php artisan employee-ficha:seed-catalogs --from=docs/Contratacion` o importacion masiva de empleados (upsert de pares codigo/nombre).
 
+### Apertura de colas (Cursos, Acreditaciones y psicofisicos)
+
+En **Catalogos**, arriba de los catalogos, aparece el panel **Apertura de colas**. Solo lo ven y lo pueden cambiar los usuarios autorizados (administracion o el permiso especifico); quien solo agrega empleados a la ficha no lo ve.
+
+- **Activado (recomendado):** las colas de Cursos, Acreditaciones y Validaciones de psicofisicos muestran a la persona solo cuando ya esta **En ficha**. La carta rapida de contratacion se puede generar igual, pero **no** abre vinculo laboral ni colas.
+- **Desactivado:** las colas se abren al marcar **Contratado**, aunque la persona siga en **Pendientes**, y la carta rapida abre el vinculo (comportamiento anterior).
+
+Cambiar el interruptor no borra colas ni cierra vinculos: al activarlo u desactivarlo la lista se actualiza sola. Guardar **Gestionar Empleado** siempre habilita el vinculo, las desvinculaciones, el archivo y la plantilla de masivos, este activado o no.
+
 ## Control de cambios
 
 | Version | Fecha | Autor | Descripcion del cambio |
 | --- | --- | --- | --- |
+| 1.52 | 2026-12-02 | Agent | Interruptor **Apertura de colas** en Catalogos: activado (default) las colas de Cursos, Acreditaciones y psicofisicos se abren al pasar a ficha y la carta rapida no abre vinculo; desactivado deja el comportamiento anterior (desde Contratado). Solo lo cambian usuarios autorizados y queda en auditoría. |
 | 1.51 | 2026-11-19 | Agent | En Pendientes, la fecha de ingreso es la de la requisición Contratado (reingreso), no la del vínculo anterior. |
 | 1.50 | 2026-11-19 | Agent | Al marcar Contratado: desvinculado no recontratable se bloquea; desvinculado sin Seguimientos pide confirmación y, si acepta, vuelve a Pendientes como reingreso. |
 | 1.49 | 2026-11-19 | Agent | Desvinculación con cruce en MT-GH-04 ya **no se bloquea**: muestra las novedades, exige aprobación con motivo y registra en auditoría quién aprobó (antes solo super-admin podía forzar). Masivos conserva el bloqueo por fila. |

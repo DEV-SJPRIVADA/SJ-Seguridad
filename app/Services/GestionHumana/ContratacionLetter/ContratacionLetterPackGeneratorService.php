@@ -101,6 +101,79 @@ class ContratacionLetterPackGeneratorService
     }
 
     /**
+     * Carta de contratación sin abrir vínculo laboral (parámetro «las colas se abren al pasar a ficha»).
+     *
+     * Usa un periodo transitorio en memoria para las variables de la plantilla y guarda el Word
+     * en una ruta neutral de la entrada pendiente, sin crear ni tocar `employee_ficha_employment_periods`.
+     *
+     * @param  list<int|string>  $templateIds
+     * @return array{
+     *     storage_path: string,
+     *     download_name: string,
+     *     document_count: int,
+     *     output_type: string,
+     *     template_ids: list<int>
+     * }
+     */
+    public function generateDraft(
+        PersonalRequisitionFichaEntry $entry,
+        EmployeeFichaEmploymentPeriod $transientPeriod,
+        array $templateIds,
+        ?int $signatoryId = null,
+    ): array {
+        $normalizedIds = $this->normalizeTemplateIds($templateIds);
+        $templates = $this->resolveTemplates($normalizedIds);
+
+        $entry->loadMissing('profile', 'requisition');
+        $variables = $this->variableBuilder->build($transientPeriod, $entry, $entry->profile, null, $signatoryId);
+
+        $workDir = WordTempDirectory::uniqueDir('ficha-contratacion-');
+
+        $generatedFiles = [];
+
+        try {
+            foreach ($templates as $index => $template) {
+                $templatePath = $this->templateManager->absolutePath($template->template_path);
+                $outputName = sprintf('%02d_%s.docx', $index + 1, Str::slug($template->label, '_'));
+                $outputPath = $workDir.DIRECTORY_SEPARATOR.$outputName;
+
+                $this->docxRenderer->render((string) $templatePath, $variables, $outputPath);
+                $generatedFiles[] = [
+                    'absolute' => $outputPath,
+                    'name' => $outputName,
+                ];
+            }
+
+            $outputType = count($generatedFiles) === 1 ? 'docx' : 'zip';
+            $downloadName = $this->downloadFileName($entry, $outputType);
+            $outputAbsolutePath = $workDir.DIRECTORY_SEPARATOR.$downloadName;
+
+            if ($outputType === 'docx') {
+                if (! @copy($generatedFiles[0]['absolute'], $outputAbsolutePath)) {
+                    throw new RuntimeException('No se pudo preparar el archivo Word generado.');
+                }
+            } else {
+                $this->createZip($generatedFiles, $outputAbsolutePath);
+            }
+
+            // Sin vínculo: el archivo queda bajo la entrada pendiente, no bajo un periodo.
+            $relativePath = 'ficha-empleados/contratacion-letters/pendientes/'.$entry->id.'/'.basename($outputAbsolutePath);
+            Storage::disk('local')->makeDirectory(dirname($relativePath));
+            Storage::disk('local')->put($relativePath, (string) file_get_contents($outputAbsolutePath));
+
+            return [
+                'storage_path' => $relativePath,
+                'download_name' => $downloadName,
+                'document_count' => count($generatedFiles),
+                'output_type' => $outputType,
+                'template_ids' => $normalizedIds,
+            ];
+        } finally {
+            $this->deleteDirectory($workDir);
+        }
+    }
+
+    /**
      * @param  list<int|string>  $templateIds
      * @return list<int>
      */

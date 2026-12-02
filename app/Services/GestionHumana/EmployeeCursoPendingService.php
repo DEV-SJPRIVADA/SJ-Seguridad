@@ -12,6 +12,7 @@ class EmployeeCursoPendingService
 {
     public function __construct(
         private readonly CursosAuditLogService $auditLogService,
+        private readonly EmployeeOperationalGate $operationalGate,
     ) {}
 
     /**
@@ -213,9 +214,11 @@ class EmployeeCursoPendingService
 
     public function countPendingActivos(): int
     {
-        return EmployeeCursoPending::query()
-            ->pendingWithActiveProfile()
-            ->count();
+        $query = EmployeeCursoPending::query()->pendingWithActiveProfile();
+        // Con el parámetro activo, solo cuenta personas ya en ficha.
+        $this->operationalGate->applyToQueueQuery($query);
+
+        return $query->count();
     }
 
     /**
@@ -223,8 +226,11 @@ class EmployeeCursoPendingService
      */
     public function listPendingActivos(): Collection
     {
-        return EmployeeCursoPending::query()
-            ->pendingWithActiveProfile()
+        $query = EmployeeCursoPending::query()->pendingWithActiveProfile();
+        // Con el parámetro activo, solo lista personas ya en ficha.
+        $this->operationalGate->applyToQueueQuery($query);
+
+        return $query
             ->with(['employeeFichaProfile:id,document_number,full_name,employment_status,position_name'])
             ->orderByDesc('enqueued_at')
             ->orderByDesc('id')

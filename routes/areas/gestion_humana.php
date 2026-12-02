@@ -10,6 +10,7 @@ use App\Http\Controllers\GestionHumana\CursosController;
 use App\Http\Controllers\GestionHumana\DesvinculacionesController;
 use App\Http\Controllers\GestionHumana\FichaEmpleadosCatalogController;
 use App\Http\Controllers\GestionHumana\FichaEmpleadosController;
+use App\Http\Controllers\GestionHumana\FichaEmpleadosPolicyController;
 use App\Http\Controllers\GestionHumana\FichaTypeLetterController;
 use App\Http\Controllers\GestionHumana\FormacionController;
 use App\Http\Controllers\GestionHumana\GestionHumanaAreaDashboardController;
@@ -48,6 +49,8 @@ Route::middleware(['password.changed'])
     ->name('gestion-humana.ficha-empleados.catalogs.')
     ->group(function (): void {
         Route::get('/', [FichaEmpleadosCatalogController::class, 'index'])->name('index');
+        // Interruptor de apertura de colas (permiso ficha_empleados.policy o manage.users).
+        Route::patch('/apertura-colas', [FichaEmpleadosPolicyController::class, 'update'])->name('policy.update');
         Route::post('/{type}', [FichaEmpleadosCatalogController::class, 'store'])->name('store');
         Route::patch('/{type}/{item}', [FichaEmpleadosCatalogController::class, 'update'])->name('update');
         Route::delete('/{type}/{item}', [FichaEmpleadosCatalogController::class, 'destroy'])->name('destroy');

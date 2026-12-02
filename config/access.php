@@ -30,6 +30,7 @@ return [
         'ficha_empleados.view' => 'Ficha empleados: Ver lista de espera y ficha',
         'ficha_empleados.manage' => 'Ficha empleados: Agregar a ficha empleados',
         'ficha_empleados.terminate' => 'Ficha empleados: Registrar desvinculación de empleados',
+        'ficha_empleados.policy' => 'Ficha empleados: Definir apertura de colas',
         'archivo.view' => 'Archivo: Ver ubicación documental de empleados',
         'archivo.manage' => 'Archivo: Gestionar estantes y cajas',
         'plantillas_word.view' => 'Plantillas Word: Ver tipos y plantillas',
@@ -151,6 +152,7 @@ return [
         'ficha_empleados.view' => 'Permite ver la lista de espera y la ficha de los empleados.',
         'ficha_empleados.manage' => 'Permite agregar empleados a la ficha y actualizar sus datos.',
         'ficha_empleados.terminate' => 'Permite registrar la desvinculación de empleados en la ficha.',
+        'ficha_empleados.policy' => 'Permite definir desde qué momento se abren las colas de cursos, acreditaciones y psicofísicos (al pasar a ficha o al marcar Contratado).',
         'archivo.view' => 'Permite consultar la ubicación documental de los empleados, con estante y caja.',
         'archivo.manage' => 'Permite administrar los estantes y cajas del archivo documental.',
         'plantillas_word.view' => 'Permite ver los tipos de plantilla y descargar las plantillas Word.',
@@ -692,6 +694,7 @@ return [
                             'ficha_empleados.view',
                             'ficha_empleados.manage',
                             'ficha_empleados.terminate',
+                            'ficha_empleados.policy',
                         ],
                     ],
                     'archivo' => [

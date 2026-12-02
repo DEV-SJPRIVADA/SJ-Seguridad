@@ -174,6 +174,29 @@ class EmployeeFichaEmploymentPeriodService
         return $this->openOrSyncActivePeriod($entry, $attributes, $userId);
     }
 
+    /**
+     * Vínculo transitorio (no persistido) para generar la carta de contratación
+     * sin abrir periodo laboral cuando las colas se abren solo al pasar a ficha.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function transientActivePeriodFromProfileAttributes(
+        PersonalRequisitionFichaEntry $entry,
+        array $attributes,
+    ): EmployeeFichaEmploymentPeriod {
+        $sequence = (int) EmployeeFichaEmploymentPeriod::query()
+            ->where('personal_requisition_ficha_entry_id', $entry->id)
+            ->max('sequence') + 1;
+
+        return new EmployeeFichaEmploymentPeriod([
+            'personal_requisition_ficha_entry_id' => $entry->id,
+            'personal_requisition_id' => $entry->personal_requisition_id,
+            'sequence' => max(1, $sequence),
+            'status' => EmployeeFichaEmploymentPeriod::STATUS_ACTIVO,
+            ...$this->periodAttributesFromProfileData($attributes),
+        ]);
+    }
+
     public function syncProfileFromActivePeriod(PersonalRequisitionFichaEntry $entry, ?EmployeeFichaProfile $profile = null): EmployeeFichaProfile
     {
         $profile ??= $entry->profile ?? new EmployeeFichaProfile([

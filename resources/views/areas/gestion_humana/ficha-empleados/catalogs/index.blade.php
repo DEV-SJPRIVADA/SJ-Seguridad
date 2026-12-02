@@ -9,6 +9,56 @@
                 <div class="alert alert--success ficha-empleados-catalogs-page__alert">{{ session('status') }}</div>
             @endif
 
+            {{-- Apertura de colas: solo visible para quien define la política de Gestión Humana. --}}
+            @if ($canConfigurePolicy)
+                <div class="panel ficha-empleados-policy">
+                    <div class="panel__header">
+                        <h2 class="panel-title">Apertura de colas</h2>
+                        <p class="panel-text">Define en qué momento se habilitan cursos, acreditaciones y psicofísicos para una persona contratada.</p>
+                    </div>
+                    <div class="panel__body">
+                        <form method="POST"
+                              action="{{ route('gestion-humana.ficha-empleados.catalogs.policy.update') }}"
+                              class="ficha-empleados-policy__form">
+                            @csrf
+                            @method('PATCH')
+
+                            <div class="ficha-empleados-policy__state">
+                                <span class="ficha-empleados-policy__badge {{ $queuesRequireFicha ? 'ficha-empleados-policy__badge--on' : 'ficha-empleados-policy__badge--off' }}">
+                                    {{ $queuesRequireFicha ? 'Activado' : 'Desactivado' }}
+                                </span>
+                                <p class="ficha-empleados-policy__text">
+                                    @if ($queuesRequireFicha)
+                                        Las colas se abren al pasar a ficha (Gestionar empleado o alta manual). Quien está en Pendientes no aparece en Cursos, Acreditaciones ni Validaciones de psicofísicos.
+                                    @else
+                                        Las colas se abren al marcar Contratado, aunque la persona siga en Pendientes. Pasar a ficha sigue habilitando el vínculo, las desvinculaciones y el archivo.
+                                    @endif
+                                </p>
+                            </div>
+
+                            <label class="ficha-empleados-policy__toggle" for="queues_require_ficha">
+                                <input type="hidden" name="queues_require_ficha" value="0">
+                                <input type="checkbox"
+                                       id="queues_require_ficha"
+                                       name="queues_require_ficha"
+                                       value="1"
+                                       class="form-check"
+                                       @checked($queuesRequireFicha)>
+                                <span class="ficha-empleados-policy__toggle-text">Exigir que la persona esté en ficha para abrir las colas</span>
+                            </label>
+
+                            <div class="ficha-empleados-policy__actions">
+                                <button type="submit" class="btn btn--primary btn--sm">
+                                    <x-lucide-save width="16" height="16" aria-hidden="true" />
+                                    Guardar
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            @endif
+
+            @if ($canManage)
             <div id="ficha-catalog-selector-screen">
                 <div class="page-header-inner ficha-empleados-catalogs-page__head">
                     <h2 class="page-title">Catálogos de empleados</h2>
@@ -177,9 +227,11 @@
                     </section>
                 @endforeach
             </div>
+            @endif
         </div>
     </div>
 
+    @if ($canManage)
     <div id="ficha-catalog-modal" class="ficha-empleados-catalogs-page__modal" hidden>
         <div class="ficha-empleados-catalogs-page__modal-backdrop" data-catalog-modal-close></div>
         <div
@@ -258,6 +310,7 @@
             </form>
         </div>
     </div>
+    @endif
 
     <script>
         document.addEventListener('DOMContentLoaded', function () {
@@ -265,6 +318,12 @@
             var manageScreen = document.getElementById('ficha-catalog-management-screen');
             var modal = document.getElementById('ficha-catalog-modal');
             var editForm = document.getElementById('ficha-catalog-edit-form');
+
+            // Con solo el permiso de apertura de colas no hay catálogos que operar.
+            if (!selectorScreen || !manageScreen || !modal || !editForm) {
+                return;
+            }
+
             var modalTitle = document.getElementById('ficha-catalog-modal-title');
             var editCode = document.getElementById('ficha-catalog-edit-code');
             var editName = document.getElementById('ficha-catalog-edit-name');

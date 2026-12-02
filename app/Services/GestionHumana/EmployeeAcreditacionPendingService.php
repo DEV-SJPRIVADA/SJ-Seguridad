@@ -12,6 +12,7 @@ class EmployeeAcreditacionPendingService
 {
     public function __construct(
         private readonly AcreditacionesAuditLogService $auditLogService,
+        private readonly EmployeeOperationalGate $operationalGate,
     ) {}
 
     /**
@@ -211,9 +212,11 @@ class EmployeeAcreditacionPendingService
 
     public function countPendingActivos(): int
     {
-        return EmployeeAcreditacionPending::query()
-            ->pendingWithActiveProfile()
-            ->count();
+        $query = EmployeeAcreditacionPending::query()->pendingWithActiveProfile();
+        // Con el parámetro activo, solo cuenta personas ya en ficha.
+        $this->operationalGate->applyToQueueQuery($query);
+
+        return $query->count();
     }
 
     /**
@@ -221,8 +224,11 @@ class EmployeeAcreditacionPendingService
      */
     public function listPendingActivos(): Collection
     {
-        return EmployeeAcreditacionPending::query()
-            ->pendingWithActiveProfile()
+        $query = EmployeeAcreditacionPending::query()->pendingWithActiveProfile();
+        // Con el parámetro activo, solo lista personas ya en ficha.
+        $this->operationalGate->applyToQueueQuery($query);
+
+        return $query
             ->with(['employeeFichaProfile:id,document_number,full_name,employment_status,position_name'])
             ->orderByDesc('enqueued_at')
             ->orderByDesc('id')

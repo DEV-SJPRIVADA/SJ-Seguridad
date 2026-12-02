@@ -4,6 +4,7 @@ namespace Tests\Feature\GestionHumana;
 
 use App\Models\AuditLog;
 use App\Models\EmployeeFichaEmploymentPeriod;
+use App\Models\EmployeeFichaOperationSetting;
 use App\Models\EmployeeFichaProfile;
 use App\Models\PayrollCatalogItem;
 use App\Models\PersonalRequisition;
@@ -41,6 +42,14 @@ class ContratacionQuickLetterTest extends TestCase
         Storage::fake('local');
         Config::set('audit.enabled', true);
         Config::set('audit.queue', false);
+    }
+
+    /**
+     * Comportamiento previo: las colas se abren al marcar Contratado y la carta rápida abre vínculo.
+     */
+    private function allowQueuesFromContratado(): void
+    {
+        EmployeeFichaOperationSetting::singleton()->update(['queues_require_ficha' => false]);
     }
 
     public function test_quick_form_is_available_for_pending_entry(): void
@@ -89,6 +98,8 @@ class ContratacionQuickLetterTest extends TestCase
         $template = $this->seedContratacionTemplate(
             '${NOMBRE_COMPLETO} ${DOCUMENTO} ${LUGAR_NACIMIENTO} ${DIRECCION} ${CIUDAD_RESIDENCIA} ${TELEFONO} ${EMAIL} ${FECHA_NACIMIENTO} ${SALARIO} ${FECHA_INGRESO} ${CIUDAD_REQUISICION} ${CARGO}',
         );
+
+        $this->allowQueuesFromContratado();
 
         $response = $this->actingAs($manager)
             ->post(route('gestion-humana.ficha-empleados.employees.contratacion.quick.generate', $entry), [
@@ -230,6 +241,8 @@ class ContratacionQuickLetterTest extends TestCase
         $signatory = $this->seedSignatory();
         $template = $this->seedContratacionTemplate('${NOMBRE_COMPLETO} ${DOCUMENTO} ${CARGO}');
 
+        $this->allowQueuesFromContratado();
+
         $this->actingAs($manager)
             ->post(route('gestion-humana.ficha-empleados.employees.contratacion.quick.generate', $entry), [
                 'full_name' => $entry->hired_full_name,
@@ -305,6 +318,8 @@ class ContratacionQuickLetterTest extends TestCase
         $signatory = $this->seedSignatory();
         $template = $this->seedContratacionTemplate('${NOMBRE_COMPLETO} ${DOCUMENTO}');
 
+        $this->allowQueuesFromContratado();
+
         $this->actingAs($manager)
             ->post(route('gestion-humana.ficha-empleados.employees.contratacion.quick.generate', $newEntry), [
                 'full_name' => $newEntry->hired_full_name,
@@ -338,6 +353,49 @@ class ContratacionQuickLetterTest extends TestCase
 
         $this->assertNotNull($activePeriod);
         $this->assertSame(2, $activePeriod->sequence);
+    }
+
+    public function test_quick_letter_does_not_open_period_when_queues_require_ficha(): void
+    {
+        $manager = $this->managerUser();
+        $entry = $this->createPendingEntry('900333001', 'Sin Vinculo Carta');
+
+        $city = $this->seedCity();
+        $signatory = $this->seedSignatory();
+        $template = $this->seedContratacionTemplate('${NOMBRE_COMPLETO} ${DOCUMENTO} ${CARGO}');
+
+        // Parámetro por defecto: las colas se abren solo al pasar a ficha.
+        $this->assertTrue(EmployeeFichaOperationSetting::queuesRequireFicha());
+
+        $this->actingAs($manager)
+            ->post(route('gestion-humana.ficha-empleados.employees.contratacion.quick.generate', $entry), [
+                'full_name' => $entry->hired_full_name,
+                'document_number' => $entry->hired_document,
+                'birth_place' => 'Cali',
+                'address' => 'Calle 9 #8-7',
+                'residence_city_code' => $city->code,
+                'phone' => '3001112233',
+                'email' => 'sinvinculo@example.com',
+                'birth_date' => '1992-05-05',
+                'salary' => '1.600.000',
+                'hire_date' => now()->toDateString(),
+                'position_name' => 'Vigilante',
+                'template_ids' => [$template->id],
+                'signatory_id' => $signatory->id,
+            ])
+            ->assertOk()
+            ->assertDownload();
+
+        $entry->refresh();
+        $this->assertNull($entry->moved_to_ficha_at);
+
+        // La carta se generó sin abrir vínculo laboral.
+        $this->assertSame(0, EmployeeFichaEmploymentPeriod::query()
+            ->where('personal_requisition_ficha_entry_id', $entry->id)
+            ->count());
+
+        $stored = collect(Storage::disk('local')->allFiles('ficha-empleados/contratacion-letters/pendientes/'.$entry->id));
+        $this->assertCount(1, $stored);
     }
 
     public function test_quick_letter_rejects_document_owned_by_active_in_ficha_employee(): void

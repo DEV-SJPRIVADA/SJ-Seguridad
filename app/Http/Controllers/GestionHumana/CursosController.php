@@ -27,6 +27,7 @@ use App\Services\GestionHumana\EmployeeCursoListService;
 use App\Services\GestionHumana\EmployeeCursoPendingService;
 use App\Services\GestionHumana\EmployeeCursoValidacionesDatatableService;
 use App\Services\GestionHumana\EmployeeCursoValidacionesService;
+use App\Services\GestionHumana\EmployeeOperationalGate;
 use App\Support\DocumentNumberListParser;
 use App\Traits\HasCursosTabs;
 use Illuminate\Contracts\View\View;
@@ -57,6 +58,7 @@ class CursosController extends Controller
         private readonly EmployeeCursoValidacionesDatatableService $validacionesDatatableService,
         private readonly CursosImportTemplateExport $importTemplateExport,
         private readonly EmployeeCursoImportService $importService,
+        private readonly EmployeeOperationalGate $operationalGate,
     ) {}
 
     public function index(Request $request): RedirectResponse
@@ -416,6 +418,9 @@ class CursosController extends Controller
         OmitEmployeeCursoPendingRequest $request,
         EmployeeCursoPending $pending,
     ): RedirectResponse {
+        // La cola solo opera personas ya en ficha cuando el parámetro está activo.
+        $this->operationalGate->assertDocumentOpen((string) $pending->document_number);
+
         $this->pendingService->omit(
             $pending,
             $request->validated('omit_reason'),
@@ -538,6 +543,14 @@ class CursosController extends Controller
             return response()->json(['found' => false]);
         }
 
+        // Con el parámetro de apertura activo, una persona fuera de ficha no se autollena.
+        if ($this->operationalGate->queuesRequireFicha() && $this->operationalGate->hasPendingEntry($cedula)) {
+            return response()->json([
+                'found' => false,
+                'message' => EmployeeOperationalGate::MESSAGE_QUEUE_CLOSED,
+            ]);
+        }
+
         return response()->json([
             'found' => true,
             'document_number' => $profile->document_number,
@@ -548,6 +561,10 @@ class CursosController extends Controller
 
     public function store(StoreEmployeeCursoRequest $request): RedirectResponse
     {
+        // Con el parámetro de apertura activo, una persona que aún no está en ficha
+        // no puede entrar a la cola ni registrar cursos desde aquí.
+        $this->operationalGate->assertDocumentOpen((string) $request->validated('document_number'));
+
         if (! $request->wantsCourseRecord()) {
             $cedula = (string) $request->validated('document_number');
 

@@ -51,6 +51,7 @@ use App\Services\GestionHumana\AcreditacionValidacionesGateService;
 use App\Services\GestionHumana\AcreditacionValidacionesResultStore;
 use App\Services\GestionHumana\AcreditacionValidacionesRunnerService;
 use App\Services\GestionHumana\EmployeeAcreditacionPendingService;
+use App\Services\GestionHumana\EmployeeOperationalGate;
 use App\Support\DocumentNumberListParser;
 use App\Traits\HasAcreditacionesTabs;
 use Illuminate\Contracts\View\View;
@@ -92,6 +93,7 @@ class AcreditacionesController extends Controller
         private readonly AcreditacionExportApoManualPrefillService $exportApoManualPrefillService,
         private readonly AcreditacionDashboardService $dashboardService,
         private readonly EmployeeAcreditacionPendingService $acreditacionPendingService,
+        private readonly EmployeeOperationalGate $operationalGate,
     ) {}
 
     public function index(Request $request): RedirectResponse
@@ -534,6 +536,14 @@ class AcreditacionesController extends Controller
             return response()->json(['found' => false]);
         }
 
+        // Con el parámetro de apertura activo, una persona fuera de ficha no se autollena.
+        if ($this->operationalGate->queuesRequireFicha() && $this->operationalGate->hasPendingEntry($cedula)) {
+            return response()->json([
+                'found' => false,
+                'message' => EmployeeOperationalGate::MESSAGE_QUEUE_CLOSED,
+            ]);
+        }
+
         return response()->json([
             'found' => true,
             'document_number' => $profile->document_number,
@@ -547,6 +557,9 @@ class AcreditacionesController extends Controller
         OmitEmployeeAcreditacionPendingRequest $request,
         EmployeeAcreditacionPending $pending,
     ): RedirectResponse {
+        // La cola solo opera personas ya en ficha cuando el parámetro está activo.
+        $this->operationalGate->assertDocumentOpen((string) $pending->document_number);
+
         $this->acreditacionPendingService->omit(
             $pending,
             $request->validated('omit_reason'),
@@ -560,6 +573,10 @@ class AcreditacionesController extends Controller
 
     public function storeAcreditado(StoreAcreditacionAcreditadoRequest $request): RedirectResponse
     {
+        // Con el parámetro de apertura activo, una persona que aún no está en ficha
+        // no puede entrar a la cola ni registrarse como acreditada desde aquí.
+        $this->operationalGate->assertDocumentOpen((string) $request->validated('document_number'));
+
         if (! $request->wantsAcreditadoRecord()) {
             $cedula = (string) $request->validated('document_number');
 

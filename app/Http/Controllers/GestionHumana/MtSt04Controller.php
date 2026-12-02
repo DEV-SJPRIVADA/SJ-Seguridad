@@ -13,6 +13,7 @@ use App\Http\Requests\GestionHumana\MtSt04\UpdateMtSt04RegistroRequest;
 use App\Models\EmployeeFichaProfile;
 use App\Models\MtSt04Registro;
 use App\Services\Access\MtSt04AccessService;
+use App\Services\GestionHumana\EmployeeOperationalGate;
 use App\Services\GestionHumana\MtSt04AuditLogService;
 use App\Services\GestionHumana\MtSt04DashboardService;
 use App\Services\GestionHumana\MtSt04DatatableService;
@@ -44,6 +45,7 @@ class MtSt04Controller extends Controller
         private readonly MtSt04AuditLogService $auditLogService,
         private readonly MtSt04ValidacionesService $validacionesService,
         private readonly MtSt04ValidacionesDatatableService $validacionesDatatableService,
+        private readonly EmployeeOperationalGate $operationalGate,
     ) {}
 
     public function index(Request $request): RedirectResponse
@@ -444,6 +446,8 @@ class MtSt04Controller extends Controller
     public function omitRequiresPsicofisicos(ToggleMtSt04RequiresPsicofisicosRequest $request): RedirectResponse
     {
         $documentNumber = (string) $request->validated('document_number');
+        // La cola solo opera personas ya en ficha cuando el parámetro está activo.
+        $this->operationalGate->assertDocumentOpen($documentNumber);
         $profile = $this->validacionesService->setRequiresPsicofisicos($documentNumber, false);
 
         abort_if($profile === null, 404);
@@ -467,6 +471,8 @@ class MtSt04Controller extends Controller
     public function enableRequiresPsicofisicos(ToggleMtSt04RequiresPsicofisicosRequest $request): RedirectResponse
     {
         $documentNumber = (string) $request->validated('document_number');
+        // La cola solo opera personas ya en ficha cuando el parámetro está activo.
+        $this->operationalGate->assertDocumentOpen($documentNumber);
         $profile = $this->validacionesService->setRequiresPsicofisicos($documentNumber, true);
 
         abort_if($profile === null, 404);

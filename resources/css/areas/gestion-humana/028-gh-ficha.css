@@ -147,3 +147,92 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* Apertura de colas: bloque del parámetro encima del grid de catálogos. */
+.ficha-empleados-policy {
+    margin-bottom: 1.25rem;
+}
+
+.ficha-empleados-policy__form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 1.5rem;
+}
+
+.ficha-empleados-policy__state {
+    flex: 1 1 22rem;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.ficha-empleados-policy__badge {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.ficha-empleados-policy__badge--on {
+    background: rgba(22, 163, 74, 0.12);
+    color: #15803d;
+}
+
+.ficha-empleados-policy__badge--off {
+    background: rgba(247, 168, 35, 0.16);
+    color: #92610a;
+}
+
+.ficha-empleados-policy__text {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--color-text-soft, #4b5563);
+}
+
+.ficha-empleados-policy__toggle {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    flex: 0 1 26rem;
+    min-width: 0;
+    cursor: pointer;
+}
+
+.ficha-empleados-policy__toggle .form-check {
+    margin-top: 0.15rem;
+    flex-shrink: 0;
+}
+
+.ficha-empleados-policy__toggle-text {
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--color-text, #111827);
+}
+
+.ficha-empleados-policy__actions {
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+
+.ficha-empleados-policy__actions .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+@media (max-width: 640px) {
+    .ficha-empleados-policy__actions {
+        margin-left: 0;
+        width: 100%;
+    }
+}
+

@@ -10,6 +10,10 @@ use App\Models\EmployeeFichaProfile;
  */
 class ClienteInternoFichaLookupService
 {
+    public function __construct(
+        private readonly EmployeeOperationalGate $operationalGate,
+    ) {}
+
     /**
      * Prefiere el perfil activo; si hay varios con la misma cedula, el mas reciente.
      *
@@ -20,6 +24,11 @@ class ClienteInternoFichaLookupService
         $documentNumber = trim($documentNumber);
 
         if ($documentNumber === '') {
+            return null;
+        }
+
+        // Con el parámetro activo, una persona en Pendientes aún no está disponible.
+        if ($this->operationalGate->queuesRequireFicha() && $this->operationalGate->hasPendingEntry($documentNumber)) {
             return null;
         }
 
