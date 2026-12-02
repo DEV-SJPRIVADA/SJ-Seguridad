@@ -169,6 +169,8 @@ Alternativa masiva: `php artisan employee-ficha:seed-catalogs --from=docs/Contra
 
 En **Catalogos**, arriba de los catalogos, aparece el panel **Política de ficha**. Solo lo ven y lo pueden cambiar los usuarios autorizados (administracion o el permiso especifico); quien solo agrega empleados a la ficha no lo ve.
 
+Cada parámetro es una tarjeta con su interruptor: la etiqueta **Activado** / **Desactivado** y la descripción cambian en pantalla al mover el interruptor, pero el cambio solo se aplica al pulsar **Guardar** (guarda los dos parámetros a la vez).
+
 **Exigir que la persona esté en ficha para abrir las colas**
 
 - **Activado (recomendado):** las colas de Cursos, Acreditaciones y Validaciones de psicofisicos muestran a la persona solo cuando ya esta **En ficha**.
@@ -185,6 +187,7 @@ Cambiar los interruptores no borra colas ni cierra vinculos: al activarlos o des
 
 | Version | Fecha | Autor | Descripcion del cambio |
 | --- | --- | --- | --- |
+| 1.54 | 2026-12-02 | Agent | Rediseño del panel **Política de ficha** en Catalogos: cabecera con icono y alcance, un parámetro por tarjeta (Apertura de colas / Carta de contratación) con switch visual, badge y descripción sincronizados en vivo, y pie con un único botón Guardar. Sin cambios de reglas ni de permisos. |
 | 1.53 | 2026-12-02 | Agent | Segundo interruptor en Catalogos: **Exigir ficha completa para generar la carta**. Activado, la carta de Pendientes se habilita al guardar Gestionar empleado y el registro sale de cola al generar la carta. El import masivo no exige carta. Desactivado deja el flujo actual. |
 | 1.52 | 2026-12-02 | Agent | Interruptor **Apertura de colas** en Catalogos: activado (default) las colas de Cursos, Acreditaciones y psicofisicos se abren al pasar a ficha y la carta rapida no abre vinculo; desactivado deja el comportamiento anterior (desde Contratado). Solo lo cambian usuarios autorizados y queda en auditoría. |
 | 1.51 | 2026-11-19 | Agent | En Pendientes, la fecha de ingreso es la de la requisición Contratado (reingreso), no la del vínculo anterior. |

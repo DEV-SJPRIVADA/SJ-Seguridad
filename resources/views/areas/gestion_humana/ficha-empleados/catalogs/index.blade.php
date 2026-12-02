@@ -9,83 +9,149 @@
                 <div class="alert alert--success ficha-empleados-catalogs-page__alert">{{ session('status') }}</div>
             @endif
 
-            {{-- Política de Ficha: solo visible para quien define apertura de colas y carta. --}}
+            {{-- Política de ficha: solo visible para quien define apertura de colas y carta. --}}
             @if ($canConfigurePolicy)
-                <div class="panel ficha-empleados-policy">
-                    <div class="panel__header">
-                        <h2 class="panel-title">Política de ficha</h2>
-                        <p class="panel-text">Define cuándo se abren las colas operativas y si la carta de contratación exige ficha completa.</p>
-                    </div>
-                    <div class="panel__body">
-                        <form method="POST"
-                              action="{{ route('gestion-humana.ficha-empleados.catalogs.policy.update') }}"
-                              class="ficha-empleados-policy__form">
-                            @csrf
-                            @method('PATCH')
+                <section class="panel ficha-empleados-policy" aria-labelledby="ficha-policy-title">
+                    <header class="ficha-empleados-policy__head">
+                        <span class="ficha-empleados-policy__head-icon" aria-hidden="true">
+                            <x-lucide-sliders-horizontal width="20" height="20" />
+                        </span>
+                        <div class="ficha-empleados-policy__head-copy">
+                            <h2 class="ficha-empleados-policy__title" id="ficha-policy-title">Política de ficha</h2>
+                            <p class="ficha-empleados-policy__lead">
+                                Define cuándo se abren las colas operativas y si la carta de contratación exige ficha completa.
+                            </p>
+                        </div>
+                        <span class="ficha-empleados-policy__head-tag">
+                            <x-lucide-shield-check width="14" height="14" aria-hidden="true" />
+                            Parámetro global
+                        </span>
+                    </header>
 
-                            <div class="ficha-empleados-policy__items">
-                                <div class="ficha-empleados-policy__item">
-                                    <div class="ficha-empleados-policy__state">
-                                        <span class="ficha-empleados-policy__badge {{ $queuesRequireFicha ? 'ficha-empleados-policy__badge--on' : 'ficha-empleados-policy__badge--off' }}">
+                    <form method="POST"
+                          action="{{ route('gestion-humana.ficha-empleados.catalogs.policy.update') }}"
+                          class="ficha-empleados-policy__form">
+                        @csrf
+                        @method('PATCH')
+
+                        <div class="ficha-empleados-policy__items">
+                            {{-- Interruptor 1: apertura de las colas operativas. --}}
+                            @php
+                                // Textos de ambas consecuencias: el JS los alterna al mover el switch.
+                                $queueTextOn = 'Las colas se abren al pasar a ficha (Gestionar empleado, carta con ficha completa o alta manual). Quien está en Pendientes no aparece en Cursos, Acreditaciones ni Validaciones de psicofísicos.';
+                                $queueTextOff = 'Las colas se abren al marcar Contratado, aunque la persona siga en Pendientes. Pasar a ficha sigue habilitando el vínculo, las desvinculaciones y el archivo.';
+                                $contractTextOn = 'La carta de Pendientes queda inactiva hasta guardar Gestionar empleado. El registro sale de Pendientes al generar la carta. El import masivo no exige carta.';
+                                $contractTextOff = 'Gestionar empleado pasa a En ficha de inmediato, como ahora. La carta de Pendientes se puede generar sin ficha completa.';
+                            @endphp
+                            <div class="ficha-empleados-policy__item {{ $queuesRequireFicha ? 'is-on' : 'is-off' }}"
+                                 data-policy-item
+                                 data-text-on="{{ $queueTextOn }}"
+                                 data-text-off="{{ $queueTextOff }}">
+                                <div class="ficha-empleados-policy__state">
+                                    <div class="ficha-empleados-policy__state-head">
+                                        <h3 class="ficha-empleados-policy__item-title">Apertura de colas</h3>
+                                        <span class="ficha-empleados-policy__badge {{ $queuesRequireFicha ? 'ficha-empleados-policy__badge--on' : 'ficha-empleados-policy__badge--off' }}" data-policy-badge>
                                             {{ $queuesRequireFicha ? 'Activado' : 'Desactivado' }}
                                         </span>
-                                        <p class="ficha-empleados-policy__text">
-                                            @if ($queuesRequireFicha)
-                                                Las colas se abren al pasar a ficha (Gestionar empleado, carta con ficha completa o alta manual). Quien está en Pendientes no aparece en Cursos, Acreditaciones ni Validaciones de psicofísicos.
-                                            @else
-                                                Las colas se abren al marcar Contratado, aunque la persona siga en Pendientes. Pasar a ficha sigue habilitando el vínculo, las desvinculaciones y el archivo.
-                                            @endif
-                                        </p>
                                     </div>
-
-                                    <label class="ficha-empleados-policy__toggle" for="queues_require_ficha">
-                                        <input type="hidden" name="queues_require_ficha" value="0">
-                                        <input type="checkbox"
-                                               id="queues_require_ficha"
-                                               name="queues_require_ficha"
-                                               value="1"
-                                               class="form-check"
-                                               @checked($queuesRequireFicha)>
-                                        <span class="ficha-empleados-policy__toggle-text">Exigir que la persona esté en ficha para abrir las colas</span>
-                                    </label>
+                                    <p class="ficha-empleados-policy__text" data-policy-text>
+                                        {{ $queuesRequireFicha ? $queueTextOn : $queueTextOff }}
+                                    </p>
                                 </div>
 
-                                <div class="ficha-empleados-policy__item">
-                                    <div class="ficha-empleados-policy__state">
-                                        <span class="ficha-empleados-policy__badge {{ $contractRequiresCompleteFicha ? 'ficha-empleados-policy__badge--on' : 'ficha-empleados-policy__badge--off' }}">
+                                <label class="ficha-empleados-policy__toggle" for="queues_require_ficha">
+                                    <input type="hidden" name="queues_require_ficha" value="0">
+                                    <input type="checkbox"
+                                           id="queues_require_ficha"
+                                           name="queues_require_ficha"
+                                           value="1"
+                                           class="ficha-empleados-policy__switch-input"
+                                           @checked($queuesRequireFicha)>
+                                    <span class="ficha-empleados-policy__switch" aria-hidden="true">
+                                        <span class="ficha-empleados-policy__switch-thumb"></span>
+                                    </span>
+                                    <span class="ficha-empleados-policy__toggle-text">Exigir que la persona esté en ficha para abrir las colas</span>
+                                </label>
+                            </div>
+
+                            {{-- Interruptor 2: carta de contratación con ficha completa. --}}
+                            <div class="ficha-empleados-policy__item {{ $contractRequiresCompleteFicha ? 'is-on' : 'is-off' }}"
+                                 data-policy-item
+                                 data-text-on="{{ $contractTextOn }}"
+                                 data-text-off="{{ $contractTextOff }}">
+                                <div class="ficha-empleados-policy__state">
+                                    <div class="ficha-empleados-policy__state-head">
+                                        <h3 class="ficha-empleados-policy__item-title">Carta de contratación</h3>
+                                        <span class="ficha-empleados-policy__badge {{ $contractRequiresCompleteFicha ? 'ficha-empleados-policy__badge--on' : 'ficha-empleados-policy__badge--off' }}" data-policy-badge>
                                             {{ $contractRequiresCompleteFicha ? 'Activado' : 'Desactivado' }}
                                         </span>
-                                        <p class="ficha-empleados-policy__text">
-                                            @if ($contractRequiresCompleteFicha)
-                                                La carta de Pendientes queda inactiva hasta guardar Gestionar empleado. El registro sale de Pendientes al generar la carta. El import masivo no exige carta.
-                                            @else
-                                                Gestionar empleado pasa a En ficha de inmediato, como ahora. La carta de Pendientes se puede generar sin ficha completa.
-                                            @endif
-                                        </p>
                                     </div>
-
-                                    <label class="ficha-empleados-policy__toggle" for="contract_requires_complete_ficha">
-                                        <input type="hidden" name="contract_requires_complete_ficha" value="0">
-                                        <input type="checkbox"
-                                               id="contract_requires_complete_ficha"
-                                               name="contract_requires_complete_ficha"
-                                               value="1"
-                                               class="form-check"
-                                               @checked($contractRequiresCompleteFicha)>
-                                        <span class="ficha-empleados-policy__toggle-text">Exigir ficha completa para generar la carta de contratación</span>
-                                    </label>
+                                    <p class="ficha-empleados-policy__text" data-policy-text>
+                                        {{ $contractRequiresCompleteFicha ? $contractTextOn : $contractTextOff }}
+                                    </p>
                                 </div>
-                            </div>
 
-                            <div class="ficha-empleados-policy__actions">
-                                <button type="submit" class="btn btn--primary btn--sm">
-                                    <x-lucide-save width="16" height="16" aria-hidden="true" />
-                                    Guardar
-                                </button>
+                                <label class="ficha-empleados-policy__toggle" for="contract_requires_complete_ficha">
+                                    <input type="hidden" name="contract_requires_complete_ficha" value="0">
+                                    <input type="checkbox"
+                                           id="contract_requires_complete_ficha"
+                                           name="contract_requires_complete_ficha"
+                                           value="1"
+                                           class="ficha-empleados-policy__switch-input"
+                                           @checked($contractRequiresCompleteFicha)>
+                                    <span class="ficha-empleados-policy__switch" aria-hidden="true">
+                                        <span class="ficha-empleados-policy__switch-thumb"></span>
+                                    </span>
+                                    <span class="ficha-empleados-policy__toggle-text">Exigir ficha completa para generar la carta de contratación</span>
+                                </label>
                             </div>
-                        </form>
-                    </div>
-                </div>
+                        </div>
+
+                        {{-- Pie del formulario: aviso de alcance + guardado único de ambos interruptores. --}}
+                        <div class="ficha-empleados-policy__actions">
+                            <p class="ficha-empleados-policy__hint">
+                                <x-lucide-info width="15" height="15" aria-hidden="true" />
+                                Aplica a todo el equipo al guardar.
+                            </p>
+                            <button type="submit" class="btn btn--primary btn--sm">
+                                <x-lucide-save width="16" height="16" aria-hidden="true" />
+                                Guardar
+                            </button>
+                        </div>
+                    </form>
+                </section>
+
+                {{-- Sincroniza badge y descripción al mover cada interruptor (antes de guardar). --}}
+                <script>
+                    (function () {
+                        var items = document.querySelectorAll('[data-policy-item]');
+
+                        items.forEach(function (item) {
+                            var input = item.querySelector('.ficha-empleados-policy__switch-input');
+                            var badge = item.querySelector('[data-policy-badge]');
+                            var text = item.querySelector('[data-policy-text]');
+
+                            if (!input || !badge || !text) {
+                                return;
+                            }
+
+                            function refresh() {
+                                var active = input.checked;
+                                item.classList.toggle('is-on', active);
+                                item.classList.toggle('is-off', !active);
+                                badge.textContent = active ? 'Activado' : 'Desactivado';
+                                badge.classList.toggle('ficha-empleados-policy__badge--on', active);
+                                badge.classList.toggle('ficha-empleados-policy__badge--off', !active);
+                                text.textContent = active
+                                    ? item.getAttribute('data-text-on')
+                                    : item.getAttribute('data-text-off');
+                            }
+
+                            input.addEventListener('change', refresh);
+                            refresh();
+                        });
+                    })();
+                </script>
             @endif
 
             @if ($canManage)
