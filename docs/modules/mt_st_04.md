@@ -15,8 +15,9 @@ Tablero de área **Gestión Humana** que digitaliza la matriz Excel **MT-ST-04**
 - Tabla `mt_st_04_registros` (1 fila / `document_number` unique); enlace lógico a Ficha por cédula (**sin FK**).
 - Matriz: CRUD modal, lookup Ficha, filtros (ficha activo/desvinculado/todos + operativos), DT `serverSide: true`, export filtrado, plantilla + import upsert.
 - Calculadora única `MtSt04EstadoCalculator` (+364 días; VENCERA ≤ 30 d inclusivo; ESTADO2 NO APLICA cargos exactos `GUARDA` / `OPERADOR`).
-- Comando `mt_st_04:sync-estados` + schedule diario **06:25** `America/Bogota`.
+- Comando `mt_st_04:sync-estados` + schedule diario **06:25** `America/Bogota` con `--notify` (digest de vencimientos).
 - Audit central módulo `mt_st_04` / área `gestion_humana`.
+- Digest de exámenes VENCERA/VENCIDO por correo, enviado **solo cuando cambia el listado** (hash + snapshots). Sin pestaña, endpoint, Excel ni adjuntos.
 - UI chrome Formación / Acreditaciones / Cursos (`module-tab`, `req-manage-*`, searchable-select, icon-btn canónicos).
 
 ### Fuera de alcance (V1)
@@ -25,7 +26,7 @@ Tablero de área **Gestión Humana** que digitaliza la matriz Excel **MT-ST-04**
 - Pestaña Catálogos / `mt_st_04.parameters.edit`.
 - Acciones bulk sobre filas.
 - Migración automática de permisos Spatie a usuarios existentes.
-- Notificaciones correo/push por vencimiento.
+- Notificaciones correo/push **por fila** (el digest diario de vencimientos sí está en alcance desde FEAT-054).
 - Soft-delete / historial versionado / multi-fila por cédula.
 - Edición manual de vencimientos o estados.
 - Select2 / `excelHtml5` / Repository / `migrate:fresh`.
@@ -126,20 +127,128 @@ Trait: `HasMtSt04Tabs` → pestañas `.module-tab` Dashboard \| Matriz.
 | `MtSt04ImportService` | Upsert por cédula; última duplicada gana; acepta cédulas sin Ficha |
 | `MtSt04DashboardService` | `metrics()` KPIs + series charts |
 | `MtSt04AuditLogService` | Wrapper `SystemAuditService` (`module=mt_st_04`, `area=gestion_humana`) |
-| `SyncMtSt04EstadosCommand` | `mt_st_04:sync-estados {--date=} {--dry-run}` |
+| `MtSt04VencimientosNotificationService` | Digest VENCERA/VENCIDO: `collectAlerts`, `groupEmployees`, `snapshotHash`, `lastSnapshot`, `sendDigest` |
+| `SyncMtSt04EstadosCommand` | `mt_st_04:sync-estados {--date=} {--dry-run} {--notify}` |
+| `SendMtSt04VencimientosDigestCommand` | `mt_st_04:send-vencimientos-digest {--date=} {--dry-run} {--force}` |
 
 **Schedule** (`bootstrap/app.php`):
 
 ```text
-mt_st_04:sync-estados → dailyAt('06:25')->timezone('America/Bogota')->withoutOverlapping()
+mt_st_04:sync-estados --notify → dailyAt('06:25')->timezone('America/Bogota')->withoutOverlapping()
 ```
 
 Offset vs Cursos 06:15 / Acreditaciones 06:20.
+
+## Digest de vencimientos (FEAT-054)
+
+Correo diario con la tabla de empleados que tienen exámenes psicofísico o psicosensométrico en estado **VENCERA** o **VENCIDO**. Vive **solo en el cuerpo del correo**: no hay pestaña, pantalla, endpoint, tabla de listado ni adjunto Excel.
 
 ### Config
 
 - `config/mt_st_04.php`: timezone, `vencimiento_dias=364`, `vencera_dias=30`, `no_aplica_cargos`, `si_no`, `estados`, columnas import.
 - `config/audit.php`: módulo `mt_st_04` → area `gestion_humana`.
+- `config/notifications.php`: módulo `gestion_humana` + slug `mt_st_04_vencimientos` en `admin_configurable`.
+
+### Universo
+
+Query `MtSt04VencimientosNotificationService::collectAlerts()` — `mt_st_04_registros` con `leftJoin employee_ficha_profiles as ficha` por `document_number`:
+
+1. `ficha.id` no nulo → **excluye cédulas sin Ficha**.
+2. `ficha.employment_status = 'activo'` → **excluye desvinculados**.
+3. `ficha.requires_psicofisicos` es `true` **o** `null` → **excluye `false` explícito**.
+4. `estado_1` o `estado_2` en (`VENCERA`, `VENCIDO`) → excluye `NO APLICA`, `VIGENTE` y `null`.
+5. Cada examen en alerta genera **una alerta** (`exam_kind` `psicofisico` | `psicosensometrico`).
+
+Columnas leídas: `document_number`, `full_name`, `position_name`, ciudad efectiva (`EmployeeFichaProfile::displayCitySql('ficha')`), `estado_1/2`, `fecha_vencimiento_1/2`.
+`days` = `diffInDays(asOf → fecha_vencimiento)` con signo: **negativo = vencido**, **0 = vence hoy**, **positivo = días restantes**.
+Orden en PHP (sin `FIELD()` ni SQL de MySQL).
+
+### Agrupación
+
+`groupEmployees()` produce **una fila por empleado** con `psicofisico` y `psicosensometrico` (`null` si ese examen no está en alerta), `worst_state` y `earliest_vencimiento`; y dos colecciones: `vencidos` (algún VENCIDO) y `por_vencer` (sin VENCIDO y algún VENCERA).
+
+### Regla de cambio (hash)
+
+Se normalizan los pares `document_number`, `exam_kind`, `estado`, `fecha_vencimiento` (`Y-m-d`), se ordenan por `document_number` + `exam_kind` y se aplica `hash('sha256', json_encode($normalizado))`.
+
+**No entran** en el hash: `days`, `full_name`, `position_name`, `city`, `apto`, `arma`.
+
+| Situación | ¿Envía? |
+| --- | --- |
+| Primera corrida con alertas | Sí |
+| Alerta nueva | Sí |
+| `VENCERA` → `VENCIDO` | Sí |
+| Cambio de `fecha_vencimiento` | Sí |
+| Sale una alerta y quedan otras | Sí |
+| Solo cambian los días | No |
+| Cambia nombre / cargo / ciudad | No |
+| Cambia la lista de destinatarios | No |
+| Lista vacía | No (guarda snapshot `sent=false`, `reason=empty` si el hash cambió) |
+| `--force` con alertas | Sí (aunque el hash no cambie) |
+
+### Snapshots
+
+Tabla `mt_st_04_vencimientos_digest_snapshots` + modelo `MtSt04VencimientosDigestSnapshot`.
+
+| Columna | Uso |
+| --- | --- |
+| `snapshot_hash` (64, index) | Hash del conjunto de alertas. **Sin unique**: el mismo hash puede reaparecer tras un estado vacío |
+| `employees_count`, `alerts_count`, `vencidos_count`, `vencera_count` | Conteos del snapshot |
+| `sent`, `sent_at` (index) | Resultado del envío |
+| `recipients_count` | Destinatarios resueltos |
+| `reason` (20) | `first` / `changed` / `forced` / `empty` / `unchanged` / `mail_failed` |
+
+Comparación contra el snapshot **más reciente por id** (`lastSnapshot()`).
+
+Si el correo falla: se audita `send_vencimientos_digest_failed`, **no** se guarda snapshot, el servicio devuelve `reason=mail_failed`; el comando manual retorna `FAILURE` y el sync nocturno continúa y termina OK.
+
+### Tope del correo
+
+Máximo **200 empleados** en el cuerpo (`MAX_EMAIL_EMPLOYEES`). Con más, `truncated=true` y el correo agrega una nota con el total real. La matriz completa queda en el enlace del botón.
+
+### Comandos
+
+```bash
+php artisan mt_st_04:send-vencimientos-digest                       # normal (solo si cambió)
+php artisan mt_st_04:send-vencimientos-digest --dry-run             # informa sin enviar ni guardar
+php artisan mt_st_04:send-vencimientos-digest --date=2026-12-20     # fecha de referencia (solo días)
+php artisan mt_st_04:send-vencimientos-digest --force               # reenvía si hay alertas
+php artisan mt_st_04:sync-estados --notify                          # recálculo + digest
+```
+
+`--date` y `--dry-run` del comando manual **no recalculan estados**; consumen los estados persistidos.
+
+### Destinatarios
+
+Tipo configurable `gestion_humana` / `mt_st_04_vencimientos` en `config/notifications.php`, administrado en `/admin/notificaciones` con el permiso existente `manage.notifications` (**sin permiso nuevo**). Resolución vía `NotificationConfigService::recipientEmails()`; sin correos activos asignados usa `config('notifications.fallback_recipient')`.
+
+### Correo
+
+`MtSt04VencimientosDigestMail` + `resources/views/emails/gestion_humana/mt-st-04-vencimientos-digest.blade.php`.
+
+- Asunto: `[SJ StatFlow] MT-ST-04 — X empleados con exámenes VENCERA/VENCIDO (dd/mm/yy)`.
+- Intro con fecha de referencia, empleados, exámenes, desglose y motivo legible.
+- Secciones **Vencidos (N empleados)** y **Por vencer (N empleados)**.
+- Columnas: Cédula | Empleado | Cargo | Ciudad | Psicofísico (armas) | Psicosensométrico (vial).
+- Celda: `VENCIDO · dd/mm/yy · hace N días`, `VENCERA · dd/mm/yy · en N días` o `—`.
+- `<x-mail::table>` con sintaxis Markdown y **pipes escapados** en cada celda.
+- Botón a `route('gestion-humana.mt-st-04.matriz', ['ficha_estado' => 'activo'])`.
+- Sin adjuntos ni `ShouldQueue`: envío síncrono con `try/catch`.
+
+### Auditoría
+
+`MtSt04AuditLogService::logEvent` con `eventType = notification`:
+
+| Acción | Metadata |
+| --- | --- |
+| `send_vencimientos_digest` | `date`, `reason`, `employees`, `alerts`, `vencidos`, `vencera`, `recipients_count`, `truncated` |
+| `send_vencimientos_digest_failed` | `date`, `error` (recortado a 200 caracteres) |
+
+Sin PII: no se registran cédulas, nombres ni cargos.
+
+### Tests
+
+`tests/Feature/GestionHumana/MtSt04VencimientosNotificationTest.php` (26 casos) cubre primera corrida, idempotencia, cambio solo de días, `VENCERA`→`VENCIDO`, alerta nueva, alerta resuelta, lista vacía → nueva alerta, `--force`, `--dry-run`, fila única con ambos exámenes, exclusiones del universo, destinatarios configurados y fallback, `--notify` con recálculo previo, schedule 06:25 `--notify`, auditoría de éxito y fallo, y render del correo.
 
 ### Nav
 
@@ -244,9 +353,10 @@ Prohibido `excelHtml5`. PhpSpreadsheet ya en proyecto.
 4. CRUD con cédula real de Ficha; lookup; filtros activo/desvinculado.
 5. Casos estado: vigente, vencera (borde día 30), vencido, sin fecha; ESTADO2 NO APLICA GUARDA/OPERADOR vs `GUARDA SJ`.
 6. Plantilla → import upsert → export.
-7. `php artisan mt_st_04:sync-estados` / `--dry-run` / `--date=Y-m-d`.
+7. `php artisan mt_st_04:sync-estados` / `--dry-run` / `--date=Y-m-d` / `--notify`.
 8. Dashboard metrics.
-9. Tests Feature:
+9. Digest de vencimientos: `php artisan mt_st_04:send-vencimientos-digest --dry-run` (informa sin enviar), luego `--force` con `MAIL_MAILER=log` para revisar el cuerpo.
+10. Tests Feature:
 
 ```text
 php artisan test --compact ^
@@ -255,7 +365,8 @@ php artisan test --compact ^
   tests/Feature/GestionHumana/MtSt04EstadoCalculatorTest.php ^
   tests/Feature/GestionHumana/MtSt04ImportExportTest.php ^
   tests/Feature/GestionHumana/MtSt04DashboardTest.php ^
-  tests/Feature/GestionHumana/MtSt04EstadoSyncTest.php
+  tests/Feature/GestionHumana/MtSt04EstadoSyncTest.php ^
+  tests/Feature/GestionHumana/MtSt04VencimientosNotificationTest.php
 ```
 
 10. `vendor/bin/pint --dirty --format agent` tras PHP.
@@ -275,6 +386,9 @@ php artisan test --compact ^
 | Permisos sin assign manual | Doc Admin |
 | Export volumen alto | Tope configurable + `BaseExport::downloadFromQuery` (chunkById) |
 | Filtro cargo dedicado | Nit review opcional post-cierre |
+| Digest con muchos empleados | Tope de 200 filas en el cuerpo + nota con el total y `truncated` en auditoría |
+| Fallo SMTP pierde la alerta | Sin snapshot en fallo; se audita `send_vencimientos_digest_failed` y la próxima corrida reintenta |
+| Destinatarios vacíos | Fallback `config('notifications.fallback_recipient')` vía `NotificationConfigService` |
 | Smoke DevTools | Recomendado en checklist AgentSj |
 
 ## Archivos clave
@@ -282,8 +396,10 @@ php artisan test --compact ^
 - Controller: `MtSt04Controller`
 - Model/factory: `MtSt04Registro`, `MtSt04RegistroFactory`
 - Access: `MtSt04AccessService`, `HasMtSt04Tabs`
-- Services: calculadora, list, datatable, import, dashboard, audit
-- Command: `SyncMtSt04EstadosCommand`
+- Services: calculadora, list, datatable, import, dashboard, audit, `MtSt04VencimientosNotificationService`
+- Command: `SyncMtSt04EstadosCommand`, `SendMtSt04VencimientosDigestCommand`
+- Mail: `MtSt04VencimientosDigestMail` + `emails/gestion_humana/mt-st-04-vencimientos-digest.blade.php`
+- Modelos: `MtSt04VencimientosDigestSnapshot` (`mt_st_04_vencimientos_digest_snapshots`)
 - Exports: `MtSt04Export`, `MtSt04ImportTemplateExport`
 - Config: `config/mt_st_04.php`, `config/access.php`, `config/audit.php`
 - Vistas: `resources/views/areas/gestion_humana/mt_st_04/`

@@ -6,18 +6,20 @@ use App\Models\EmployeeFichaProfile;
 use App\Models\MtSt04Registro;
 use App\Services\GestionHumana\MtSt04AuditLogService;
 use App\Services\GestionHumana\MtSt04EstadoCalculator;
+use App\Services\GestionHumana\MtSt04VencimientosNotificationService;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 
-#[Signature('mt_st_04:sync-estados {--date= : Fecha de referencia (Y-m-d) para calcular estados} {--dry-run : Mostrar cuantos cambiarian sin guardar}')]
+#[Signature('mt_st_04:sync-estados {--date= : Fecha de referencia (Y-m-d) para calcular estados} {--dry-run : Mostrar cuantos cambiarian sin guardar} {--notify : Enviar el digest de vencimientos al finalizar}')]
 #[Description('Sincroniza vencimientos y estados MT-ST-04 con CARGO live de Ficha')]
 class SyncMtSt04EstadosCommand extends Command
 {
     public function handle(
         MtSt04EstadoCalculator $calculator,
         MtSt04AuditLogService $auditLogService,
+        MtSt04VencimientosNotificationService $vencimientosNotification,
     ): int {
         $today = $this->resolveReferenceDate($calculator->timezone());
         $dryRun = (bool) $this->option('dry-run');
@@ -87,6 +89,24 @@ class SyncMtSt04EstadosCommand extends Command
             $result['scanned'],
             $result['updated'],
         ));
+
+        // Digest de vencimientos: solo después de persistir estados y nunca en dry-run.
+        // Un fallo de correo no rompe el sync (el servicio ya audita el fallo).
+        if ((bool) $this->option('notify')) {
+            $digest = $vencimientosNotification->sendDigest($today);
+
+            if ($digest['sent']) {
+                $this->info(sprintf(
+                    'Digest vencimientos enviado: %d empleado(s), %d examen(es).',
+                    $digest['employees'],
+                    $digest['alerts'],
+                ));
+            } elseif ($digest['reason'] === 'mail_failed') {
+                $this->warn('Advertencia: falló el envío del digest de vencimientos; el sync terminó correctamente.');
+            } else {
+                $this->line('Digest vencimientos: sin cambios en el listado; no se envió correo.');
+            }
+        }
 
         return self::SUCCESS;
     }

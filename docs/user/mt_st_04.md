@@ -9,7 +9,6 @@ Controlar en la plataforma la vigencia de los **exámenes psicofísicos** (manej
 ## Alcance
 
 Aplica al tablero **MT-ST-04** en **Gestión Humana**, con dos pestañas:
-
 - **Dashboard** — subpestañas **Psicofísicos** (examen de armas: totales, aptos, estados, tendencia de vencimientos por año y cantidad por cargo) y **Psicosensométricos** (examen vial: mismos indicadores sin contar «No aplica»). Por defecto solo personal **activo** en Ficha; se puede ampliar a desvinculados o a todos.
 - **Matriz** — listado por páginas (una fila por cédula), filtros, exportación a Excel. Con permiso de edición: alta/edición/borrado, descarga de plantilla e importación.
 - **Validaciones** — personal activo en Ficha que requiere psicofísicos y aún no está en la Matriz. Se puede filtrar por búsqueda, cola, **ciudad** y **cargo**, y **exportar a Excel** lo filtrado. Desde aquí se puede agregar a la matriz o marcar que no requiere el examen (también configurable en Ficha empleados).
@@ -39,6 +38,7 @@ Aplica al tablero **MT-ST-04** en **Gestión Humana**, con dos pestañas:
 | Plantilla | Archivo Excel con las columnas correctas para cargar datos editables. |
 | Importar | Cargar un Excel que crea o actualiza filas por cédula (si la cédula ya existe, se actualiza). |
 | Ficha | Registro de empleado en el tablero Ficha empleados; fuente de nombre, cargo, ciudad y puesto. |
+| Correo de vencimientos | Aviso automático con la tabla de empleados que tienen exámenes en «Vencerá» o «Vencido». Llega solo cuando cambia el listado. |
 
 ## Responsabilidades
 
@@ -47,6 +47,7 @@ Aplica al tablero **MT-ST-04** en **Gestión Humana**, con dos pestañas:
 | Consulta (ver tablero + permiso de consulta) | Ver Dashboard y Matriz; filtrar; exportar a Excel. No crea, edita, borra, descarga plantilla ni importa. |
 | Operativo (permiso de edición) | Todo lo anterior + alta/edición/borrado de filas, consulta de datos de Ficha por cédula, plantilla e importación. |
 | Administración de usuarios | Asignar el tablero y los permisos de MT-ST-04 a quienes correspondan (no vienen por defecto al rol usuario/administrador). |
+| Administración de notificaciones | Definir los correos que reciben el aviso **MT-ST-04 — exámenes por vencer o vencidos** en Administración → Configuración de notificaciones. |
 
 ## Desarrollo
 
@@ -95,9 +96,33 @@ Aplica al tablero **MT-ST-04** en **Gestión Humana**, con dos pestañas:
 
 **Importante:** una misma cédula no puede tener dos filas en la matriz.
 
+### Recibir el correo de exámenes por vencer o vencidos
+
+Además del tablero, el sistema envía un **correo automático** con la tabla de empleados que tienen exámenes psicofísicos o psicosensométricos en estado **Vencerá** o **Vencido**.
+
+- **No llega todos los días.** Solo llega **cuando cambia el listado**: aparece una alerta nueva, un examen pasa de «Vencerá» a «Vencido», cambia una fecha de vencimiento, o se resuelve un examen mientras otros siguen en alerta.
+- Si ese día solo cambian los **días restantes** (por ejemplo, de «en 12 días» a «en 11 días»), **no llega correo**.
+- Si no cambia el nombre, el cargo, la ciudad ni los destinatarios, **no llega correo**.
+- Si no hay ningún empleado en alerta, **no llega correo**.
+- El correo muestra **una fila por empleado**. Si la persona tiene los dos exámenes en alerta, ambos aparecen en la misma fila (columnas separadas: Psicofísico y Psicosensométrico).
+- Solo incluye personal **activo en Ficha**, con Ficha cargada y que **requiere psicofísicos**. No incluye desvinculados ni personas sin Ficha.
+- El correo trae dos secciones: **Vencidos** y **Por vencer**, y un botón **Abrir matriz MT-ST-04** para revisar el detalle completo.
+- No trae archivo adjunto: la tabla va en el cuerpo del mensaje.
+
+#### Configurar quién recibe el correo
+
+1. Ingrese a **Administración → Configuración de notificaciones** (necesita el permiso de administración de notificaciones).
+2. En la cuadrícula de módulos, abra **Gestión Humana**.
+3. Seleccione el aviso **MT-ST-04 — exámenes por vencer o vencidos**.
+4. Escriba el correo y agréguelo. Puede agregar varios destinatarios.
+5. Para quitar un destinatario, use la **×** del correo correspondiente.
+6. Si el aviso queda **sin destinatarios**, el sistema usa el **correo de respaldo** que aparece en la cabecera de esa pantalla.
+
+Cambiar los destinatarios **no** provoca un envío inmediato: el correo sale en el próximo cambio del listado.
+
 ### Cómo se actualizan los estados sin editar
 
-Cada noche el sistema recalcula vencimientos y estados con la fecha del día (horario de Colombia). También se recalculan al guardar o al importar. Si el cargo en Ficha cambia (por ejemplo de un cargo compuesto a GUARDA), el estado del examen 2 se ajusta en el próximo guardado o en el recálculo diario.
+Cada noche el sistema recalcula vencimientos y estados con la fecha del día (horario de Colombia), a las **06:25**, y justo después envía —si corresponde— el correo de exámenes en alerta. También se recalculan al guardar o al importar. Si el cargo en Ficha cambia (por ejemplo de un cargo compuesto a GUARDA), el estado del examen 2 se ajusta en el próximo guardado o en el recálculo diario.
 
 ## Control de cambios
 
@@ -113,3 +138,4 @@ Cada noche el sistema recalcula vencimientos y estados con la fecha del día (ho
 | 1.7 | 2026-10-09 | Feature | Dashboard: KPIs clicables abren Matriz filtrada. |
 | 1.8 | 2026-10-09 | Feature | Validaciones: filtros ciudad y cargo. |
 | 1.9 | 2026-10-09 | Feature | Validaciones: export Excel (respeta filtros). |
+| 2.0 | 2026-12-03 | Documentador | FEAT-054: correo de exámenes por vencer/vencidos, enviado solo cuando cambia el listado; configuración de destinatarios en Admin → Configuración de notificaciones. |

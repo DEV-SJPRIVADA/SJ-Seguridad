@@ -8,6 +8,7 @@ return [
         'supplies' => 'Suministros',
         'development_requests' => 'Solicitudes de desarrollo',
         'calidad' => 'Calidad',
+        'gestion_humana' => 'Gestión Humana',
     ],
 
     'fallback_recipient' => 'desarrollo.tic@sjsp.com.co',
@@ -37,6 +38,9 @@ return [
         ],
         'calidad' => [
             'mt_gi_11_solicitud_creada',
+        ],
+        'gestion_humana' => [
+            'mt_st_04_vencimientos',
         ],
     ],
 ];

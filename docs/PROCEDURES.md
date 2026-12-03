@@ -75,7 +75,7 @@ En producción el cron debe ejecutar `php artisan schedule:run` cada minuto. Los
 | --- | --- | --- |
 | `cursos:sync-estados` | 06:15 | Cursos |
 | `acreditaciones:sync-estados` | 06:20 | Acreditaciones |
-| `mt_st_04:sync-estados` | 06:25 | MT-ST-04 |
+| `mt_st_04:sync-estados --notify` | 06:25 | MT-ST-04 (recálculo + digest de vencimientos) |
 | `integracion:push-cambios` | cada 5 minutos | Integraciones |
 | `integracion:push-empleados --full` | lunes 03:00 | Integraciones |
 
@@ -85,7 +85,22 @@ En producción el cron debe ejecutar `php artisan schedule:run` cada minuto. Los
 php artisan mt_st_04:sync-estados
 php artisan mt_st_04:sync-estados --dry-run
 php artisan mt_st_04:sync-estados --date=2026-10-09
+php artisan mt_st_04:sync-estados --notify
 ```
+
+### MT-ST-04 — digest de exámenes por vencer/vencidos
+
+```bash
+php artisan mt_st_04:send-vencimientos-digest                  # envía solo si cambió el listado
+php artisan mt_st_04:send-vencimientos-digest --dry-run        # informa sin enviar ni guardar snapshot
+php artisan mt_st_04:send-vencimientos-digest --date=2026-12-20
+php artisan mt_st_04:send-vencimientos-digest --force          # reenvía si hay alertas
+```
+
+- Sin cambios en el conjunto de alertas (hash) el comando no envía correo.
+- `--dry-run` no recalcula estados ni guarda snapshot.
+- En local use `MAIL_MAILER=log` (o Mailtrap); no envíe correos reales.
+- Destinatarios: **Administración → Configuración de notificaciones → Gestión Humana → MT-ST-04 — exámenes por vencer o vencidos** (permiso `manage.notifications`).
 
 Tras deploy de FEAT-045: `php artisan migrate --force`, `php artisan app:sync-permissions`, asignar board + `mt_st_04.view` / `.edit` en Admin, verificar `php artisan schedule:list`. Detalle: [`modules/mt_st_04.md`](modules/mt_st_04.md).
 

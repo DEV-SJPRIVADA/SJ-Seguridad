@@ -42,7 +42,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('America/Bogota')
             ->withoutOverlapping();
 
-        $schedule->command('mt_st_04:sync-estados')
+        $schedule->command('mt_st_04:sync-estados --notify')
             ->dailyAt('06:25')
             ->timezone('America/Bogota')
             ->withoutOverlapping();

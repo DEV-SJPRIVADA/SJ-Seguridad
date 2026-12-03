@@ -22,6 +22,10 @@ class NotificationType extends Model
 
     public const SLUG_MANAGEMENT_APPROVAL_CARGO_NUEVO = 'management_approval_cargo_nuevo';
 
+    public const MODULE_GESTION_HUMANA = 'gestion_humana';
+
+    public const SLUG_MT_ST_04_VENCIMIENTOS = 'mt_st_04_vencimientos';
+
     protected $fillable = [
         'module',
         'slug',

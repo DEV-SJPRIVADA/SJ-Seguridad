@@ -42,6 +42,8 @@ class NotificationConfigTest extends TestCase
             ->assertSee('Requisiciones — destinatarios adicionales')
             ->assertSee('Documentacion comercial (por vencer o vencida)')
             ->assertSee('Comercial')
+            ->assertSee('MT-ST-04 — exámenes por vencer o vencidos')
+            ->assertSee('Gestión Humana')
             ->assertDontSee('Autorizacion requisicion cargo nuevo')
             ->assertDontSee('Correos destinatarios');
     }
@@ -116,6 +118,40 @@ class NotificationConfigTest extends TestCase
         $this->assertTrue(
             $type->fresh()->notificationEmails()->where('name', 'comercial@example.com')->exists()
         );
+    }
+
+    public function test_add_and_remove_email_on_gestion_humana_mt_st_04_type(): void
+    {
+        PermissionCatalog::sync();
+
+        $user = User::factory()->create(['must_change_password' => false]);
+        $user->givePermissionTo('manage.notifications');
+
+        $type = NotificationType::query()
+            ->where('module', NotificationType::MODULE_GESTION_HUMANA)
+            ->where('slug', NotificationType::SLUG_MT_ST_04_VENCIMIENTOS)
+            ->firstOrFail();
+
+        $this->actingAs($user)
+            ->post(route('admin.notifications.types.emails.attach', $type), [
+                'email' => 'gh.mtst04@example.com',
+            ])
+            ->assertRedirect(route('admin.notifications.index', [
+                'module' => $type->module,
+                'type' => $type->id,
+            ]).'#notification-type-'.$type->id);
+
+        $email = NotificationEmail::query()->where('name', 'gh.mtst04@example.com')->firstOrFail();
+        $this->assertTrue($type->fresh()->notificationEmails()->where('notification_emails.id', $email->id)->exists());
+
+        $this->actingAs($user)
+            ->delete(route('admin.notifications.types.emails.detach', [$type, $email]))
+            ->assertRedirect(route('admin.notifications.index', [
+                'module' => $type->module,
+                'type' => $type->id,
+            ]).'#notification-type-'.$type->id);
+
+        $this->assertFalse($type->fresh()->notificationEmails()->where('notification_emails.id', $email->id)->exists());
     }
 
     public function test_cannot_attach_email_to_non_configurable_type(): void

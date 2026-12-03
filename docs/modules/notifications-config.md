@@ -33,6 +33,7 @@ Tras agregar o quitar un correo, el redirect conserva contexto (`?module=&type=#
 | `requisitions` | `requisition_additional` | Destinatarios adicionales (alta normal + cambio de estado en Gestion); no se envia si tipo de cliente es Administrativos |
 | `comercial` | `documentation_expiring` | Digest diario documentacion comercial por vencer o vencida (checklist) |
 | `calidad` | `mt_gi_11_solicitud_creada` | Correos de Calidad avisados al registrar una solicitud de estandarización MT-GI-11 (cualquier tipo de solicitud) |
+| `gestion_humana` | `mt_st_04_vencimientos` | Digest de exámenes psicofísicos/psicosensométricos VENCERA o VENCIDO de MT-ST-04; se envía solo cuando cambia el listado |
 
 Resolucion de destinatarios: `NotificationConfigService::recipientEmails($module, $slug)`. Sin correos activos asignados → fallback `config('notifications.fallback_recipient')`.
 
@@ -61,9 +62,19 @@ Solo tipos listados en `config/notifications.php` → clave `admin_configurable`
 
 Ver [`matriz-clientes.md`](matriz-clientes.md).
 
+## Gestión Humana — MT-ST-04
+
+- Comando: `php artisan mt_st_04:send-vencimientos-digest {--date=} {--dry-run} {--force}` (manual) y `mt_st_04:sync-estados --notify` (schedule 06:25 `America/Bogota`).
+- Envío **condicionado por hash**: `MtSt04VencimientosNotificationService::snapshotHash()` compara el conjunto de alertas contra el último snapshot de `mt_st_04_vencimientos_digest_snapshots`; sin cambios no se envía correo.
+- Los destinatarios de este aviso **no** alteran el hash: cambiar correos no dispara envío.
+- Correo: `MtSt04VencimientosDigestMail` (síncrono, sin adjuntos; tope 200 empleados en el cuerpo).
+
+Ver [`mt_st_04.md`](mt_st_04.md#digest-de-vencimientos-feat-054).
+
 ## Control de cambios
 
 | Fecha | Cambio |
 | --- | --- |
 | 2026-08-03 | Rediseño UX: KPIs, grid modulos, maestro-detalle, chips, busqueda/filtros y redirect con contexto. |
 | 2026-11-30 | Nuevo modulo configurable **Calidad** con el aviso `mt_gi_11_solicitud_creada` (alta de solicitudes de estandarización MT-GI-11). |
+| 2026-12-03 | Nuevo modulo configurable **Gestión Humana** con el aviso `mt_st_04_vencimientos` (digest MT-ST-04 de exámenes por vencer/vencidos). |
