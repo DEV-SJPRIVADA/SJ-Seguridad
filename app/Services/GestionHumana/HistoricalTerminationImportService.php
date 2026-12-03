@@ -358,6 +358,31 @@ final class HistoricalTerminationImportService
             }
         }
 
+        // Mismo contrato (misma requisición o misma fecha de ingreso): es un cierre del
+        // vínculo existente, no un periodo nuevo. Se excluye el vínculo vigente cuando la
+        // fila histórica corresponde a un ciclo previo (retiro futuro / empleado activo).
+        $twin = $this->periodService->findPeriodMatchingLinkage(
+            $entry,
+            $entry->personal_requisition_id,
+            $attrs['hire_date'] ?? null,
+        );
+
+        if ($twin !== null && ($active === null || (int) $twin->id !== (int) $active->id)) {
+            $twin->fill([
+                'status' => EmployeeFichaEmploymentPeriod::STATUS_CERRADO,
+                'closed_by' => $userId,
+                'termination_cause_code' => $parsed['termination_cause_code'],
+                'termination_cause_name' => $parsed['termination_cause_name'],
+                'termination_date' => $parsed['termination_date'],
+                'last_work_day' => $parsed['termination_date'],
+                'termination_notes' => $parsed['termination_notes'],
+                'position_name' => $parsed['position_name'] ?? $twin->position_name,
+            ]);
+            $twin->save();
+
+            return $twin->fresh() ?? $twin;
+        }
+
         $period = EmployeeFichaEmploymentPeriod::query()->create([
             'personal_requisition_ficha_entry_id' => $entry->id,
             'personal_requisition_id' => $entry->personal_requisition_id,

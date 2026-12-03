@@ -198,6 +198,16 @@ Cada fila = un contrato/vinculo con la empresa (secuencia 1, 2, 3…). Solo un p
 
 **Invariante:** perfil `employment_status = activo` (ficha ya movida) **debe** tener periodo abierto. Si falta (legado / import / fecha retiro vaciada), `ensureOpenPeriodIfProfileActive` lo crea al abrir la ficha, al guardar, en **import masivo SJ**, o al lookup de Desvinculaciones masivos. Backfill: `php artisan ficha:backfill-active-periods`.
 
+**Reglas de unicidad (un vínculo no se duplica):**
+
+1. **Misma requisición o misma fecha de ingreso** (mismo `personal_requisition_ficha_entry_id`): el periodo existente se **actualiza** (`fill` + `save`), no se incrementa `sequence`. Implementado en `EmployeeFichaEmploymentPeriodService::openPeriod()` + `findPeriodMatchingLinkage()` (comparación de `hire_date` por día calendario).
+2. **Periodo nuevo** (`sequence` siguiente) solo si hay un periodo **cerrado** con desvinculación y el `hire_date` del nuevo es **estrictamente posterior** a `termination_date` (o `last_work_day`) de ese cierre (`assertCanOpenNewPeriod()`). Si no, `ValidationException` con mensaje en español.
+3. **Un cierre formal no se reabre implícitamente:** si el periodo coincidente está cerrado y tiene `employee_termination_followups`, `openPeriod()` exige revertir la desvinculación o registrar un reingreso con fecha posterior.
+4. **Guardar la ficha de un desvinculado no abre vínculo.** `syncActivePeriodFromProfileAttributes()` solo sincroniza/abre si los atributos describen un vínculo vigente (`employment_status = activo` y sin `termination_date`). El orden en `FichaEmpleadosController::updateFicha()` es: guardar perfil → aplicar `termination_date` y `syncEmploymentStatusFromTerminationDate()` → sincronizar periodo. `syncProfileFromActivePeriod()` solo se aplica con vínculo **activo**, para no revertir en silencio cambios de cargo/salario de un desvinculado.
+5. `ensureClosedPeriodIfProfileDesvinculado()` e `HistoricalTerminationImportService::resolveOrCreateClosedPeriod()` buscan el periodo coincidente antes de crear un cerrado sintético.
+
+**Auditoría / reparación:** `php artisan ficha:audit-employment-periods` reporta empleados con más de un vínculo activo, vínculos activos con perfil desvinculado, secuencias duplicadas y periodos con misma requisición o fecha de ingreso. Con `--fix` (previa autorización y backup, por ser operación sobre datos): elimina el vínculo `activo` **duplicado** (misma requisición o fecha de ingreso, sin seguimiento) y, cuando el vínculo activo es el **único** registro de un desvinculado, lo **cierra** con la fecha de retiro del perfil en vez de borrarlo. Nunca toca vínculos con seguimiento ni periodos con fecha de ingreso distinta. Servicio: `EmployeeFichaEmploymentPeriodAuditService`.
+
 | Campo clave | Notas |
 | --- | --- |
 | `personal_requisition_id` | Requisicion origen del vinculo (reingreso siempre por requisicion) |
@@ -207,6 +217,7 @@ Cada fila = un contrato/vinculo con la empresa (secuencia 1, 2, 3…). Solo un p
 | Cartas generadas | `termination_letter_path` (disco `local` privado); `termination_letter_type` = `docx` \| `zip` |
 
 Servicio periodos: `App\Services\GestionHumana\EmployeeFichaEmploymentPeriodService`.
+Tests: `tests/Feature/GestionHumana/EmployeeFichaEmploymentPeriodTest.php`.
 
 ## Cartas de desvinculacion Word (FEAT-029; evoluciona FEAT-027)
 

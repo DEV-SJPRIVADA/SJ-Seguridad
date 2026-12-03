@@ -18,15 +18,19 @@ use App\Models\RequisitionUniform;
 use App\Models\User;
 use App\Rules\Requisitions\HiredDocumentNotDuplicated;
 use App\Services\Access\FichaEmpleadosAccessService;
+use App\Services\GestionHumana\EmployeeFichaEmploymentPeriodAuditService;
 use App\Services\GestionHumana\EmployeeFichaEmploymentPeriodService;
 use App\Services\Requisitions\PersonalRequisitionFichaSync;
 use App\Support\PermissionCatalog;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
+use Tests\Support\EmployeeFichaMasivosPayload;
 use Tests\TestCase;
 
 class EmployeeFichaEmploymentPeriodTest extends TestCase
 {
+    use EmployeeFichaMasivosPayload;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -35,6 +39,7 @@ class EmployeeFichaEmploymentPeriodTest extends TestCase
 
         $this->seed(DatabaseSeeder::class);
         PermissionCatalog::sync();
+        $this->seedFe028CatalogFixtures();
     }
 
     public function test_ensure_opens_period_for_activo_without_period_and_shows_terminate(): void
@@ -363,6 +368,179 @@ class EmployeeFichaEmploymentPeriodTest extends TestCase
         );
 
         $this->assertFalse($validator->fails());
+    }
+
+    public function test_saving_ficha_of_desvinculado_does_not_open_a_new_period(): void
+    {
+        $manager = User::factory()->create(['must_change_password' => false]);
+        $manager->givePermissionTo(['ficha_empleados.manage', 'ficha_empleados.terminate']);
+
+        $entry = $this->createInFichaEntry(withActivePeriod: true);
+        $service = app(EmployeeFichaEmploymentPeriodService::class);
+
+        $service->closeActivePeriod($entry, [
+            'termination_cause_code' => 'RENUNCIA',
+            'is_rehireable' => true,
+            'last_work_day' => now()->subDays(2)->toDateString(),
+            'termination_date' => now()->subDay()->toDateString(),
+        ], $manager->id);
+        $service->syncProfileAfterTermination($entry);
+
+        $entry->refresh()->load('profile');
+
+        $this->actingAs($manager)
+            ->patch(route('gestion-humana.ficha-empleados.employees.ficha.update', $entry), $this->masivosCorePayload([
+                'hire_date' => $entry->profile->hire_date->toDateString(),
+            ]))
+            ->assertRedirect(route('gestion-humana.ficha-empleados.employees.ficha.edit', $entry));
+
+        $this->assertDatabaseMissing('employee_ficha_employment_periods', [
+            'personal_requisition_ficha_entry_id' => $entry->id,
+            'status' => EmployeeFichaEmploymentPeriod::STATUS_ACTIVO,
+        ]);
+
+        $this->assertSame(1, EmployeeFichaEmploymentPeriod::query()
+            ->where('personal_requisition_ficha_entry_id', $entry->id)
+            ->count());
+
+        $this->assertSame(
+            EmployeeFichaProfile::STATUS_DESVINCULADO,
+            $entry->fresh()->profile->employment_status,
+        );
+    }
+
+    public function test_same_requisition_and_hire_date_reuses_period_instead_of_creating(): void
+    {
+        $entry = $this->createInFichaEntry(withActivePeriod: false);
+        $service = app(EmployeeFichaEmploymentPeriodService::class);
+        $hireDate = now()->subMonth()->toDateString();
+
+        $first = $service->openPeriod($entry, [
+            'hire_date' => $hireDate,
+            'position_name' => 'GUARDA',
+            'position_code' => 'GUARDA',
+        ], 1, $entry->personal_requisition_id);
+
+        // Misma requisición + misma fecha de ingreso: no debe crear un segundo vínculo
+        // (se cierra el anterior sin seguimiento para simular el historial legado).
+        $first->forceFill([
+            'status' => EmployeeFichaEmploymentPeriod::STATUS_CERRADO,
+            'termination_date' => $hireDate,
+            'last_work_day' => $hireDate,
+        ])->save();
+
+        $second = $service->openPeriod($entry->fresh(), [
+            'hire_date' => $hireDate,
+            'position_name' => 'GUARDA DE SEGURIDAD',
+            'position_code' => 'GUARDA_SEG',
+        ], 1, $entry->personal_requisition_id);
+
+        $this->assertSame($first->id, $second->id);
+        $this->assertSame(1, EmployeeFichaEmploymentPeriod::query()
+            ->where('personal_requisition_ficha_entry_id', $entry->id)
+            ->count());
+        $this->assertSame('GUARDA DE SEGURIDAD', $second->fresh()->position_name);
+    }
+
+    public function test_new_period_requires_hire_date_after_previous_termination(): void
+    {
+        $entry = $this->createInFichaEntry(withActivePeriod: true);
+        $service = app(EmployeeFichaEmploymentPeriodService::class);
+
+        $service->closeActivePeriod($entry, [
+            'termination_cause_code' => 'RENUNCIA',
+            'is_rehireable' => true,
+            'last_work_day' => now()->subDay()->toDateString(),
+            'termination_date' => now()->toDateString(),
+        ], 1);
+
+        $this->expectException(ValidationException::class);
+
+        $service->openPeriod($entry->fresh(), [
+            'hire_date' => now()->subDay()->toDateString(),
+        ], 1, $this->createRequisition('REQ-REHIRE-EARLY-'.uniqid())->id);
+    }
+
+    public function test_new_period_opens_when_hire_date_is_after_termination(): void
+    {
+        $entry = $this->createInFichaEntry(withActivePeriod: true);
+        $service = app(EmployeeFichaEmploymentPeriodService::class);
+
+        $service->closeActivePeriod($entry, [
+            'termination_cause_code' => 'RENUNCIA',
+            'is_rehireable' => true,
+            'last_work_day' => now()->subDays(2)->toDateString(),
+            'termination_date' => now()->subDay()->toDateString(),
+        ], 1);
+
+        $period = $service->openPeriod($entry->fresh(), [
+            'hire_date' => now()->toDateString(),
+        ], 1, $this->createRequisition('REQ-REHIRE-OK-'.uniqid())->id);
+
+        $this->assertSame(2, (int) $period->sequence);
+        $this->assertTrue($period->isActive());
+    }
+
+    public function test_audit_service_reports_ghost_active_period_and_fix_removes_it(): void
+    {
+        $entry = $this->createInFichaEntry(withActivePeriod: true);
+        $service = app(EmployeeFichaEmploymentPeriodService::class);
+
+        $closed = $service->closeActivePeriod($entry, [
+            'termination_cause_code' => 'RENUNCIA',
+            'is_rehireable' => true,
+            'last_work_day' => now()->subDays(2)->toDateString(),
+            'termination_date' => now()->subDay()->toDateString(),
+        ], 1);
+        $service->syncProfileAfterTermination($entry);
+
+        // Simula el defecto histórico: vínculo activo duplicado sobre un desvinculado.
+        $ghost = EmployeeFichaEmploymentPeriod::query()->create([
+            'personal_requisition_ficha_entry_id' => $entry->id,
+            'personal_requisition_id' => $entry->personal_requisition_id,
+            'sequence' => 2,
+            'status' => EmployeeFichaEmploymentPeriod::STATUS_ACTIVO,
+            'hire_date' => $closed->hire_date,
+            'position_name' => 'GUARDA DE SEGURIDAD',
+            'opened_by' => 1,
+        ]);
+
+        $audit = app(EmployeeFichaEmploymentPeriodAuditService::class);
+        $issues = $audit->findIssues();
+
+        $this->assertNotEmpty($issues['active_with_desvinculado_profile']);
+        $this->assertNotEmpty($issues['duplicate_linkage']);
+
+        $result = $audit->fixGhostActivePeriods(dryRun: false);
+
+        $this->assertContains($ghost->id, $result['removed']);
+        $this->assertDatabaseMissing('employee_ficha_employment_periods', ['id' => $ghost->id]);
+        $this->assertDatabaseHas('employee_ficha_employment_periods', [
+            'id' => $closed->id,
+            'status' => EmployeeFichaEmploymentPeriod::STATUS_CERRADO,
+        ]);
+    }
+
+    public function test_audit_fix_closes_single_active_period_of_desvinculado_instead_of_deleting(): void
+    {
+        $entry = $this->createInFichaEntry(withActivePeriod: true);
+        $service = app(EmployeeFichaEmploymentPeriodService::class);
+
+        // Legado: perfil desvinculado con el único vínculo aún activo y sin seguimiento.
+        $active = $service->activePeriod($entry);
+        $entry->profile->forceFill([
+            'employment_status' => EmployeeFichaProfile::STATUS_DESVINCULADO,
+            'termination_date' => now()->subDay()->toDateString(),
+        ])->save();
+
+        $audit = app(EmployeeFichaEmploymentPeriodAuditService::class);
+        $result = $audit->fixGhostActivePeriods(dryRun: false);
+
+        $this->assertContains($active->id, $result['closed']);
+        $this->assertDatabaseHas('employee_ficha_employment_periods', [
+            'id' => $active->id,
+            'status' => EmployeeFichaEmploymentPeriod::STATUS_CERRADO,
+        ]);
     }
 
     private function createInFichaEntry(bool $withActivePeriod = false): PersonalRequisitionFichaEntry

@@ -7,11 +7,19 @@ use App\Models\EmployeeFichaProfile;
 use App\Models\PayrollCatalogItem;
 use App\Models\PersonalRequisitionFichaEntry;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
 class EmployeeFichaEmploymentPeriodService
 {
     /**
+     * Abre el vínculo activo aplicando las reglas de unicidad del historial:
+     *
+     * 1. Si ya existe un periodo con la **misma requisición** o la **misma fecha de ingreso**
+     *    (mismo empleado), se **actualiza** ese periodo en lugar de crear otro.
+     * 2. Un periodo nuevo (`sequence` siguiente) solo se permite cuando hay un periodo
+     *    cerrado con desvinculación y la fecha de ingreso es **posterior** a ese retiro.
+     *
      * @param  array<string, mixed>  $attributes
      */
     public function openPeriod(
@@ -22,9 +30,49 @@ class EmployeeFichaEmploymentPeriodService
     ): EmployeeFichaEmploymentPeriod {
         if ($this->activePeriod($entry) !== null) {
             throw ValidationException::withMessages([
-                'employment_period' => 'El empleado ya tiene un vinculo laboral activo.',
+                'employment_period' => 'El empleado ya tiene un vínculo laboral activo.',
             ]);
         }
+
+        $payload = $this->periodAttributesFromProfileData($attributes);
+        $requisitionId ??= $entry->personal_requisition_id;
+
+        // Misma requisición o mismo día de ingreso: es el mismo contrato, se actualiza.
+        $twin = $this->findPeriodMatchingLinkage($entry, $requisitionId, $payload['hire_date'] ?? null);
+
+        if ($twin !== null) {
+            // Un cierre formal (con seguimiento de desvinculación) no se reabre aquí:
+            // exige revertir la desvinculación o registrar un reingreso con fecha posterior.
+            if ($twin->status === EmployeeFichaEmploymentPeriod::STATUS_CERRADO
+                && $twin->terminationFollowup()->exists()) {
+                throw ValidationException::withMessages([
+                    'employment_period' => 'Ya existe un vínculo desvinculado con esa requisición o fecha de ingreso. Para un reingreso, registre una fecha de ingreso posterior a la desvinculación.',
+                ]);
+            }
+
+            $twin->fill([
+                'personal_requisition_id' => $requisitionId ?? $twin->personal_requisition_id,
+                'status' => EmployeeFichaEmploymentPeriod::STATUS_ACTIVO,
+                'opened_by' => $userId,
+                // Mismo contrato: el cierre previo (sin seguimiento) deja de aplicar.
+                'termination_cause_code' => null,
+                'termination_cause_name' => null,
+                'is_rehireable' => null,
+                'last_work_day' => null,
+                'termination_date' => null,
+                'termination_notes' => null,
+                'termination_letter_type' => null,
+                'termination_letter_path' => null,
+                'closed_by' => null,
+                ...$payload,
+            ]);
+            $twin->save();
+            $this->syncCatalogNamesOnPeriod($twin);
+
+            return $twin->fresh() ?? $twin;
+        }
+
+        $this->assertCanOpenNewPeriod($entry, $payload['hire_date'] ?? null);
 
         $sequence = (int) EmployeeFichaEmploymentPeriod::query()
             ->where('personal_requisition_ficha_entry_id', $entry->id)
@@ -32,16 +80,92 @@ class EmployeeFichaEmploymentPeriodService
 
         $period = EmployeeFichaEmploymentPeriod::query()->create([
             'personal_requisition_ficha_entry_id' => $entry->id,
-            'personal_requisition_id' => $requisitionId ?? $entry->personal_requisition_id,
+            'personal_requisition_id' => $requisitionId,
             'sequence' => max(1, $sequence),
             'status' => EmployeeFichaEmploymentPeriod::STATUS_ACTIVO,
             'opened_by' => $userId,
-            ...$this->periodAttributesFromProfileData($attributes),
+            ...$payload,
         ]);
 
         $this->syncCatalogNamesOnPeriod($period);
 
         return $period->fresh();
+    }
+
+    /**
+     * Periodo del empleado que representa el **mismo** vínculo: coincide en requisición
+     * o en fecha de ingreso (comparación por día calendario).
+     */
+    public function findPeriodMatchingLinkage(
+        PersonalRequisitionFichaEntry $entry,
+        ?int $requisitionId,
+        mixed $hireDate,
+    ): ?EmployeeFichaEmploymentPeriod {
+        $hireDay = $this->normalizeHireDay($hireDate);
+
+        if ($requisitionId === null && $hireDay === null) {
+            return null;
+        }
+
+        $periods = EmployeeFichaEmploymentPeriod::query()
+            ->where('personal_requisition_ficha_entry_id', $entry->id)
+            ->orderByDesc('sequence')
+            ->get();
+
+        foreach ($periods as $period) {
+            if ($requisitionId !== null && (int) $period->personal_requisition_id === (int) $requisitionId) {
+                return $period;
+            }
+
+            if ($hireDay !== null && $this->normalizeHireDay($period->hire_date) === $hireDay) {
+                return $period;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Un periodo nuevo exige desvinculación previa y fecha de ingreso posterior a ese retiro.
+     */
+    private function assertCanOpenNewPeriod(PersonalRequisitionFichaEntry $entry, mixed $hireDate): void
+    {
+        $lastClosed = $this->latestClosedPeriod($entry);
+
+        if ($lastClosed === null) {
+            return;
+        }
+
+        $closedOn = $lastClosed->termination_date ?? $lastClosed->last_work_day;
+
+        if ($closedOn === null) {
+            return;
+        }
+
+        $hireDay = $this->normalizeHireDay($hireDate);
+
+        if ($hireDay === null) {
+            return;
+        }
+
+        if ($hireDay <= Carbon::parse($closedOn)->toDateString()) {
+            throw ValidationException::withMessages([
+                'employment_period' => 'La fecha de ingreso del nuevo vínculo debe ser posterior a la desvinculación del '.Carbon::parse($closedOn)->format('d/m/Y').'.',
+            ]);
+        }
+    }
+
+    private function normalizeHireDay(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($value)->toDateString();
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -113,18 +237,43 @@ class EmployeeFichaEmploymentPeriodService
         $period = $this->activePeriod($entry);
 
         if ($period === null) {
-            if ($entry->moved_to_ficha_at === null) {
+            // Guardar la ficha de un desvinculado no reabre vínculo: solo Desvincular→Revertir,
+            // reingreso explícito o carta de contratación abren un periodo nuevo.
+            if ($entry->moved_to_ficha_at === null || ! $this->attributesDescribeActiveLinkage($attributes)) {
                 return null;
             }
 
             return $this->openPeriod($entry, $attributes, $userId);
         }
 
-        $period->fill($this->periodAttributesFromProfileData($attributes));
-        $period->save();
-        $this->syncCatalogNamesOnPeriod($period);
+        // Solo se sincroniza el vínculo abierto; nunca se reabre uno cerrado desde aquí.
+        if ($this->attributesDescribeActiveLinkage($attributes)) {
+            $period->fill($this->periodAttributesFromProfileData($attributes));
+            $period->save();
+            $this->syncCatalogNamesOnPeriod($period);
 
-        return $period->fresh();
+            return $period->fresh();
+        }
+
+        return $period;
+    }
+
+    /**
+     * Los atributos del perfil representan un vínculo vigente (activo y sin fecha de retiro).
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function attributesDescribeActiveLinkage(array $attributes): bool
+    {
+        $status = $attributes['employment_status'] ?? EmployeeFichaProfile::STATUS_ACTIVO;
+
+        if ($status === EmployeeFichaProfile::STATUS_DESVINCULADO) {
+            return false;
+        }
+
+        $termination = $attributes['termination_date'] ?? null;
+
+        return $termination === null || $termination === '';
     }
 
     /**
@@ -333,12 +482,17 @@ class EmployeeFichaEmploymentPeriodService
             $openedBy = 1;
         }
 
-        return $this->openPeriod(
-            $entry,
-            $profile->getAttributes(),
-            $openedBy,
-            $entry->personal_requisition_id,
-        );
+        try {
+            return $this->openPeriod(
+                $entry,
+                $profile->getAttributes(),
+                $openedBy,
+                $entry->personal_requisition_id,
+            );
+        } catch (ValidationException) {
+            // Historial inconsistente (perfil activo con vínculo desvinculado): no romper la ficha.
+            return null;
+        }
     }
 
     /**
@@ -387,11 +541,34 @@ class EmployeeFichaEmploymentPeriodService
             return null;
         }
 
+        $terminationDate = $profile->termination_date?->toDateString();
+        $profileAttributes = $profile->getAttributes();
+
+        // Mismo contrato (misma requisición o misma fecha de ingreso): se alinea el cierre
+        // en el periodo existente en lugar de crear un vínculo duplicado.
+        $twin = $this->findPeriodMatchingLinkage(
+            $entry,
+            $entry->personal_requisition_id,
+            $profileAttributes['hire_date'] ?? null,
+        );
+
+        if ($twin !== null) {
+            $twin->fill([
+                'status' => EmployeeFichaEmploymentPeriod::STATUS_CERRADO,
+                'closed_by' => $closedBy,
+                'termination_date' => $terminationDate ?? $twin->termination_date,
+                'last_work_day' => $terminationDate ?? $twin->last_work_day,
+                ...$this->periodAttributesFromProfileData($profileAttributes),
+            ]);
+            $twin->save();
+            $this->syncCatalogNamesOnPeriod($twin);
+
+            return $twin->fresh() ?? $twin;
+        }
+
         $sequence = (int) EmployeeFichaEmploymentPeriod::query()
             ->where('personal_requisition_ficha_entry_id', $entry->id)
             ->max('sequence') + 1;
-
-        $terminationDate = $profile->termination_date?->toDateString();
 
         $period = EmployeeFichaEmploymentPeriod::query()->create([
             'personal_requisition_ficha_entry_id' => $entry->id,
@@ -403,7 +580,7 @@ class EmployeeFichaEmploymentPeriodService
             'termination_date' => $terminationDate,
             'last_work_day' => $terminationDate,
             'is_rehireable' => null,
-            ...$this->periodAttributesFromProfileData($profile->getAttributes()),
+            ...$this->periodAttributesFromProfileData($profileAttributes),
         ]);
 
         $this->syncCatalogNamesOnPeriod($period);

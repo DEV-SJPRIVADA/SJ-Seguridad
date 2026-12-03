@@ -872,19 +872,31 @@ class FichaEmpleadosController extends Controller
         $profile->save();
 
         $this->profileCatalogSync->syncAndSave($profile);
-        $this->employmentPeriodService->syncActivePeriodFromProfileAttributes(
-            $fichaEntry,
-            $profile->getAttributes(),
-            (int) $request->user()->id,
-        );
-        $this->employmentPeriodService->syncProfileFromActivePeriod($fichaEntry, $profile)->save();
 
-        // La fecha de desvinculación vive en el perfil (import / corrección); el sync de periodo
-        // activo puede limpiarla — se reaplica desde el formulario y se alinea el estado.
+        // 1) Resolver primero el estado final del perfil: la fecha de desvinculación del
+        //    formulario manda sobre el estado, antes de tocar el historial de vínculos.
         if (array_key_exists('termination_date', $validated)) {
             $profile->termination_date = $validated['termination_date'];
             $profile->syncEmploymentStatusFromTerminationDate();
             $profile->save();
+        }
+
+        $profile->refresh();
+
+        // 2) Vínculo: solo se sincroniza si el perfil quedó vigente. Un desvinculado no
+        //    abre periodo nuevo al guardar la ficha (antes creaba un vínculo duplicado
+        //    con la misma fecha de ingreso y el cargo actual).
+        $activePeriod = $this->employmentPeriodService->syncActivePeriodFromProfileAttributes(
+            $fichaEntry,
+            $profile->getAttributes(),
+            (int) $request->user()->id,
+        );
+
+        // 3) El perfil se refresca desde el vínculo SOLO si hay vínculo activo; con el
+        //    último cierre, `syncProfileFromActivePeriod` revertía en silencio los cambios
+        //    de cargo/salario recién guardados.
+        if ($activePeriod !== null && $activePeriod->isActive()) {
+            $this->employmentPeriodService->syncProfileFromActivePeriod($fichaEntry, $profile)->save();
         }
 
         $profile->refresh();

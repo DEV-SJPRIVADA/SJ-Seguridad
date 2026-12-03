@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use App\Services\GestionHumana\EmployeeCursoEscuelaBackfillService;
+use App\Services\GestionHumana\EmployeeFichaEmploymentPeriodAuditService;
 use App\Services\GestionHumana\EmployeeFichaEmploymentPeriodService;
 use App\Services\GestionHumana\EmployeeFichaNameEncodingHealService;
 use App\Support\PermissionCatalog;
@@ -200,6 +201,72 @@ Artisan::command('ficha:backfill-active-periods {--limit= : Maximo de perfiles a
 
     return self::SUCCESS;
 })->purpose('Abre periodo laboral para empleados activo en ficha sin periodo abierto');
+
+Artisan::command('ficha:audit-employment-periods {--fix : Elimina vinculos activos huerfanos de empleados desvinculados}', function () {
+    /** @var EmployeeFichaEmploymentPeriodAuditService $service */
+    $service = app(EmployeeFichaEmploymentPeriodAuditService::class);
+    $fix = (bool) $this->option('fix');
+
+    $issues = $service->findIssues();
+
+    $this->info('Auditoria de vinculos laborales (employee_ficha_employment_periods)');
+    $this->table(
+        ['Hallazgo', 'Casos'],
+        [
+            ['Empleados con mas de un vinculo activo', (string) count($issues['multiple_active'])],
+            ['Vinculo activo con perfil desvinculado', (string) count($issues['active_with_desvinculado_profile'])],
+            ['Secuencias duplicadas', (string) count($issues['duplicate_sequence'])],
+            ['Misma requisicion o fecha de ingreso', (string) count($issues['duplicate_linkage'])],
+        ]
+    );
+
+    foreach ($issues['active_with_desvinculado_profile'] as $row) {
+        $this->line(sprintf(
+            ' - Cedula %s | entry %d | periodo #%d (id %d) | ingreso %s | cargo %s',
+            $row['document_number'] ?? '—',
+            $row['entry_id'],
+            $row['sequence'],
+            $row['period_id'],
+            $row['hire_date'] ?? '—',
+            $row['position_name'] ?? '—',
+        ));
+    }
+
+    foreach ($issues['duplicate_linkage'] as $row) {
+        $this->line(sprintf(
+            ' - Cedula %s | entry %d | %s | periodos %s',
+            $row['document_number'] ?? '—',
+            $row['entry_id'],
+            $row['rule'],
+            implode(', ', $row['period_ids']),
+        ));
+    }
+
+    if (! $fix) {
+        $this->comment('Modo diagnostico. Use --fix para reparar: elimina el vinculo activo duplicado (sin seguimiento) y cierra el vinculo activo suelto de un desvinculado.');
+
+        return self::SUCCESS;
+    }
+
+    $result = $service->fixGhostActivePeriods(dryRun: false, userId: (int) (auth()->id() ?? 0));
+
+    $this->info('Vinculos activos duplicados eliminados: '.count($result['removed']));
+    $this->info('Vinculos activos de desvinculados cerrados: '.count($result['closed']));
+    $this->table(
+        ['Metrica', 'Valor'],
+        [
+            ['Eliminados', implode(', ', array_map('strval', $result['removed'])) ?: '—'],
+            ['Cerrados', implode(', ', array_map('strval', $result['closed'])) ?: '—'],
+            ['Omitidos', (string) count($result['skipped'])],
+        ]
+    );
+
+    foreach ($result['skipped'] as $row) {
+        $this->warn(sprintf(' - Periodo %d omitido: %s', $row['period_id'], $row['reason']));
+    }
+
+    return self::SUCCESS;
+})->purpose('Reporta vinculos duplicados o inconsistentes; --fix elimina activos huerfanos de desvinculados');
 
 Artisan::command('ficha:fix-name-encoding {--limit= : Maximo de registros a escanear por tabla}', function () {
     $limitOption = $this->option('limit');

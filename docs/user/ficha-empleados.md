@@ -130,7 +130,15 @@ Si el listado del modal esta vacio, un administrador debe subir plantillas en el
 1. Cree una requisicion **Contratado** con la misma cedula de un empleado desvinculado **recontratable** (o desvinculado **sin seguimiento**, confirmando la alerta).
 2. El registro vuelve a **Pendientes** con badge **Reingreso**. Si es **no recontratable**, el sistema no deja guardar.
 3. Pulse **Gestionar reingreso**, revise las condiciones laborales nuevas y confirme. Puede corregir los datos de identificación (nombre, apellidos, lugar y fecha de nacimiento, sexo); la **cédula** se muestra de solo lectura porque une el historial de cursos, acreditaciones y psicofísicos.
-4. Se abre un nuevo vinculo; el historial de vinculos anteriores queda visible en la ficha.
+4. Se abre un nuevo vinculo; el historial de vinculos anteriores queda visible en la ficha. La fecha de ingreso del reingreso debe ser **posterior** a la fecha de desvinculación del vínculo anterior; si no lo es, el sistema no deja guardar y muestra el motivo.
+
+### Historial de vínculos (sin duplicados)
+
+1. Abra la ficha del empleado y pulse el icono **Historial de vínculos**.
+2. Cada fila es un contrato. El sistema **no crea un vínculo nuevo** si coincide la **requisición** o la **fecha de ingreso** con uno existente: en ese caso actualiza el mismo vínculo (por ejemplo, si corrige el cargo de GUARDA a GUARDA DE SEGURIDAD).
+3. Un **vínculo nuevo** solo aparece cuando hay una desvinculación registrada antes y la nueva fecha de ingreso es posterior a ese retiro.
+4. Guardar la ficha de un empleado **desvinculado** (corregir teléfono, dirección, cargo, etc.) **no** vuelve a abrir un vínculo: el historial se mantiene con un solo cierre y la cabecera sigue mostrando **Desvinculado**.
+5. Para reactivar a un desvinculado use **Revertir** en Desvinculaciones → Seguimientos o registre un **reingreso** con fecha posterior. Si el historial quedó inconsistente, soporte puede ejecutar `php artisan ficha:audit-employment-periods` para detectar los casos (solo lectura) y `--fix` para repararlos: elimina el vínculo activo duplicado sin seguimiento o cierra el vínculo activo suelto de un desvinculado.
 
 ### Exportar plantilla masivos (nómina)
 
@@ -187,6 +195,7 @@ Cambiar los interruptores no borra colas ni cierra vinculos: al activarlos o des
 
 | Version | Fecha | Autor | Descripcion del cambio |
 | --- | --- | --- | --- |
+| 1.55 | 2026-12-03 | Agent | Historial de vínculos sin duplicados: misma requisición o misma fecha de ingreso actualiza el vínculo existente en vez de crear otro; un vínculo nuevo exige desvinculación previa y fecha de ingreso posterior; guardar la ficha de un desvinculado ya no abre un vínculo activo fantasma. Nuevo comando de auditoría/reparación `ficha:audit-employment-periods`. |
 | 1.54 | 2026-12-02 | Agent | Rediseño del panel **Política de ficha** en Catalogos: cabecera con icono y alcance, un parámetro por tarjeta (Apertura de colas / Carta de contratación) con switch visual, badge y descripción sincronizados en vivo, y pie con un único botón Guardar. Sin cambios de reglas ni de permisos. |
 | 1.53 | 2026-12-02 | Agent | Segundo interruptor en Catalogos: **Exigir ficha completa para generar la carta**. Activado, la carta de Pendientes se habilita al guardar Gestionar empleado y el registro sale de cola al generar la carta. El import masivo no exige carta. Desactivado deja el flujo actual. |
 | 1.52 | 2026-12-02 | Agent | Interruptor **Apertura de colas** en Catalogos: activado (default) las colas de Cursos, Acreditaciones y psicofisicos se abren al pasar a ficha y la carta rapida no abre vinculo; desactivado deja el comportamiento anterior (desde Contratado). Solo lo cambian usuarios autorizados y queda en auditoría. |
