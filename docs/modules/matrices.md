@@ -26,9 +26,48 @@ Permite a usuarios autorizados (`matrices.manage`) crear matrices con formulario
 
 Matriz: `draft`, `published`, `archived`. Registro: `draft`, `submitted`, `archived`. Se usan constantes string (compatible sqlite/MySQL).
 
-## Tipos de campo (V1)
+## Tipos de campo (V1.1)
 
-`text`, `textarea`, `number`, `currency`, `date`, `select`, `radio`, `checkbox`, `file`, `signature`. `table` queda para V1.1.
+`text`, `textarea`, `number`, `currency`, `date`, `select`, `radio`, `checkbox`, `file`, `signature`, `table`.
+
+`table` (filas repetibles) se incorporó en V1.1 ([FEAT-055](../briefs/FEAT-055.md)): cada tabla define sus columnas (`rules.table_columns`, tipos texto/número/fecha/selección, obligatoriidad por columna) y límites de filas (`min_rows` / `max_rows`). Las filas se guardan en `matrix_submission_values.value_json`. En el listado se muestra el conteo de filas; el export agrega una hoja por campo tabla con una fila por línea.
+
+## Reglas por campo (`matrix_fields.rules`)
+
+| Clave | Aplica a | Uso |
+| --- | --- | --- |
+| `show_in_table` | todos salvo `table`/`file`/`signature` | Columna del listado (máximo **20**, ver `config('matrices.max_table_fields')`) |
+| `filterable` | listas, texto, número, moneda, fecha | Filtro del listado |
+| `preserve_case` | texto / textarea | No fuerza MAYÚSCULAS |
+| `min` / `max` | número / moneda | Rango permitido |
+| `max_length` | texto / textarea | Largo máximo (500 / 5000 por defecto) |
+| `allowed_extensions` | file | Tipos permitidos (vacío = lista por defecto) |
+| `unique_in_matrix` | texto / número / fecha | Rechaza valor repetido entre registros vigentes |
+| `show_when` | cualquiera | Visibilidad condicional (una condición: `equals`, `not_equals`, `empty`, `not_empty`) |
+| `lookup_role` / `lookup_attribute` | texto / número / date | Consulta a la Ficha (`key` dispara, `fill` recibe el atributo) |
+| `table_columns`, `min_rows`, `max_rows` | table | Definición de la tabla |
+
+`matrix_fields.default_value` guarda el valor inicial: literal, `today` (fecha del día) o `current_user_name`. Solo se aplica al crear un registro nuevo, nunca al editar.
+
+## Consulta a la Ficha (cédula → cliente)
+
+- Lista blanca en `config('matrices.ficha_lookup.attributes')`: cédula, nombre, cargo, centro de trabajo, cliente (`PersonalRequisitionFichaEntry::clientName()`), fecha de ingreso y correo. **Fuera**: salario, banco, cuenta, EPS, AFP y datos familiares.
+- Un solo campo por matriz puede ser llave. Se valida en `MatrixDefinitionService` y en el constructor.
+- Endpoint `GET /matrices/{module}/{matrix}/registros/ficha-lookup?cedula=…` (`matrices.submissions.ficha-lookup`), protegido con la policy `registerSubmission` — no con permisos de Ficha.
+- Servicio: `MatrixFichaLookupService` (prioriza perfil activo y el más reciente).
+- Los valores consultados se copian al registro; no se sincronizan si la Ficha cambia después.
+
+## Condicionales, unicidad y export
+
+- `MatrixConditionEvaluator` calcula la visibilidad antes de validar y de persistir. Un campo oculto no es obligatorio y su valor se descarta (no queda fila en `matrix_submission_values`).
+- `MatrixSubmissionValidator` aplica `min`/`max`, `max_length`, `allowed_extensions`, `unique_in_matrix` y las reglas de tabla.
+- `MatrixSubmissionsExport` escribe la hoja «Registros» (resumen) y una hoja por campo tabla.
+
+## Vista previa y compartir
+
+- `GET /matrices/{module}/{matrix}/vista-previa` (`matrices.preview`) renderiza el formulario real en modo solo lectura con la versión en edición; exige `updateDefinition`.
+- Compartir con un **usuario** encola `MatrixSharedNotification` solo al crear el otorgamiento (`wasRecentlyCreated`). Compartir por **área** no envía correos; la pantalla lo advierte.
+
 
 ## Adjuntos y firmas
 
@@ -101,7 +140,12 @@ Eventos vía `MatrixAuditService` (wrapper de `SystemAuditService`) con `module 
 - Cálculos de resumen en el componente Alpine: `namedFields`, `unnamedFields`, `completionPercent`. El nombre de la matriz se sincroniza con `matrixName` (`x-model`).
 - Las reglas de validación del backend no cambian: `fields.*.label` es obligatorio, por eso la interfaz avisa antes de guardar.
 
+## Roadmap
+
+- V1.1 implementada ([FEAT-055](../briefs/FEAT-055.md), [plan](../briefs/FEAT-055-plan.md)): consulta Ficha, reglas avanzadas, 20 columnas, tabla repetible, condicionales, vista previa y correo al compartir usuario.
+- Pendiente: múltiples fuentes de lookup, condicionales compuestos, asignación manual de registros.
+
 ## Documentación relacionada
 
-- Brief: `docs/briefs/FEAT-052.md`.
+- Brief base: `docs/briefs/FEAT-052.md`.
 - Usuario: `docs/user/matrices.md`.

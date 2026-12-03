@@ -93,6 +93,38 @@
                                                     ->filter();
                                             @endphp
                                             {{ $labels->isEmpty() ? '—' : $labels->implode(', ') }}
+                                        @elseif ($field->type === 'table')
+                                            {{-- Filas repetibles: se listan como tabla de solo lectura. --}}
+                                            @php
+                                                $rows = (array) ($value?->value_json ?? []);
+                                                $tableColumns = $field->tableColumns();
+                                            @endphp
+                                            @if ($rows === [])
+                                                <span class="matrices-muted">Sin filas</span>
+                                            @else
+                                                <div class="matrices-table-read">
+                                                    <table class="matrices-table-read__table">
+                                                        <thead>
+                                                            <tr>
+                                                                <th>#</th>
+                                                                @foreach ($tableColumns as $column)
+                                                                    <th>{{ $column['label'] }}</th>
+                                                                @endforeach
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            @foreach ($rows as $rowIndex => $row)
+                                                                <tr>
+                                                                    <td>{{ $rowIndex + 1 }}</td>
+                                                                    @foreach ($tableColumns as $column)
+                                                                        <td>{{ is_array($row) ? ($row[$column['key']] ?? '') : '' }}</td>
+                                                                    @endforeach
+                                                                </tr>
+                                                            @endforeach
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            @endif
                                         @else
                                             {{ $value?->displayValue() ?: '—' }}
                                         @endif

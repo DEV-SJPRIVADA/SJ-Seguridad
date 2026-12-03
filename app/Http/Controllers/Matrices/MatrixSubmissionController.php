@@ -8,9 +8,11 @@ use App\Http\Controllers\Matrices\Concerns\ResolvesMatrixContext;
 use App\Http\Requests\Matrices\StoreMatrixSubmissionRequest;
 use App\Http\Requests\Matrices\UpdateMatrixSubmissionRequest;
 use App\Models\Matrices\Matrix;
+use App\Models\Matrices\MatrixField;
 use App\Models\Matrices\MatrixSubmission;
 use App\Services\Matrices\MatrixAccessResolver;
 use App\Services\Matrices\MatrixAuditService;
+use App\Services\Matrices\MatrixFichaLookupService;
 use App\Services\Matrices\MatrixSubmissionDatatableService;
 use App\Services\Matrices\MatrixSubmissionFilterService;
 use App\Services\Matrices\MatrixSubmissionPresenter;
@@ -19,6 +21,7 @@ use App\Services\Users\UserSignatureService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -84,8 +87,34 @@ class MatrixSubmissionController extends Controller
             'values' => collect(),
             'attachments' => collect(),
             'profileSignatureUri' => app(UserSignatureService::class)->dataUri(auth()->user()),
+            // Valores iniciales definidos en el constructor (fecha de hoy, nombre…).
+            'initialValues' => $this->submissions->defaultValues($fields, auth()->user()),
+            'lookupUrl' => $this->lookupUrl($module, $matrix, $fields),
+            'isPreview' => false,
             'tabs' => $this->matrixTabs($matrix, $module, 'records'),
         ]);
+    }
+
+    /**
+     * Consulta la Ficha del empleado por cédula para autollenar el formulario.
+     *
+     * Solo responde con los atributos que la versión vigente declaró; no hay
+     * consulta libre a la Ficha desde una matriz.
+     */
+    public function fichaLookup(Request $request, string $module, Matrix $matrix): JsonResponse
+    {
+        $this->authorizeBoard($module);
+        $this->authorizeMatrix('registerSubmission', $matrix);
+
+        $fields = $this->presenter->fieldsFor($matrix);
+        $lookup = app(MatrixFichaLookupService::class);
+
+        $result = $lookup->lookup(
+            (string) $request->query('cedula', ''),
+            $lookup->requestedAttributes($fields),
+        );
+
+        return response()->json($result);
     }
 
     public function store(string $module, Matrix $matrix, StoreMatrixSubmissionRequest $request): RedirectResponse
@@ -148,7 +177,37 @@ class MatrixSubmissionController extends Controller
             'values' => $submission->values->keyBy('field_id'),
             'attachments' => $submission->attachments->groupBy('field_id'),
             'profileSignatureUri' => app(UserSignatureService::class)->dataUri(auth()->user()),
+            'initialValues' => [],
+            'lookupUrl' => $this->lookupUrl($module, $matrix, $fields),
+            'isPreview' => false,
             'tabs' => $this->matrixTabs($matrix, $module, 'records'),
+        ]);
+    }
+
+    /**
+     * URL del lookup de Ficha cuando la versión tiene un campo llave.
+     *
+     * @param  Collection<int, MatrixField>  $fields
+     */
+    private function lookupUrl(string $module, Matrix $matrix, $fields): ?string
+    {
+        $lookup = app(MatrixFichaLookupService::class);
+
+        if ($lookup->keyField($fields) === null) {
+            return null;
+        }
+
+        $hasFill = $fields->contains(
+            fn ($field): bool => (string) ($field->ruleSet()['lookup_role'] ?? '') === 'fill'
+        );
+
+        if (! $hasFill) {
+            return null;
+        }
+
+        return route('matrices.submissions.ficha-lookup', [
+            'module' => $module,
+            'matrix' => $matrix->id,
         ]);
     }
 

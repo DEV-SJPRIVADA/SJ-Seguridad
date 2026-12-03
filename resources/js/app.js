@@ -6,6 +6,7 @@ import confirmDeleteModal from './confirm-delete';
 import fichaTerminateNovedades from './components/ficha-terminate-novedades';
 import matrixBuilder from './components/matrix-builder';
 import matrixSignaturePad from './components/matrix-signature-pad';
+import matrixSubmissionForm from './components/matrix-submission-form';
 
 window.Alpine = Alpine;
 Alpine.data('searchableSelect', searchableSelect);
@@ -16,4 +17,6 @@ Alpine.data('fichaTerminateNovedades', fichaTerminateNovedades);
 // Constructor visual y firma de las matrices dinámicas.
 Alpine.data('matrixBuilder', matrixBuilder);
 Alpine.data('matrixSignaturePad', matrixSignaturePad);
+// Formulario de registro: consulta a Ficha, condicionales y campo tabla.
+Alpine.data('matrixSubmissionForm', matrixSubmissionForm);
 Alpine.start();

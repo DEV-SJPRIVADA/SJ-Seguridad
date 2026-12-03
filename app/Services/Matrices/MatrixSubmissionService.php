@@ -85,7 +85,7 @@ final class MatrixSubmissionService
             $fields = $version->fields()->get();
             $state = $this->attachments->existingState($submission, $fields);
 
-            $this->validator->validate($fields, $payload, $state['files'], $state['signatures']);
+            $this->validator->validate($fields, $payload, $state['files'], $state['signatures'], $submission->id);
 
             $submission->forceFill([
                 'submitted_at' => $submission->submitted_at ?? now(),
@@ -107,17 +107,57 @@ final class MatrixSubmissionService
     }
 
     /**
+     * Valores iniciales para un registro nuevo (no pisa nada en edición).
+     *
      * @param  Collection<int, MatrixField>  $fields
-     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
      */
-    private function persistValues(MatrixSubmission $submission, Collection $fields, array $payload): void
+    public function defaultValues(Collection $fields, ?User $user = null): array
     {
+        $defaults = [];
+
         foreach ($fields as $field) {
             if ($field->isFileType()) {
                 continue;
             }
 
-            $raw = $payload['values'][$field->field_key] ?? null;
+            $raw = trim((string) ($field->default_value ?? ''));
+
+            if ($raw === '') {
+                continue;
+            }
+
+            $defaults[$field->field_key] = match ($raw) {
+                'today' => now()->format('Y-m-d'),
+                'current_user_name' => (string) ($user?->name ?? ''),
+                default => $raw,
+            };
+        }
+
+        return $defaults;
+    }
+
+    /**
+     * @param  Collection<int, MatrixField>  $fields
+     * @param  array<string, mixed>  $payload
+     */
+    private function persistValues(MatrixSubmission $submission, Collection $fields, array $payload): void
+    {
+        $values = (array) ($payload['values'] ?? []);
+
+        // Un campo oculto por su condición no deja valor guardado.
+        $hidden = $this->validator->hiddenKeys($fields, $values);
+
+        foreach ($fields as $field) {
+            if ($field->isFileType()) {
+                continue;
+            }
+
+            $raw = $values[$field->field_key] ?? null;
+
+            if (in_array($field->field_key, $hidden, true)) {
+                $raw = null;
+            }
 
             $attributes = [
                 'value_text' => null,
@@ -139,6 +179,7 @@ final class MatrixSubmissionService
                     ...$attributes,
                     'value_json' => is_array($raw) ? array_values(array_map('strval', $raw)) : null,
                 ],
+                MatrixField::TYPE_TABLE => [...$attributes, 'value_json' => $this->tableValue($field, $raw)],
                 default => $attributes,
             };
 
@@ -150,6 +191,50 @@ final class MatrixSubmissionService
                 $attributes,
             );
         }
+    }
+
+    /**
+     * Normaliza filas de un campo tabla: descarta filas vacías y recorta a las columnas definidas.
+     *
+     * @return list<array<string, string>>|null
+     */
+    private function tableValue(MatrixField $field, mixed $raw): ?array
+    {
+        if (! is_array($raw)) {
+            return null;
+        }
+
+        $columns = array_column($field->tableColumns(), 'key');
+        $rows = [];
+
+        foreach ($raw as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $clean = [];
+            $hasContent = false;
+
+            foreach ($columns as $column) {
+                $cell = trim((string) ($row[$column] ?? ''));
+
+                if ($cell !== '' && ! (bool) ($field->ruleSet()['preserve_case'] ?? false)) {
+                    $cell = mb_strtoupper($cell, 'UTF-8');
+                }
+
+                if ($cell !== '') {
+                    $hasContent = true;
+                }
+
+                $clean[$column] = $cell;
+            }
+
+            if ($hasContent) {
+                $rows[] = $clean;
+            }
+        }
+
+        return $rows === [] ? null : $rows;
     }
 
     private function textValue(MatrixField $field, mixed $raw): ?string
@@ -164,7 +249,11 @@ final class MatrixSubmissionService
             return null;
         }
 
-        if ((bool) ($field->ruleSet()['preserve_case'] ?? false)) {
+        // Correos y campos con «conservar mayúsculas» no se fuerzan.
+        $preserve = (bool) ($field->ruleSet()['preserve_case'] ?? false)
+            || (string) ($field->ruleSet()['lookup_attribute'] ?? '') === 'email';
+
+        if ($preserve) {
             return $value;
         }
 

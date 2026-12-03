@@ -52,7 +52,7 @@
                                 <div class="matrices-records__filter-grid">
                                     <div class="form-field">
                                         <label class="form-label" for="filter-q">Buscar</label>
-                                        <input id="filter-q" type="search" class="form-input" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Folio o usuario">
+                                        <input id="filter-q" type="search" class="form-input" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Folio, usuario o dato del registro">
                                     </div>
 
                                     <div class="form-field">
@@ -85,15 +85,28 @@
                                     @foreach ($filterFields as $field)
                                         <div class="form-field">
                                             <label class="form-label" for="filter-field-{{ $field->field_key }}">{{ $field->label }}</label>
-                                            <x-searchable-select
-                                                id="filter-field-{{ $field->field_key }}"
-                                                name="fields[{{ $field->field_key }}]"
-                                                :options="collect($field->options ?? [])->map(fn ($option) => ['value' => (string) ($option['key'] ?? ''), 'label' => (string) ($option['label'] ?? '')])->values()->all()"
-                                                :value="$filters['fields'][$field->field_key] ?? ''"
-                                                placeholder="Todos"
-                                                searchPlaceholder="Buscar opción…"
-                                                :allowClear="true"
-                                            />
+                                            @if (in_array($field->type, ['select', 'radio', 'checkbox'], true))
+                                                <x-searchable-select
+                                                    id="filter-field-{{ $field->field_key }}"
+                                                    name="fields[{{ $field->field_key }}]"
+                                                    :options="collect($field->options ?? [])->map(fn ($option) => ['value' => (string) ($option['key'] ?? ''), 'label' => (string) ($option['label'] ?? '')])->values()->all()"
+                                                    :value="$filters['fields'][$field->field_key] ?? ''"
+                                                    placeholder="Todos"
+                                                    searchPlaceholder="Buscar opción…"
+                                                    :allowClear="true"
+                                                />
+                                            @else
+                                                {{-- Texto, número y fecha: filtro directo por lo escrito en el campo. --}}
+                                                <input
+                                                    id="filter-field-{{ $field->field_key }}"
+                                                    type="{{ $field->type === 'date' ? 'date' : ($field->type === 'text' ? 'search' : 'number') }}"
+                                                    class="form-input"
+                                                    name="fields[{{ $field->field_key }}]"
+                                                    value="{{ $filters['fields'][$field->field_key] ?? '' }}"
+                                                    placeholder="Todos"
+                                                    @if ($field->type !== 'date') step="any" @endif
+                                                >
+                                            @endif
                                         </div>
                                     @endforeach
                                 </div>

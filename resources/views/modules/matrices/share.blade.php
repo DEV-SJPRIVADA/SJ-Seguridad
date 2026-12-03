@@ -58,6 +58,9 @@
                                 <input id="area-expires" type="date" class="form-input" name="expires_at" min="{{ now()->toDateString() }}">
                             </div>
 
+                            {{-- Por área no se envía correo: los usuarios la verán en su menú. --}}
+                            <p class="matrices-help">Al compartir por área no se envían correos: cada usuario del área verá la matriz en su menú cuando tenga acceso.</p>
+
                             <button type="submit" class="btn btn--primary">Guardar acceso del área</button>
                         </form>
                     </div>
@@ -90,6 +93,9 @@
                                 <label class="form-label" for="user-expires">Vigencia (opcional)</label>
                                 <input id="user-expires" type="date" class="form-input" name="expires_at" min="{{ now()->toDateString() }}">
                             </div>
+
+                            {{-- Al crear el acceso se envía un correo; actualizar permisos no lo reenvía. --}}
+                            <p class="matrices-help">Se envía un correo de aviso al usuario la primera vez que le compartes la matriz.</p>
 
                             <button type="submit" class="btn btn--primary">Guardar acceso del usuario</button>
                         </form>

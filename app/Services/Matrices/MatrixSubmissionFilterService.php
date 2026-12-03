@@ -38,7 +38,9 @@ final class MatrixSubmissionFilterService
 
             $query->where(function (Builder $inner) use ($like): void {
                 $inner->where('matrix_submissions.folio', 'like', $like)
-                    ->orWhereHas('creator', fn (Builder $creator) => $creator->where('name', 'like', $like));
+                    ->orWhereHas('creator', fn (Builder $creator) => $creator->where('name', 'like', $like))
+                    // Busca también en lo escrito en los campos de texto del registro.
+                    ->orWhereHas('values', fn (Builder $value) => $value->where('value_text', 'like', $like));
             });
         }
 
@@ -68,12 +70,18 @@ final class MatrixSubmissionFilterService
                     continue;
                 }
 
-                $query->whereHas('values', function (Builder $valueQuery) use ($fieldKey, $value): void {
+                $term = (string) $value;
+
+                $query->whereHas('values', function (Builder $valueQuery) use ($fieldKey, $term): void {
                     $valueQuery
                         ->whereHas('field', fn (Builder $field) => $field->where('field_key', $fieldKey))
-                        ->where(function (Builder $inner) use ($value): void {
-                            $inner->where('value_text', (string) $value)
-                                ->orWhere('value_json', 'like', '%"'.$this->escapeLike((string) $value).'"%');
+                        ->where(function (Builder $inner) use ($term): void {
+                            // Listas: opción exacta. Texto/número/fecha: coincidencia parcial o exacta.
+                            $inner->where('value_text', $term)
+                                ->orWhere('value_text', 'like', '%'.$this->escapeLike($term).'%')
+                                ->orWhere('value_json', 'like', '%"'.$this->escapeLike($term).'"%')
+                                ->orWhere('value_number', is_numeric($term) ? (float) $term : -1)
+                                ->orWhereDate('value_date', $term);
                         });
                 });
             }

@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Matrices;
 
-use App\Exports\BaseExport;
+use App\Exports\MatrixSubmissionsExport;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Matrices\Concerns\ResolvesMatrixContext;
 use App\Models\Matrices\Matrix;
@@ -64,13 +64,18 @@ class MatrixExportController extends Controller
             'filters' => $this->filters->fromRequest($request),
         ]);
 
-        return BaseExport::downloadFromQuery(
+        // Los campos tipo tabla se detallan en hojas adicionales.
+        $tableFields = $fields
+            ->filter(fn (MatrixField $field): bool => $field->type === MatrixField::TYPE_TABLE)
+            ->values();
+
+        return (new MatrixSubmissionsExport(
             query: $query,
+            tableFields: $tableFields,
             columns: $columns,
             fileName: $fileName,
             title: $matrix->name,
-            mapRow: fn (MatrixSubmission $submission): MatrixSubmission => $submission,
-        );
+        ))->download();
     }
 
     /**
@@ -93,6 +98,16 @@ class MatrixExportController extends Controller
                     ->where('field_id', $field->id)
                     ->isNotEmpty() ? 'Firmado' : 'Sin firma',
                 'label' => $field->label,
+            ];
+        }
+
+        // Campo tabla: en la hoja principal se resume el número de filas.
+        if ($field->type === MatrixField::TYPE_TABLE) {
+            return [
+                'key' => fn (MatrixSubmission $submission): int => count(
+                    (array) ($submission->values->firstWhere('field_id', $field->id)?->value_json ?? [])
+                ),
+                'label' => $field->label.' (filas)',
             ];
         }
 

@@ -13,7 +13,8 @@ use Illuminate\Support\Collection;
  */
 final class MatrixSubmissionPresenter
 {
-    public const MAX_TABLE_FIELDS = 6;
+    /** Tope de columnas configurables en el listado (config `matrices.max_table_fields`). */
+    public const MAX_TABLE_FIELDS = 20;
 
     /**
      * Campos de la versión vigente.
@@ -31,6 +32,11 @@ final class MatrixSubmissionPresenter
         return $version->fields()->get();
     }
 
+    public function maxTableFields(): int
+    {
+        return (int) config('matrices.max_table_fields', self::MAX_TABLE_FIELDS);
+    }
+
     /**
      * Campos visibles como columnas del listado.
      *
@@ -40,12 +46,14 @@ final class MatrixSubmissionPresenter
     {
         return $this->fieldsFor($matrix)
             ->filter(fn (MatrixField $field): bool => $field->showInTable())
-            ->take(self::MAX_TABLE_FIELDS)
+            ->take($this->maxTableFields())
             ->values();
     }
 
     /**
      * Campos que se pueden usar como filtro del listado.
+     *
+     * Se admiten listas (por opción exacta) y, desde V1.1, texto, número y fecha.
      *
      * @return Collection<int, MatrixField>
      */
@@ -57,6 +65,10 @@ final class MatrixSubmissionPresenter
                 MatrixField::TYPE_SELECT,
                 MatrixField::TYPE_RADIO,
                 MatrixField::TYPE_CHECKBOX,
+                MatrixField::TYPE_TEXT,
+                MatrixField::TYPE_NUMBER,
+                MatrixField::TYPE_CURRENCY,
+                MatrixField::TYPE_DATE,
             ], true))
             ->values();
     }

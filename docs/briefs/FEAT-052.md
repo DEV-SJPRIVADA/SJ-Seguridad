@@ -20,7 +20,7 @@ Permitir que usuarios con permiso transversal creen matrices con formularios pro
 
 ## Fuera de V1
 
-- Tablas repetibles dentro del formulario (V1.1).
+- Tablas repetibles dentro del formulario (V1.1 — implementado en FEAT-055).
 - Lógica condicional, campos calculados y fórmulas.
 - Flujo de aprobación con estados adicionales.
 - Previsualización de Word/Excel (requiere conversión externa).

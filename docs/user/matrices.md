@@ -1,81 +1,74 @@
 # Matrices dinámicas — Guía de usuario
 
-## ¿Qué es una matriz?
+## Objetivo
 
-Una matriz es un formulario personalizado que creas para registrar información repetitiva (inspecciones, checklists, seguimientos). Tú defines los campos, la compartes con áreas o personas, y quienes tengan permiso registran y consultan los datos en un listado con filtros y exportación a Excel.
+Crear formularios propios (matrices) para registrar información repetitiva —inspecciones, checklists, seguimientos—, compartirlos con personas o áreas y consultar lo registrado en un listado filtrable con exportación a Excel.
 
-## Quién puede crear matrices
+## Alcance
 
-Solo usuarios con el permiso **Matrices: crear y administrar** (administradores). Los demás usuarios ven las matrices que se les compartan.
+- Crear y publicar matrices con campos de texto, números, fechas, listas, adjuntos, firmas y tablas de filas repetibles.
+- Autollenar datos del empleado consultando la cédula en la Ficha.
+- Compartir por área o por persona, con permisos de ver, registrar y editar.
+- Consultar, filtrar y exportar los registros.
 
-## Qué ve cada usuario al entrar
+## Definiciones
 
-- **Administradores** (pueden crear matrices): ven las **tarjetas** de todas las matrices, con sus botones de crear, publicar, compartir y archivar. Arriba tienen, además, una pestaña por cada matriz que crearon o les compartieron.
-- **Quien solo recibió una matriz compartida**: no ve tarjetas. Al entrar a Matrices se abre directamente su primera matriz, y arriba tiene **una pestaña por cada matriz** que le compartieron. La pestaña **Mis matrices** abre el listado con buscador y filtros para elegir otra.
-- **Si no tiene ninguna matriz vigente** (accesos vencidos o matrices archivadas), el tablero Matrices no aparece en el menú lateral.
+- **Matriz**: el formulario que defines. Tiene versiones; publicar congela lo que ven los usuarios.
+- **Campo llave**: el campo donde se escribe la cédula y que dispara la consulta a la Ficha.
+- **Campo de Ficha**: campo que se llena solo con un dato de la Ficha (nombre, cargo, cliente…).
+- **Condición**: regla que oculta un campo hasta que otro tenga cierto valor.
+- **Tabla**: campo con varias filas repetibles (por ejemplo, varios equipos inspeccionados).
 
-## Buscar y filtrar en «Mis matrices»
+## Responsabilidades
 
-En la pestaña **Mis matrices** encuentras todas las matrices que creaste o te compartieron:
+- **Administradores de matrices**: definen y publican, comparten, archivan.
+- **Quien diligencia**: registra y consulta según lo que le compartieron.
+- **Quien solo consulta**: ve el listado y exporta, sin registrar.
 
-- **Buscar**: escribe parte del nombre o del código (`MX-00001`) y pulsa **Aplicar filtros**.
-- **Área**: limita a las áreas de tus matrices.
-- **Creador**: muestra solo las matrices creadas por una persona (incluye la columna **Creador** con la etiqueta «Tú» cuando eres el creador).
-- **Estado**: borrador o publicada.
-- **Limpiar**: vuelve a la lista completa.
+## Desarrollo
 
-Cada fila muestra el nombre y código, el área, el creador, **quién hizo la última edición** con su fecha, el estado, la versión vigente y si puedes registrar o solo consultar. Pulsa el nombre o la flecha para abrir la matriz.
+### Crear una matriz
 
-## Crear una matriz
+1. Entra al tablero **Matrices** y pulsa **Nueva matriz**.
+2. Completa nombre, descripción y área dueña.
+3. Agrega campos con las tarjetas de tipo. Puedes usar **Tabla** para filas repetibles.
+4. En cada campo ajusta:
+   - **Nombre**: no puede repetirse en la misma matriz.
+   - **Sección**: agrupa campos afines. Las secciones ya usadas aparecen como sugerencia.
+   - **Valor inicial**: texto fijo o `today` (fecha de hoy) / `current_user_name` (nombre de quien registra).
+   - **Reglas**: obligatorio, columna del listado (hasta 20), filtrable, valor único, mínimos y máximos, tipos de archivo permitidos.
+   - **Mostrar solo si**: oculta el campo hasta que otro tenga cierto valor. Si no se cumple, el campo no exige respuesta ni guarda nada.
+5. Pulsa **Guardar borrador**.
+6. Usa **Vista previa** para ver el formulario tal como lo verá quien lo diligencie.
+7. Pulsa **Publicar** y luego comparte.
 
-1. Entra al tablero **Matrices** de tu área.
-2. Pulsa **Nueva matriz**.
-3. Completa nombre, descripción y área dueña.
-4. Agrega campos desde las tarjetas de tipo (Texto, Área de texto, Número, Moneda, Fecha, Selección, Opción única, Selección múltiple, Adjunto, Firma).
-5. En cada campo puedes ajustar su sección, texto de ayuda, ancho, si es obligatorio, si aparece como columna del listado y si permite filtrar.
-6. Sigue el progreso y la lista de campos en el panel **Resumen** de la derecha; pulsa un campo del resumen para saltar a él.
-7. Pulsa **Guardar borrador**.
-8. Revisa y pulsa **Publicar** para que otros puedan usarla.
+### Consultar la Ficha por cédula
 
-Cada campo necesita un nombre para poder guardar. Editar una matriz publicada crea una versión nueva; los registros existentes conservan la versión con la que se capturaron.
+1. En el campo de la cédula marca el origen **Llave (cédula)**. Solo puede haber uno por matriz.
+2. En los campos que quieras autollenar marca **Desde Ficha** y elige el dato: nombre, cargo, centro de trabajo, cliente, fecha de ingreso o correo.
+3. Al diligenciar, escribe la cédula y sal del campo: los datos se completan solos y puedes corregirlos.
+4. Los datos quedan copiados en el registro. Si la Ficha cambia después, el registro conserva lo que se guardó.
 
-## Compartir
+Los datos sensibles de la ficha (salario, banco, cuenta, EPS, AFP) no están disponibles para las matrices.
 
-Desde la pestaña **Compartir** de la matriz:
+### Campo tabla
 
-- **Por área**: elige el área y marca qué puede hacer (Registrar, Ver todo, Editar todo). Por defecto solo registra y ve lo propio.
-- **Por usuario**: igual, pero para una persona.
-- Puedes poner fecha de vencimiento.
+Cada columna de la tabla es un encabezado de las filas. Al diligenciar se agregan o quitan filas con los botones de la tabla. En el listado se ve el número de filas; en Excel, una hoja aparte con todas las filas.
 
-El creador siempre ve y edita todos los registros.
+### Compartir
 
-## Registrar un dato
+- **Por área**: no envía correos. Los usuarios del área verán la matriz en su menú.
+- **Por usuario**: la primera vez que compartes, la persona recibe un correo con el enlace. Si después cambias sus permisos, no se reenvía.
 
-1. Abre la matriz y pulsa **Registrar**.
-2. Diligencia los campos. Los textos se guardan en MAYÚSCULAS automáticamente (salvo que el campo indique conservar mayúsculas/minúsculas).
-3. Adjunta archivos (máx. 10 por campo, 10 MB cada uno) o firma (dibujando o usando tu firma de perfil).
-4. Guarda.
+### Consultar y filtrar
 
-## Consultar y filtrar
+- Busca por folio, por quien registró o por el texto escrito en los campos.
+- Filtra por estado, fechas y por los campos marcados como filtrables (listas, texto, números y fechas).
+- Exporta con **Excel**; respeta los filtros aplicados.
 
-El listado es paginado y filtrable: busca por folio o por el usuario que registró, filtra por estado, fechas y por los campos marcados como filtrables. Exporta a Excel con el botón **Excel** (respeta los filtros).
+## Control de cambios
 
-## Quién ve cada registro
-
-La visibilidad se define en la pestaña **Compartir**, no en el formulario:
-
-- Si el acceso tiene marcado **Ver todo** (o **Editar todo**), la persona ve todos los registros de la matriz.
-- Si no tiene esas casillas, ve **solo los registros que ella misma creó**.
-
-No hay campo para asignar un registro a otro usuario.
-
-## Editar y archivar
-
-- Quien puede editar (el creador del registro, o quien tenga **Editar todo**) puede modificarlo.
-- Archivar un registro o una matriz no borra los datos: se conservan para consulta histórica.
-
-## Límites
-
-- Adjuntos: 10 MB por archivo, 10 archivos por registro, 200 MB por matriz.
-- Hasta 6 columnas visibles en el listado.
-- Hasta 80 campos por matriz.
+| Fecha | Cambio |
+| --- | --- |
+| 2026-11-20 | Versión inicial del módulo. |
+| 2026-12-03 | Consulta a la Ficha por cédula, reglas avanzadas, 20 columnas en el listado, campo tabla, condicionales, vista previa y correo al compartir con usuario. |

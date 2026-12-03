@@ -17,6 +17,7 @@ Route::middleware(['auth', 'active', 'password.changed'])->prefix('matrices/{mod
 
     Route::get('/{matrix}/editar', [MatrixBuilderController::class, 'edit'])->name('edit');
     Route::put('/{matrix}', [MatrixBuilderController::class, 'update'])->name('update');
+    Route::get('/{matrix}/vista-previa', [MatrixBuilderController::class, 'preview'])->name('preview');
     Route::post('/{matrix}/publicar', [MatrixBuilderController::class, 'publish'])->name('publish');
     Route::post('/{matrix}/archivar', [MatrixController::class, 'archive'])->name('archive');
 
@@ -27,6 +28,8 @@ Route::middleware(['auth', 'active', 'password.changed'])->prefix('matrices/{mod
 
     Route::get('/{matrix}/registros', [MatrixSubmissionController::class, 'index'])->name('submissions.index');
     Route::get('/{matrix}/registros/datatable', [MatrixSubmissionController::class, 'datatable'])->name('submissions.datatable');
+    // Consulta a la Ficha al diligenciar (exige poder registrar en la matriz).
+    Route::get('/{matrix}/registros/ficha-lookup', [MatrixSubmissionController::class, 'fichaLookup'])->name('submissions.ficha-lookup');
     Route::get('/{matrix}/registros/crear', [MatrixSubmissionController::class, 'create'])->name('submissions.create');
     Route::post('/{matrix}/registros', [MatrixSubmissionController::class, 'store'])->name('submissions.store');
     Route::get('/{matrix}/registros/{submission}', [MatrixSubmissionController::class, 'show'])->name('submissions.show');

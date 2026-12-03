@@ -136,6 +136,93 @@ class MatrixField extends Model
         return (bool) ($this->ruleSet()['filterable'] ?? false);
     }
 
+    /**
+     * Condición de visibilidad: el campo solo aplica cuando otro campo cumple
+     * el operador indicado (una sola condición, sin combinaciones).
+     *
+     * @return array{field_key: string, operator: string, value: string}|null
+     */
+    public function showWhen(): ?array
+    {
+        $condition = $this->ruleSet()['show_when'] ?? null;
+
+        if (! is_array($condition) || (string) ($condition['field_key'] ?? '') === '') {
+            return null;
+        }
+
+        return [
+            'field_key' => (string) $condition['field_key'],
+            'operator' => (string) ($condition['operator'] ?? 'equals'),
+            'value' => (string) ($condition['value'] ?? ''),
+        ];
+    }
+
+    /**
+     * Configuración de consulta a la Ficha (llave o relleno).
+     *
+     * @return array{role: string, source: string, attribute: string}|null
+     */
+    public function lookup(): ?array
+    {
+        $rules = $this->ruleSet();
+        $role = (string) ($rules['lookup_role'] ?? '');
+
+        if ($role === '') {
+            return null;
+        }
+
+        return [
+            'role' => $role,
+            'source' => (string) ($rules['lookup_source'] ?? 'employee_ficha'),
+            'attribute' => (string) ($rules['lookup_attribute'] ?? ''),
+        ];
+    }
+
+    /**
+     * Columnas definidas para un campo tipo tabla.
+     *
+     * @return list<array{key: string, label: string, type: string, required: bool}>
+     */
+    public function tableColumns(): array
+    {
+        $columns = $this->ruleSet()['table_columns'] ?? [];
+
+        if (! is_array($columns)) {
+            return [];
+        }
+
+        $normalized = [];
+
+        foreach ($columns as $column) {
+            if (! is_array($column)) {
+                continue;
+            }
+
+            $label = trim((string) ($column['label'] ?? ''));
+            $key = trim((string) ($column['key'] ?? ''));
+
+            if ($label === '' || $key === '') {
+                continue;
+            }
+
+            $normalized[] = [
+                'key' => $key,
+                'label' => $label,
+                'type' => in_array($column['type'] ?? '', ['text', 'number', 'date', 'select'], true)
+                    ? (string) $column['type']
+                    : 'text',
+                'required' => (bool) ($column['required'] ?? false),
+            ];
+        }
+
+        return $normalized;
+    }
+
+    public function isUniqueInMatrix(): bool
+    {
+        return (bool) ($this->ruleSet()['unique_in_matrix'] ?? false);
+    }
+
     public function typeLabel(): string
     {
         return self::labelForType($this->type);
@@ -154,7 +241,7 @@ class MatrixField extends Model
             self::TYPE_CHECKBOX => 'Selección múltiple',
             self::TYPE_FILE => 'Adjunto',
             self::TYPE_SIGNATURE => 'Firma',
-            self::TYPE_TABLE => 'Tabla',
+            self::TYPE_TABLE => 'Tabla (filas repetibles)',
             default => $type,
         };
     }

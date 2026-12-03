@@ -5,23 +5,75 @@
 
     @php
         $isEdit = $submission !== null;
+        $isPreview = $isPreview ?? false;
 
-        $valueFor = function ($field) use ($values) {
+        // Valores iniciales del constructor solo aplican a un registro nuevo.
+        $initialValues = $initialValues ?? [];
+
+        $valueFor = function ($field) use ($values, $initialValues, $isEdit) {
             $value = $values->get($field->id);
 
-            return match ($field->type) {
-                'number', 'currency' => $value?->value_number,
-                'date' => $value?->value_date?->format('Y-m-d'),
-                'checkbox' => $value?->value_json ?? [],
-                default => $value?->value_text,
-            };
+            if ($value !== null) {
+                return match ($field->type) {
+                    'number', 'currency' => $value->value_number,
+                    'date' => $value->value_date?->format('Y-m-d'),
+                    'checkbox', 'table' => $value->value_json ?? [],
+                    default => $value->value_text,
+                };
+            }
+
+            return $isEdit ? null : ($initialValues[$field->field_key] ?? null);
         };
 
         $groupedFields = $fields->groupBy(fn ($field) => $field->section ?: 'General');
+
+        // Estado que consume Alpine: valores actuales, condiciones, lookup y columnas de tabla.
+        $alpineValues = [];
+        $alpineConditions = [];
+        $alpineLookupTargets = [];
+        $lookupKey = null;
+
+        foreach ($fields as $field) {
+            $alpineValues[$field->field_key] = $valueFor($field);
+
+            $condition = $field->showWhen();
+
+            if ($condition !== null) {
+                $alpineConditions[$field->field_key] = $condition;
+            }
+
+            $lookup = $field->lookup();
+
+            if ($lookup === null) {
+                continue;
+            }
+
+            if ($lookup['role'] === 'key') {
+                $lookupKey = $field->field_key;
+            }
+
+            if ($lookup['role'] === 'fill') {
+                $alpineLookupTargets[$field->field_key] = $lookup['attribute'];
+            }
+        }
+
+        $alpineFields = $fields->map(fn ($field) => [
+            'field_key' => $field->field_key,
+            'type' => $field->type,
+            'table_columns' => $field->tableColumns(),
+            'min_rows' => (int) ($field->ruleSet()['min_rows'] ?? 0),
+            'max_rows' => (int) ($field->ruleSet()['max_rows'] ?? 20),
+        ])->values()->all();
     @endphp
 
     <div class="page-section matrices-page matrices-form-page">
         <div class="app-container">
+            @if ($isPreview)
+                <div class="matrices-builder__notice" role="status">
+                    <x-lucide-eye width="18" height="18" aria-hidden="true" />
+                    <p>Vista previa. Los datos no se guardan; sirve para revisar cómo verá el formulario quien lo diligencie.</p>
+                </div>
+            @endif
             @if ($errors->any())
                 <div class="alert alert--danger bottom-spaced" role="alert">
                     <p class="matrices-alert-line"><strong>Revisa el formulario:</strong></p>
@@ -33,20 +85,32 @@
 
             <header class="matrices-hero matrices-hero--compact">
                 <div class="matrices-hero__copy">
-                    <p class="matrices-hero__eyebrow">{{ $isEdit ? 'Editar registro' : 'Nuevo registro' }}</p>
+                    <p class="matrices-hero__eyebrow">{{ $isPreview ? 'Vista previa' : ($isEdit ? 'Editar registro' : 'Nuevo registro') }}</p>
                     <h1 class="matrices-hero__title">{{ $isEdit ? $submission->folio : $matrix->name }}</h1>
                     <p class="matrices-hero__text">
                         {{ $isEdit ? 'Actualiza la información y guarda los cambios.' : 'Diligencia los campos y guarda el registro.' }}
                     </p>
                 </div>
 
-                <a href="{{ $isEdit
-                    ? route('matrices.submissions.show', ['module' => $module, 'matrix' => $matrix->id, 'submission' => $submission->id])
-                    : route('matrices.submissions.index', ['module' => $module, 'matrix' => $matrix->id]) }}" class="btn btn--secondary">
-                    Cancelar
+                <a href="{{ $isPreview
+                    ? route('matrices.edit', ['module' => $module, 'matrix' => $matrix->id])
+                    : ($isEdit
+                        ? route('matrices.submissions.show', ['module' => $module, 'matrix' => $matrix->id, 'submission' => $submission->id])
+                        : route('matrices.submissions.index', ['module' => $module, 'matrix' => $matrix->id])) }}" class="btn btn--secondary">
+                    {{ $isPreview ? 'Volver al constructor' : 'Cancelar' }}
                 </a>
             </header>
 
+            <div
+                x-data="matrixSubmissionForm({
+                    fields: @js($alpineFields),
+                    values: @js($alpineValues),
+                    conditions: @js($alpineConditions),
+                    lookupUrl: @js($isPreview ? null : $lookupUrl),
+                    lookupKey: @js($lookupKey),
+                    lookupTargets: @js($alpineLookupTargets),
+                })"
+            >
             <form
                 method="POST"
                 action="{{ $isEdit
@@ -77,6 +141,10 @@
                                     @endphp
 
                                     <div class="form-field matrices-form-grid__col matrices-form-grid__col--{{ $span }}">
+                                        {{-- Campo condicional: si la condición no se cumple se quita del DOM,
+                                             así no estorba la validación nativa ni envía valores. --}}
+                                        <template x-if="isVisible(@js($key))">
+                                        <div class="matrices-field-body">
                                         @switch($field->type)
                                             @case('textarea')
                                                 <label class="form-label" for="field-{{ $key }}">
@@ -87,8 +155,9 @@
                                                     class="form-input @error('values.'.$key) form-input--error @enderror"
                                                     name="{{ $name }}"
                                                     rows="4"
-                                                    maxlength="5000"
+                                                    maxlength="{{ (int) ($field->ruleSet()['max_length'] ?? 5000) }}"
                                                     placeholder="{{ $field->placeholder }}"
+                                                    x-model="values[@js($key)]"
                                                     @if ($field->required) required @endif
                                                 >{{ $current }}</textarea>
                                                 @break
@@ -106,6 +175,9 @@
                                                     name="{{ $name }}"
                                                     value="{{ $current }}"
                                                     placeholder="{{ $field->placeholder }}"
+                                                    x-model="values[@js($key)]"
+                                                    @if (isset($field->ruleSet()['min'])) min="{{ $field->ruleSet()['min'] }}" @endif
+                                                    @if (isset($field->ruleSet()['max'])) max="{{ $field->ruleSet()['max'] }}" @endif
                                                     @if ($field->required) required @endif
                                                 >
                                                 @break
@@ -120,6 +192,7 @@
                                                     class="form-input @error('values.'.$key) form-input--error @enderror"
                                                     name="{{ $name }}"
                                                     value="{{ $current }}"
+                                                    x-model="values[@js($key)]"
                                                     @if ($field->required) required @endif
                                                 >
                                                 @break
@@ -137,6 +210,7 @@
                                                     searchPlaceholder="Buscar opción…"
                                                     :required="$field->required"
                                                     :allowClear="! $field->required"
+                                                    x-on:change="values[@js($key)] = $event.detail.value"
                                                 />
                                                 @break
 
@@ -152,6 +226,7 @@
                                                                 name="{{ $name }}"
                                                                 value="{{ $option['key'] ?? '' }}"
                                                                 @checked((string) $current === (string) ($option['key'] ?? ''))
+                                                                x-model="values[@js($key)]"
                                                                 @if ($field->required) required @endif
                                                             >
                                                             <span>{{ $option['label'] ?? '' }}</span>
@@ -175,6 +250,7 @@
                                                                 name="{{ $name }}[]"
                                                                 value="{{ $option['key'] ?? '' }}"
                                                                 @checked(in_array((string) ($option['key'] ?? ''), array_map('strval', $selected), true))
+                                                                x-model="values[@js($key)]"
                                                             >
                                                             <span>{{ $option['label'] ?? '' }}</span>
                                                         </label>
@@ -278,6 +354,65 @@
                                                 </div>
                                                 @break
 
+                                            @case('table')
+                                                {{-- Filas repetibles: Alpine agrega/quita filas y el POST viaja como values[key][i][columna] --}}
+                                                @php
+                                                    $tableColumns = $field->tableColumns();
+                                                    $minRows = (int) ($field->ruleSet()['min_rows'] ?? 0);
+                                                    $maxRows = (int) ($field->ruleSet()['max_rows'] ?? 20);
+                                                @endphp
+
+                                                <span class="form-label">
+                                                    {{ $field->label }}@if ($field->required)<span class="matrices-required">*</span>@endif
+                                                </span>
+
+                                                {{-- Filas repetibles: Alpine agrega/quita filas y el POST viaja como values[key][i][columna] --}}
+                                                <div class="matrices-table-field">                                                    <table class="matrices-table-field__table">
+                                                        <thead>
+                                                            <tr>
+                                                                @foreach ($tableColumns as $column)
+                                                                    <th>
+                                                                        {{ $column['label'] }}@if ($column['required'])<span class="matrices-required">*</span>@endif
+                                                                    </th>
+                                                                @endforeach
+                                                                <th class="matrices-table-field__actions-col">Acciones</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            <template x-for="(row, rowIndex) in (rows[@js($key)] || [])" :key="rowIndex">
+                                                                <tr>
+                                                                    @foreach ($tableColumns as $column)
+                                                                        <td>
+                                                                            <input
+                                                                                type="{{ $column['type'] === 'number' ? 'number' : ($column['type'] === 'date' ? 'date' : 'text') }}"
+                                                                                class="form-input"
+                                                                                :name="`values[{{ $key }}][${rowIndex}][{{ $column['key'] }}]`"
+                                                                                x-model="row[@js($column['key'])]"
+                                                                                maxlength="160"
+                                                                                @if ($column['required']) required @endif
+                                                                            >
+                                                                        </td>
+                                                                    @endforeach
+                                                                    <td class="matrices-table-field__actions-col">
+                                                                        <button type="button" class="cursos-catalogo-page__icon-btn cursos-catalogo-page__icon-btn--danger" title="Quitar fila" aria-label="Quitar fila" @click="removeRow(@js($key), rowIndex)" x-show="(rows[@js($key)] || []).length > {{ max(1, $minRows) }}">
+                                                                            <x-lucide-x width="16" height="16" aria-hidden="true" />
+                                                                        </button>
+                                                                    </td>
+                                                                </tr>
+                                                            </template>
+                                                        </tbody>
+                                                    </table>
+
+                                                    <div class="matrices-table-field__foot">
+                                                        <button type="button" class="btn btn--secondary btn--sm" @click="addRow(@js($key))" x-show="(rows[@js($key)] || []).length < {{ $maxRows }}">
+                                                            <x-lucide-plus width="14" height="14" aria-hidden="true" />
+                                                            Agregar fila
+                                                        </button>
+                                                        <span class="matrices-muted" x-text="`${(rows[@js($key)] || []).length} fila(s) · máximo {{ $maxRows }}`"></span>
+                                                    </div>
+                                                </div>
+                                                @break
+
                                             @default
                                                 <label class="form-label" for="field-{{ $key }}">
                                                     {{ $field->label }}@if ($field->required)<span class="matrices-required">*</span>@endif
@@ -288,10 +423,20 @@
                                                     class="form-input @error('values.'.$key) form-input--error @enderror"
                                                     name="{{ $name }}"
                                                     value="{{ $current }}"
-                                                    maxlength="500"
+                                                    maxlength="{{ (int) ($field->ruleSet()['max_length'] ?? 500) }}"
                                                     placeholder="{{ $field->placeholder }}"
+                                                    x-model="values[@js($key)]"
+                                                    @if ($lookupKey === $key) @blur="lookup()" @endif
                                                     @if ($field->required) required @endif
                                                 >
+                                                @if ($lookupKey === $key)
+                                                    <p class="matrices-help">
+                                                        <span x-show="lookupState === 'loading'">Consultando la Ficha…</span>
+                                                        <span x-show="lookupState === 'done'" x-text="lookupMessage" x-cloak></span>
+                                                        <span x-show="lookupState === 'empty' || lookupState === 'error'" x-text="lookupMessage" class="matrices-help--danger" x-cloak></span>
+                                                        <span x-show="lookupState === 'idle'">Al escribir la cédula se completan los datos de la Ficha.</span>
+                                                    </p>
+                                                @endif
                                         @endswitch
 
                                         @if ($field->help && $field->type !== 'file')
@@ -307,6 +452,8 @@
                                         @error('signature_canvas.'.$key)
                                             <p class="matrices-error">{{ $message }}</p>
                                         @enderror
+                                        </div>
+                                        </template>
                                     </div>
                                 @endforeach
                             </div>
@@ -315,16 +462,21 @@
                 @endforeach
 
                 <div class="matrices-form__actions">
-                    <a href="{{ $isEdit
-                        ? route('matrices.submissions.show', ['module' => $module, 'matrix' => $matrix->id, 'submission' => $submission->id])
-                        : route('matrices.submissions.index', ['module' => $module, 'matrix' => $matrix->id]) }}" class="btn btn--secondary">
-                        Cancelar
+                    <a href="{{ $isPreview
+                        ? route('matrices.edit', ['module' => $module, 'matrix' => $matrix->id])
+                        : ($isEdit
+                            ? route('matrices.submissions.show', ['module' => $module, 'matrix' => $matrix->id, 'submission' => $submission->id])
+                            : route('matrices.submissions.index', ['module' => $module, 'matrix' => $matrix->id])) }}" class="btn btn--secondary">
+                        {{ $isPreview ? 'Cerrar vista previa' : 'Cancelar' }}
                     </a>
-                    <button type="submit" class="btn btn--primary">
-                        {{ $isEdit ? 'Guardar cambios' : 'Guardar registro' }}
-                    </button>
+                    @unless ($isPreview)
+                        <button type="submit" class="btn btn--primary">
+                            {{ $isEdit ? 'Guardar cambios' : 'Guardar registro' }}
+                        </button>
+                    @endunless
                 </div>
             </form>
+            </div>
 
             @if ($isEdit)
                 @foreach ($attachments->flatten() as $attachment)

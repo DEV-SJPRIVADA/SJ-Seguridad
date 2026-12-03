@@ -69,8 +69,23 @@ class MatrixSubmissionValue extends Model
                 fn ($value): string => $this->optionLabel((string) $value),
                 is_array($this->value_json) ? $this->value_json : []
             )),
+            MatrixField::TYPE_TABLE => $this->tableSummary(),
             default => (string) ($this->value_text ?? ''),
         };
+    }
+
+    /**
+     * Resumen de un campo tabla en listado/detalle: conteo de filas.
+     */
+    public function tableSummary(): string
+    {
+        $rows = is_array($this->value_json) ? $this->value_json : [];
+
+        if ($rows === []) {
+            return '';
+        }
+
+        return count($rows).' fila(s)';
     }
 
     public function optionLabel(string $key): string

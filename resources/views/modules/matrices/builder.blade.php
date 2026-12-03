@@ -16,6 +16,7 @@
             'checkbox' => 'check-square',
             'file' => 'paperclip',
             'signature' => 'pen-tool',
+            'table' => 'table',
         ];
 
         $typeHints = [
@@ -29,6 +30,7 @@
             'checkbox' => 'Varias opciones',
             'file' => 'Adjuntar archivos',
             'signature' => 'Firma digital',
+            'table' => 'Filas repetibles',
         ];
 
         $canPublish = $matrix !== null && ($matrix->isDraft() || $hasDraft);
@@ -42,6 +44,8 @@
             typeIcons: @js($typeIcons),
             matrixName: @js(old('name', $matrix?->name ?? '')),
             isPublished: @js($isPublished ?? false),
+            maxTableFields: @js($maxTableFields ?? 20),
+            fichaAttributes: @js($fichaAttributes ?? []),
         })"
     >
         <div class="app-container">
@@ -88,6 +92,13 @@
                     <a href="{{ $matrix ? route('matrices.submissions.index', ['module' => $module, 'matrix' => $matrix->id]) : route('matrices.index', ['module' => $module]) }}" class="btn btn--secondary btn--sm">
                         Cancelar
                     </a>
+
+                    @if ($matrix)
+                        <a href="{{ route('matrices.preview', ['module' => $module, 'matrix' => $matrix->id]) }}" target="_blank" rel="noopener" class="btn btn--secondary btn--sm" title="Ver el formulario como lo verá quien lo diligencia">
+                            <x-lucide-eye width="16" height="16" aria-hidden="true" />
+                            Vista previa
+                        </a>
+                    @endif
 
                     @if ($canPublish)
                         <form method="POST" action="{{ route('matrices.publish', ['module' => $module, 'matrix' => $matrix->id]) }}" onsubmit="return confirm('¿Publicar la matriz? Los usuarios verán esta versión del formulario.');">
@@ -248,6 +259,13 @@
                                     <span class="matrices-builder__list-count" x-text="`${fields.length} campo(s)`"></span>
                                 </div>
 
+                                {{-- Secciones ya usadas: se ofrecen como sugerencia en cada campo --}}
+                                <datalist id="matrix-sections">
+                                    <template x-for="name in sections" :key="name">
+                                        <option :value="name"></option>
+                                    </template>
+                                </datalist>
+
                                 <div class="matrices-builder__list">
                                     <template x-for="(field, index) in fields" :key="field._uid">
                                         <article
@@ -303,12 +321,7 @@
                                                         <div class="form-field matrices-form-grid__col--6">
                                                             <label class="form-label">Nombre del campo <span class="matrices-required">*</span></label>
                                                             <input type="text" class="form-input" maxlength="160" x-model="field.label" @input="field._touched = true" placeholder="Ej. Fecha de inspección">
-                                                        </div>
-
-                                                        <div class="form-field matrices-form-grid__col--6">
-                                                            <label class="form-label">Sección</label>
-                                                            <input type="text" class="form-input" maxlength="120" x-model="field.section" placeholder="Agrupa campos (opcional)">
-                                                            <p class="matrices-help">Los campos con la misma sección se agrupan bajo un título.</p>
+                                                            <p class="matrices-help matrices-help--danger" x-show="isDuplicateLabel(field)" x-cloak>Este nombre ya lo usa otro campo.</p>
                                                         </div>
 
                                                         <div class="form-field matrices-form-grid__col--12">
@@ -335,9 +348,84 @@
                                                             <input type="text" class="form-input" maxlength="255" x-model="field.help" placeholder="Instrucción breve para quien diligencia">
                                                         </div>
 
-                                                        <div class="form-field matrices-form-grid__col--6" x-show="field.type !== 'file' && field.type !== 'signature'">
+                                                        <div class="form-field matrices-form-grid__col--6" x-show="field.type !== 'file' && field.type !== 'signature' && field.type !== 'table'">
                                                             <label class="form-label">Placeholder</label>
                                                             <input type="text" class="form-input" maxlength="160" x-model="field.placeholder" placeholder="Texto de ejemplo">
+                                                        </div>
+
+                                                        {{-- Valor inicial: texto fijo o un dato del sistema (fecha de hoy, nombre del usuario) --}}
+                                                        <div class="form-field matrices-form-grid__col--6" x-show="['text', 'textarea', 'number', 'currency', 'date'].includes(field.type)">
+                                                            <label class="form-label">Valor inicial</label>
+                                                            <input type="text" class="form-input" maxlength="160" x-model="field.default_value" :placeholder="field.type === 'date' ? 'AAAA-MM-DD o today' : 'Vacío por defecto'">
+                                                            <p class="matrices-help">Déjalo vacío para que se diligencie. Usa <code>today</code> (fecha de hoy) o <code>current_user_name</code> (nombre de quien registra).</p>
+                                                        </div>
+
+                                                        {{-- Sección reutilizable: escribe una nueva o elige una existente --}}
+                                                        <div class="form-field matrices-form-grid__col--6">
+                                                            <label class="form-label">Sección</label>
+                                                            <input type="text" class="form-input" maxlength="120" x-model="field.section" list="matrix-sections" placeholder="Agrupa campos (opcional)">
+                                                            <p class="matrices-help">Los campos con la misma sección se agrupan bajo un título.</p>
+                                                        </div>
+
+                                                        {{-- Origen del dato: escrito a mano o consultado desde la Ficha --}}
+                                                        <div class="form-field matrices-form-grid__col--6" x-show="supportsLookup(field.type)" x-cloak>
+                                                            <label class="form-label">Origen del dato</label>
+                                                            <div class="matrices-segmented">
+                                                                <button type="button" class="matrices-segmented__btn" :class="{ 'is-active': field.lookup_role === '' }" @click="field.lookup_role = ''; field.lookup_attribute = ''">
+                                                                    Manual
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    class="matrices-segmented__btn"
+                                                                    :class="{ 'is-active': field.lookup_role === 'key' }"
+                                                                    :disabled="lookupKeyTaken(index)"
+                                                                    :title="lookupKeyTaken(index) ? 'Ya hay otro campo marcado como llave de consulta' : 'Este campo dispara la consulta'"
+                                                                    @click="field.lookup_role = 'key'; field.lookup_attribute = 'document_number'"
+                                                                >
+                                                                    Llave (cédula)
+                                                                </button>
+                                                                <button type="button" class="matrices-segmented__btn" :class="{ 'is-active': field.lookup_role === 'fill' }" @click="field.lookup_role = 'fill'">
+                                                                    Desde Ficha
+                                                                </button>
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="form-field matrices-form-grid__col--6" x-show="field.lookup_role === 'fill'" x-cloak>
+                                                            <label class="form-label">Dato de la Ficha</label>
+                                                            <select class="form-input" x-model="field.lookup_attribute">
+                                                                <template x-for="(label, key) in fichaAttributes" :key="key">
+                                                                    <option :value="key" x-text="label"></option>
+                                                                </template>
+                                                            </select>
+                                                            <p class="matrices-help">Se copia al registro al guardar; si la Ficha cambia después, el registro conserva el valor.</p>
+                                                        </div>
+
+                                                        {{-- Visibilidad condicional: una sola condición por campo --}}
+                                                        <div class="form-field matrices-form-grid__col--12" x-show="conditionCandidates(index).length > 0" x-cloak>
+                                                            <label class="form-label">Mostrar solo si</label>
+                                                            <div class="matrices-condition">
+                                                                <select class="form-input" x-model="field.show_when.field_key">
+                                                                    <option value="">Siempre visible</option>
+                                                                    <template x-for="candidate in conditionCandidates(index)" :key="candidate.key">
+                                                                        <option :value="candidate.key" x-text="candidate.label"></option>
+                                                                    </template>
+                                                                </select>
+                                                                <select class="form-input" x-model="field.show_when.operator" x-show="field.show_when.field_key !== ''">
+                                                                    <option value="equals">es igual a</option>
+                                                                    <option value="not_equals">es distinto de</option>
+                                                                    <option value="empty">está vacío</option>
+                                                                    <option value="not_empty">tiene valor</option>
+                                                                </select>
+                                                                <input
+                                                                    type="text"
+                                                                    class="form-input"
+                                                                    maxlength="160"
+                                                                    placeholder="Valor esperado"
+                                                                    x-model="field.show_when.value"
+                                                                    x-show="field.show_when.field_key !== '' && (field.show_when.operator === 'equals' || field.show_when.operator === 'not_equals')"
+                                                                >
+                                                            </div>
+                                                            <p class="matrices-help">Si la condición no se cumple, el campo se oculta y no se guarda su valor.</p>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -374,10 +462,16 @@
                                                                     <span>Campo obligatorio</span>
                                                                 </label>
                                                                 <label class="matrices-check">
-                                                                    <input type="checkbox" x-model="field.show_in_table" :disabled="field.type === 'file' || field.type === 'signature'">
-                                                                    <span>Mostrar como columna en el listado (máx. 6)</span>
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        :checked="field.show_in_table"
+                                                                        :disabled="field.type === 'file' || field.type === 'signature' || field.type === 'table' || (! field.show_in_table && tableColumnsLeft === 0)"
+                                                                        @change="toggleTableColumn(field)"
+                                                                    >
+                                                                    <span>Mostrar como columna en el listado</span>
+                                                                    <span class="matrices-checks__hint" x-text="`(${tableColumnCount}/${maxTableFields})`"></span>
                                                                 </label>
-                                                                <label class="matrices-check" x-show="isOptionType(field.type)">
+                                                                <label class="matrices-check" x-show="isOptionType(field.type) || ['text', 'number', 'currency', 'date'].includes(field.type)">
                                                                     <input type="checkbox" x-model="field.filterable">
                                                                     <span>Permitir filtrar por este campo</span>
                                                                 </label>
@@ -385,7 +479,79 @@
                                                                     <input type="checkbox" x-model="field.preserve_case">
                                                                     <span>Conservar mayúsculas y minúsculas (no forzar MAYÚSCULAS)</span>
                                                                 </label>
+                                                                <label class="matrices-check" x-show="['text', 'number', 'date'].includes(field.type)" x-cloak>
+                                                                    <input type="checkbox" x-model="field.unique_in_matrix">
+                                                                    <span>Valor único en la matriz (por ejemplo, la cédula no se repite)</span>
+                                                                </label>
                                                             </div>
+                                                            <p class="matrices-help matrices-help--danger" x-show="tableColumnsLeft === 0" x-cloak>Alcanzaste el máximo de columnas del listado. Desmarca una para elegir otra.</p>
+                                                        </div>
+
+                                                        {{-- Límites numéricos / largo y extensiones: solo aplican al tipo elegido --}}
+                                                        <div class="form-field matrices-form-grid__col--12" x-show="['text', 'textarea', 'number', 'currency', 'file'].includes(field.type)" x-cloak>
+                                                            <div class="matrices-rule-grid">
+                                                                <div class="form-field" x-show="['number', 'currency'].includes(field.type)">
+                                                                    <label class="form-label">Valor mínimo</label>
+                                                                    <input type="number" class="form-input" step="any" x-model="field.min" placeholder="Sin mínimo">
+                                                                </div>
+                                                                <div class="form-field" x-show="['number', 'currency'].includes(field.type)">
+                                                                    <label class="form-label">Valor máximo</label>
+                                                                    <input type="number" class="form-input" step="any" x-model="field.max" placeholder="Sin máximo">
+                                                                </div>
+                                                                <div class="form-field" x-show="field.type === 'text' || field.type === 'textarea'">
+                                                                    <label class="form-label">Largo máximo</label>
+                                                                    <input type="number" class="form-input" min="1" :max="field.type === 'textarea' ? 5000 : 500" x-model="field.max_length" :placeholder="field.type === 'textarea' ? '5000 por defecto' : '500 por defecto'">
+                                                                </div>
+                                                                <div class="form-field" x-show="field.type === 'file'">
+                                                                    <label class="form-label">Tipos permitidos</label>
+                                                                    <input type="text" class="form-input" x-model="field.allowed_extensions" placeholder="pdf, jpg, png">
+                                                                    <p class="matrices-help">Separados por coma. Vacío = los tipos que ya admite el módulo.</p>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {{-- Columnas del campo tabla: encabezados de cada fila repetible --}}
+                                                <div class="matrices-options" x-show="isTableType(field.type)" x-cloak>
+                                                    <div class="matrices-options__head">
+                                                        <div>
+                                                            <span class="matrices-options__title">Columnas de la tabla</span>
+                                                            <p class="matrices-help">Cada columna es un encabezado de las filas que se repetirán al diligenciar.</p>
+                                                        </div>
+                                                        <button type="button" class="btn btn--secondary btn--sm" @click="addTableColumn(index)">
+                                                            <x-lucide-plus width="14" height="14" aria-hidden="true" />
+                                                            Agregar columna
+                                                        </button>
+                                                    </div>
+
+                                                    <template x-for="(column, columnIndex) in field.table_columns" :key="columnIndex">
+                                                        <div class="matrices-options__row matrices-options__row--table">
+                                                            <input type="text" class="form-input" maxlength="120" x-model="column.label" placeholder="Nombre de la columna">
+                                                            <select class="form-input" x-model="column.type">
+                                                                <option value="text">Texto</option>
+                                                                <option value="number">Número</option>
+                                                                <option value="date">Fecha</option>
+                                                                <option value="select">Selección</option>
+                                                            </select>
+                                                            <label class="matrices-check">
+                                                                <input type="checkbox" x-model="column.required">
+                                                                <span>Obligatoria</span>
+                                                            </label>
+                                                            <button type="button" class="cursos-catalogo-page__icon-btn cursos-catalogo-page__icon-btn--danger" title="Quitar" aria-label="Quitar columna" @click="removeTableColumn(index, columnIndex)" :disabled="field.table_columns.length <= 1">
+                                                                <x-lucide-x width="16" height="16" aria-hidden="true" />
+                                                            </button>
+                                                        </div>
+                                                    </template>
+
+                                                    <div class="matrices-rule-grid">
+                                                        <div class="form-field">
+                                                            <label class="form-label">Mínimo de filas</label>
+                                                            <input type="number" class="form-input" min="0" max="100" x-model="field.min_rows">
+                                                        </div>
+                                                        <div class="form-field">
+                                                            <label class="form-label">Máximo de filas</label>
+                                                            <input type="number" class="form-input" min="1" max="100" x-model="field.max_rows">
                                                         </div>
                                                     </div>
                                                 </div>
@@ -463,7 +629,7 @@
                                     </div>
                                     <div>
                                         <dt>En el listado</dt>
-                                        <dd x-text="fields.filter((field) => field.show_in_table).length"></dd>
+                                        <dd x-text="`${tableColumnCount}/${maxTableFields}`"></dd>
                                     </div>
                                 </dl>
 
@@ -479,6 +645,12 @@
                                             <x-lucide-check width="12" height="12" />
                                         </span>
                                         <span x-text="unnamedFields > 0 ? `${unnamedFields} campo(s) sin nombre` : 'Todos los campos tienen nombre'"></span>
+                                    </li>
+                                    <li :class="{ 'is-done': duplicatedLabels.length === 0 }">
+                                        <span class="matrices-builder__check" aria-hidden="true">
+                                            <x-lucide-check width="12" height="12" />
+                                        </span>
+                                        <span x-text="duplicatedLabels.length > 0 ? 'Hay nombres de campo repetidos' : 'Nombres de campo únicos'"></span>
                                     </li>
                                 </ul>
 

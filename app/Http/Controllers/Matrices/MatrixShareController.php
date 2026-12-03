@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Matrices\Concerns\BuildsMatrixTabs;
 use App\Http\Controllers\Matrices\Concerns\ResolvesMatrixContext;
 use App\Http\Requests\Matrices\ShareMatrixRequest;
+use App\Mail\MatrixSharedNotification;
 use App\Models\Matrices\Matrix;
 use App\Models\Matrices\MatrixAreaAccess;
 use App\Models\Matrices\MatrixUserAccess;
@@ -13,6 +14,7 @@ use App\Services\Matrices\MatrixAuditService;
 use App\Services\Matrices\MatrixListingService;
 use App\Services\Matrices\MatrixShareService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\View\View;
 
 class MatrixShareController extends Controller
@@ -74,6 +76,22 @@ class MatrixShareController extends Controller
         }
 
         $grant = $this->share->upsertUser($matrix, $data, $user);
+
+        // Aviso por correo solo al crear el otorgamiento: re-guardar permisos no
+        // debe reenviar el correo ni generar ruido.
+        if ($grant->wasRecentlyCreated && $grant->user !== null && filled($grant->user->email)) {
+            Mail::to($grant->user->email)->queue(new MatrixSharedNotification(
+                matrix: $matrix,
+                recipient: $grant->user,
+                sharedBy: (string) $user->name,
+                module: $module,
+            ));
+
+            $this->audit->matrix('share', 'matrix_shared_user_notified', $matrix, [
+                'user_id' => $grant->user_id,
+            ]);
+        }
+
         $this->audit->matrix('share', 'matrix_shared_user', $matrix, [
             'user_id' => $grant->user_id,
             'can_register' => $grant->can_register,
