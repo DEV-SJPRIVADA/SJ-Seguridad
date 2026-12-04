@@ -232,6 +232,19 @@
                                                 value="0"
                                             >
                                         </div>
+                                        @if ($catalog['hasGroup'])
+                                            {{-- Grupo del centro de trabajo (catálogo de Grupos). --}}
+                                            <div class="form-field ficha-empleados-catalogs-page__group-field">
+                                                <label class="form-label" for="group_new_{{ $catalog['key'] }}">Grupo</label>
+                                                <x-searchable-select
+                                                    id="group_new_{{ $catalog['key'] }}"
+                                                    name="commercial_client_group_id"
+                                                    :options="$catalog['groupOptions']"
+                                                    placeholder="Sin grupo"
+                                                    searchPlaceholder="Buscar grupo…"
+                                                />
+                                            </div>
+                                        @endif
                                         <div class="ficha-empleados-catalogs-page__create-actions">
                                             <label class="ficha-empleados-catalogs-page__active-check">
                                                 <input type="checkbox" name="is_active" value="1" class="form-check" checked>
@@ -255,6 +268,10 @@
                                             <tr>
                                                 <th>{{ $catalog['columnLabels']['code'] }}</th>
                                                 <th>{{ $catalog['columnLabels']['name'] }}</th>
+                                                @if ($catalog['hasGroup'])
+                                                    {{-- Solo el catálogo de centros de trabajo se clasifica por Grupo. --}}
+                                                    <th style="width:130px;">Grupo</th>
+                                                @endif
                                                 <th style="width:80px;">Orden</th>
                                                 <th style="width:100px;">Estado</th>
                                                 <th style="width:180px;">Acciones</th>
@@ -265,6 +282,15 @@
                                                 <tr>
                                                     <td><code>{{ $item->code }}</code></td>
                                                     <td>{{ $item->name }}</td>
+                                                    @if ($catalog['hasGroup'])
+                                                        <td>
+                                                            @if ($item->group)
+                                                                <span class="status-pill status-pill--muted">{{ $item->group->name }}</span>
+                                                            @else
+                                                                —
+                                                            @endif
+                                                        </td>
+                                                    @endif
                                                     <td>{{ $item->sort_order ?? 0 }}</td>
                                                     <td>
                                                         <span class="status-pill {{ $item->is_active ? 'status-pill--success' : 'status-pill--muted' }}">
@@ -283,6 +309,8 @@
                                                                 data-name="{{ $item->name }}"
                                                                 data-active="{{ $item->is_active ? '1' : '0' }}"
                                                                 data-sort="{{ $item->sort_order ?? 0 }}"
+                                                                data-group="{{ $item->commercial_client_group_id ?? '' }}"
+                                                                data-has-group="{{ $catalog['hasGroup'] ? '1' : '0' }}"
                                                                 data-code-label="{{ $catalog['columnLabels']['code'] }}"
                                                                 data-name-label="{{ $catalog['columnLabels']['name'] }}"
                                                                 data-update-url="{{ route('gestion-humana.ficha-empleados.catalogs.update', ['type' => $catalog['key'], 'item' => $item->id]) }}"
@@ -312,7 +340,7 @@
                                                 </tr>
                                             @empty
                                                 <tr>
-                                                    <td colspan="5" class="text-muted">Sin registros en este catálogo.</td>
+                                                    <td colspan="{{ $catalog['hasGroup'] ? 6 : 5 }}" class="text-muted">Sin registros en este catálogo.</td>
                                                 </tr>
                                             @endforelse
                                         </tbody>
@@ -375,6 +403,20 @@
                             <label class="form-label" for="ficha-catalog-edit-sort">Orden</label>
                             <input id="ficha-catalog-edit-sort" name="sort_order" type="number" min="0" max="9999" class="form-input">
                         </div>
+                        {{-- Grupo: solo visible cuando el catálogo es Centro de trabajo. --}}
+                        <div class="form-field" id="ficha-catalog-edit-group-wrap" hidden>
+                            <label class="form-label" for="ficha-catalog-edit-group">Grupo</label>
+                            @php
+                                $editGroupOptions = collect($catalogs)->firstWhere('hasGroup', true)['groupOptions'] ?? [];
+                            @endphp
+                            <x-searchable-select
+                                id="ficha-catalog-edit-group"
+                                name="commercial_client_group_id"
+                                :options="$editGroupOptions"
+                                placeholder="Sin grupo"
+                                searchPlaceholder="Buscar grupo…"
+                            />
+                        </div>
                         <label class="ficha-empleados-catalogs-page__modal-active" for="ficha-catalog-edit-active">
                             <input type="checkbox" id="ficha-catalog-edit-active" name="is_active" value="1" class="form-check">
                             <span>
@@ -425,6 +467,8 @@
             var editName = document.getElementById('ficha-catalog-edit-name');
             var editSort = document.getElementById('ficha-catalog-edit-sort');
             var editActive = document.getElementById('ficha-catalog-edit-active');
+            var editGroupWrap = document.getElementById('ficha-catalog-edit-group-wrap');
+            var editGroup = document.getElementById('ficha-catalog-edit-group');
 
             function catalogQueryKey() {
                 var fromQuery = new URLSearchParams(window.location.search).get('catalog');
@@ -475,6 +519,20 @@
                 modal.hidden = true;
             }
 
+            // Asigna el valor al searchable-select (su estado vive en Alpine, no en el DOM).
+            function setSearchableValue(inputId, value) {
+                var input = document.getElementById(inputId);
+                if (!input || !window.Alpine) {
+                    return;
+                }
+
+                var wrap = input.closest('.searchable-select-wrap');
+                var data = wrap ? window.Alpine.$data(wrap) : null;
+                if (data) {
+                    data.value = value === null || value === undefined ? '' : String(value);
+                }
+            }
+
             document.querySelectorAll('[data-catalog-key]').forEach(function (button) {
                 button.addEventListener('click', function () {
                     showSection(button.getAttribute('data-catalog-key'));
@@ -496,6 +554,16 @@
                     editName.value = button.getAttribute('data-name') || '';
                     editSort.value = button.getAttribute('data-sort') || '0';
                     editActive.checked = button.getAttribute('data-active') === '1';
+
+                    // El grupo solo aplica y se muestra en el catálogo de centros de trabajo.
+                    var hasGroup = button.getAttribute('data-has-group') === '1';
+                    if (editGroupWrap) {
+                        editGroupWrap.hidden = !hasGroup;
+                    }
+                    if (editGroup) {
+                        setSearchableValue('ficha-catalog-edit-group', hasGroup ? (button.getAttribute('data-group') || '') : '');
+                    }
+
                     editForm.action = button.getAttribute('data-update-url') || '';
                     var codeLabel = document.getElementById('ficha-modal-code-label');
                     var nameLabel = document.getElementById('ficha-modal-name-label');

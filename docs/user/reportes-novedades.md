@@ -78,6 +78,9 @@ Cuando se desvincula un empleado (desde Ficha o desde Desvinculaciones masivas),
 
 | Version | Fecha | Autor | Descripcion del cambio |
 | --- | --- | --- | --- |
+| 1.19 | 2026-12-04 | Agent | Incapacidades: en el modal de alta y edición, **Cargo** y **Centro de trabajo** ahora son listas desplegables con búsqueda, tomadas de los catálogos de Ficha empleados (Cargo y Centro de trabajo). Al buscar la cédula se precargan solos; si el registro trae un valor que ya no está en el catálogo, se conserva y se muestra igual. |
+| 1.19.1 | 2026-12-04 | Agent | Corrección: el desplegable de **Cargo** mostraba un solo valor porque el catálogo tiene nombres repetidos (GUARDA / GUARDA SJ). Ahora se muestra cada cargo una sola vez. |
+| 1.18 | 2026-12-04 | Agent | Incapacidades: **Destino** pasa a llamarse **Centro de trabajo** y se agrega la columna **Grupo**, que se toma del catálogo Centro de trabajo (Ficha empleados → Catálogos). Se muestra `—` si el centro no está en el catálogo o no tiene grupo asignado. Se actualiza sola si cambia el grupo del centro. |
 | 1.17 | 2026-12-01 | Agent | Las cuatro hojas: el **buscador de la tabla** (cédula o nombre) vuelve a acotar el listado y se combina con los filtros del panel. |
 | 1.16 | 2026-11-18 | Agent | Incapacidades: la columna del listado muestra **Obs. devolución** (`observacion_devolucion`) en lugar de **Observaciones**. |
 | 1.15 | 2026-11-17 | Agent | Incapacidades: columna **Observaciones** en el listado, después de **Extemporánea** (ordenable). |

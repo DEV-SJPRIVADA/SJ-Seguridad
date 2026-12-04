@@ -200,7 +200,9 @@
             x-ref="optionsList"
             role="listbox"
         >
-            <template x-for="(opt, index) in filteredOptions" :key="opt.value">
+            {{-- La clave incluye el índice: si el catálogo trae dos opciones con el mismo
+                 value (p. ej. cargos duplicados por nombre), Alpine no colapsa la lista. --}}
+            <template x-for="(opt, index) in filteredOptions" :key="index + '::' + opt.value">
                 <li
                     class="searchable-select__option"
                     :class="{

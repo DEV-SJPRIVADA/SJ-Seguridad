@@ -12,6 +12,7 @@ use App\Services\GestionHumana\EmployeeFichaCatalogService;
 use App\Traits\HasFichaEmpleadosTabs;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 
 class FichaEmpleadosCatalogController extends Controller
 {
@@ -52,6 +53,7 @@ class FichaEmpleadosCatalogController extends Controller
             'catalog_type' => $type,
             'code' => $request->string('code')->toString(),
             'name' => $request->string('name')->toString(),
+            'commercial_client_group_id' => $this->groupFromRequest($request, $type),
             'is_active' => $request->boolean('is_active', true),
             'sort_order' => (int) ($request->input('sort_order') ?? 0),
         ]);
@@ -70,6 +72,7 @@ class FichaEmpleadosCatalogController extends Controller
         $item->update([
             'code' => $request->string('code')->toString(),
             'name' => $request->string('name')->toString(),
+            'commercial_client_group_id' => $this->groupFromRequest($request, $type),
             'is_active' => $request->boolean('is_active'),
             'sort_order' => (int) ($request->input('sort_order') ?? $item->sort_order ?? 0),
         ]);
@@ -95,5 +98,19 @@ class FichaEmpleadosCatalogController extends Controller
     private function authorizeManage(): void
     {
         abort_unless($this->fichaEmpleadosAccess->canManage(auth()->user()), 403);
+    }
+
+    /**
+     * Grupo enviado desde el formulario: solo aplica al catálogo de centros de trabajo.
+     */
+    private function groupFromRequest(Request $request, string $type): ?int
+    {
+        if ($type !== PayrollCatalogItem::TYPE_WORK_CENTER) {
+            return null;
+        }
+
+        $value = $request->input('commercial_client_group_id');
+
+        return $value === null || $value === '' ? null : (int) $value;
     }
 }

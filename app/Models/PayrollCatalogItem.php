@@ -4,13 +4,20 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PayrollCatalogItem extends Model
 {
+    /**
+     * Tipo de catálogo al que aplica la clasificación por Grupo.
+     */
+    public const TYPE_WORK_CENTER = 'work_center';
+
     protected $fillable = [
         'catalog_type',
         'code',
         'name',
+        'commercial_client_group_id',
         'is_active',
         'sort_order',
     ];
@@ -19,7 +26,16 @@ class PayrollCatalogItem extends Model
     {
         return [
             'is_active' => 'boolean',
+            'commercial_client_group_id' => 'integer',
         ];
+    }
+
+    /**
+     * Grupo del centro de trabajo (solo aplica al tipo `work_center`).
+     */
+    public function group(): BelongsTo
+    {
+        return $this->belongsTo(CommercialClientGroup::class, 'commercial_client_group_id');
     }
 
     public function scopeOfType(Builder $query, string $type): Builder

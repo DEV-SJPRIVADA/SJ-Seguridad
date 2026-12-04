@@ -96,7 +96,8 @@
                                     <th>Cédula</th>
                                     <th>Nombre</th>
                                     <th>Cargo</th>
-                                    <th>Destino</th>
+                                    <th>Centro de trabajo</th>
+                                    <th>Grupo</th>
                                     <th>Tipo</th>
                                     <th>Días</th>
                                     <th>Inicio</th>
@@ -151,6 +152,8 @@
                                     'prefix' => 'create',
                                     'mode' => 'create',
                                     'tipoOptions' => $tipoOptions,
+                                    'cargoOptions' => $cargoOptions,
+                                    'workCenterOptions' => $workCenterOptions,
                                     'canEditGh' => true,
                                     'canReviewNomina' => false,
                                     'showNomina' => false,
@@ -221,6 +224,8 @@
                             'prefix' => 'edit',
                             'mode' => 'edit',
                             'tipoOptions' => $tipoOptions,
+                            'cargoOptions' => $cargoOptions,
+                            'workCenterOptions' => $workCenterOptions,
                             'canEditGh' => $canEdit,
                             'canReviewNomina' => $canReview && ! $canEdit,
                             'showNomina' => true,
@@ -493,6 +498,8 @@
                         window.dispatchEvent(new CustomEvent('open-modal', { detail: 'rn-incapacidad-nuevo' }));
                         this.$nextTick(() => {
                             this.setSearchableValue('create_tipo_incapacidad', '');
+                            this.setSearchableValue('create_cargo', '');
+                            this.setSearchableValue('create_destino', '');
                             document.getElementById('create_document_number')?.focus();
                         });
                     },
@@ -531,6 +538,8 @@
                         window.dispatchEvent(new CustomEvent('open-modal', { detail: 'rn-incapacidad-editar' }));
                         this.$nextTick(() => {
                             this.setSearchableValue('edit_tipo_incapacidad', row.tipo_incapacidad || '');
+                            this.setSearchableValue('edit_cargo', row.cargo || '');
+                            this.setSearchableValue('edit_destino', row.destino || '');
                         });
                     },
                     setSearchableValue(id, value) {
@@ -542,7 +551,17 @@
                         if (! wrap) {
                             return;
                         }
-                        window.Alpine.$data(wrap).value = value !== undefined && value !== null ? String(value) : '';
+                        const data = window.Alpine.$data(wrap);
+                        const normalized = value !== undefined && value !== null ? String(value) : '';
+
+                        // Un valor que no exista en las opciones (p. ej. catálogo editado
+                        // después del registro) se agrega para que el label no quede vacío.
+                        if (normalized !== '' && Array.isArray(data.options)
+                            && ! data.options.some((opt) => String(opt.value) === normalized)) {
+                            data.options = [{ value: normalized, label: normalized }, ...data.options];
+                        }
+
+                        data.value = normalized;
                     },
                     async lookupCedula() {
                         const cedula = (this.form.document_number || '').trim();
@@ -568,6 +587,9 @@
                                 this.form.employee_name = data.employee_name || '';
                                 this.form.cargo = data.cargo || '';
                                 this.form.destino = data.destino || '';
+                                // Cargo y centro de trabajo son searchable-select: se sincroniza su estado.
+                                this.setSearchableValue('create_cargo', this.form.cargo);
+                                this.setSearchableValue('create_destino', this.form.destino);
                                 this.lookupOk = true;
                                 this.lookupMessage = 'Datos precargados desde Ficha.';
                             } else {
@@ -858,10 +880,10 @@
                     lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
                     pageLength: 25,
                     responsive: false,
-                    order: [[6, 'desc']],
+                    order: [[7, 'desc']],
                     columnDefs: [
-                        { targets: [9], orderable: false, searchable: false },
-                        { targets: [13], orderable: false, searchable: false },
+                        { targets: [10], orderable: false, searchable: false },
+                        { targets: [14], orderable: false, searchable: false },
                     ],
                 });
 

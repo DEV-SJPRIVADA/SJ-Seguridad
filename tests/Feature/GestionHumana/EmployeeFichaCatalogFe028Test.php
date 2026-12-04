@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\GestionHumana;
 
+use App\Models\CommercialClientGroup;
 use App\Models\PayrollCatalogItem;
+use App\Models\User;
 use App\Services\GestionHumana\EmployeeFichaCatalogService;
 use App\Services\GestionHumana\PayrollCatalogSeeder;
 use Database\Seeders\DatabaseSeeder;
@@ -18,6 +20,92 @@ class EmployeeFichaCatalogFe028Test extends TestCase
         parent::setUp();
 
         $this->seed(DatabaseSeeder::class);
+    }
+
+    public function test_work_center_catalog_accepts_and_persists_group(): void
+    {
+        $manager = User::factory()->create(['must_change_password' => false]);
+        $manager->givePermissionTo('ficha_empleados.manage');
+
+        $grupo = CommercialClientGroup::query()->where('name', 'GRUPO')->firstOrFail();
+        $externo = CommercialClientGroup::query()->where('name', 'EXTERNO')->firstOrFail();
+
+        // Alta de centro de trabajo con grupo.
+        $this->actingAs($manager)
+            ->post(route('gestion-humana.ficha-empleados.catalogs.store', ['type' => 'work_center']), [
+                'code' => 'WC-TEST',
+                'name' => 'CENTRO CON GRUPO',
+                'commercial_client_group_id' => $externo->id,
+                'is_active' => '1',
+                'sort_order' => 5,
+            ])
+            ->assertRedirect();
+
+        $item = PayrollCatalogItem::query()
+            ->where('catalog_type', 'work_center')
+            ->where('code', 'WC-TEST')
+            ->firstOrFail();
+
+        $this->assertSame($externo->id, $item->commercial_client_group_id);
+        $this->assertSame('EXTERNO', $item->group?->name);
+
+        // Edición: cambia de grupo.
+        $this->actingAs($manager)
+            ->patch(route('gestion-humana.ficha-empleados.catalogs.update', [
+                'type' => 'work_center',
+                'item' => $item->id,
+            ]), [
+                'code' => 'WC-TEST',
+                'name' => 'CENTRO CON GRUPO',
+                'commercial_client_group_id' => $grupo->id,
+                'is_active' => '1',
+                'sort_order' => 5,
+            ])
+            ->assertRedirect();
+
+        $this->assertSame($grupo->id, $item->fresh()->commercial_client_group_id);
+    }
+
+    public function test_non_work_center_catalog_ignores_group_field(): void
+    {
+        $manager = User::factory()->create(['must_change_password' => false]);
+        $manager->givePermissionTo('ficha_empleados.manage');
+
+        $externo = CommercialClientGroup::query()->where('name', 'EXTERNO')->firstOrFail();
+
+        // En EPS el campo no aplica: se ignora aunque venga en el request.
+        $this->actingAs($manager)
+            ->post(route('gestion-humana.ficha-empleados.catalogs.store', ['type' => 'eps']), [
+                'code' => 'EPS-TEST',
+                'name' => 'EPS DE PRUEBA',
+                'commercial_client_group_id' => $externo->id,
+                'is_active' => '1',
+                'sort_order' => 0,
+            ])
+            ->assertRedirect();
+
+        $eps = PayrollCatalogItem::query()
+            ->where('catalog_type', 'eps')
+            ->where('code', 'EPS-TEST')
+            ->firstOrFail();
+
+        $this->assertNull($eps->commercial_client_group_id);
+    }
+
+    public function test_catalogs_index_exposes_group_only_for_work_center(): void
+    {
+        $manager = User::factory()->create(['must_change_password' => false]);
+        $manager->givePermissionTo('ficha_empleados.manage');
+
+        $catalogs = app(EmployeeFichaCatalogService::class)->catalogsForAdmin();
+
+        $workCenter = collect($catalogs)->firstWhere('key', 'work_center');
+        $eps = collect($catalogs)->firstWhere('key', 'eps');
+
+        $this->assertTrue($workCenter['hasGroup']);
+        $this->assertArrayHasKey('GRUPO', array_flip(array_values($workCenter['groupOptions'])));
+        $this->assertFalse($eps['hasGroup']);
+        $this->assertSame([], $eps['groupOptions']);
     }
 
     public function test_document_type_defaults_include_ce_and_five_codes(): void

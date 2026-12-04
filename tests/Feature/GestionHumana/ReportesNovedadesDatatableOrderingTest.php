@@ -81,14 +81,14 @@ class ReportesNovedadesDatatableOrderingTest extends TestCase
         $this->assertStringContainsString('ZETA DOS', (string) $desc->json('data.0.1'));
 
         // "Dias entrega" es columna calculada: no debe romper, cae al orden por defecto.
-        $computed = $this->orderRequest($user, 'incapacidades', 9, 'asc');
+        $computed = $this->orderRequest($user, 'incapacidades', 10, 'asc');
         $this->assertSame(2, $computed->json('recordsFiltered'));
         $this->assertStringContainsString('ZETA DOS', (string) $computed->json('data.0.1'));
 
-        $extemporanea = $this->orderRequest($user, 'incapacidades', 10, 'desc');
+        $extemporanea = $this->orderRequest($user, 'incapacidades', 11, 'desc');
         $this->assertStringContainsString('ZETA DOS', (string) $extemporanea->json('data.0.1'));
-        $this->assertStringContainsString('Sí', (string) $extemporanea->json('data.0.10'));
-        $this->assertStringContainsString('No', (string) $extemporanea->json('data.1.10'));
+        $this->assertStringContainsString('Sí', (string) $extemporanea->json('data.0.11'));
+        $this->assertStringContainsString('No', (string) $extemporanea->json('data.1.11'));
     }
 
     public function test_retiros_datatable_orders_by_requested_column(): void

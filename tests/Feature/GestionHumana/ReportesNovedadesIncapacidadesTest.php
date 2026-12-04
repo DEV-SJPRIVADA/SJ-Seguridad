@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\GestionHumana;
 
+use App\Models\CommercialClientGroup;
+use App\Models\PayrollCatalogItem;
 use App\Models\ReportesNovedadesIncapacidad;
 use App\Models\User;
 use App\Support\PermissionCatalog;
@@ -295,8 +297,8 @@ class ReportesNovedadesIncapacidadesTest extends TestCase
             ->assertOk();
         $this->assertSame(1, $onlyYes->json('recordsFiltered'));
         $this->assertStringContainsString('SI EXTEMP', (string) $onlyYes->json('data.0.1'));
-        $this->assertStringContainsString('Sí', (string) $onlyYes->json('data.0.10'));
-        $this->assertStringContainsString('Soporte entregado tarde', (string) $onlyYes->json('data.0.11'));
+        $this->assertStringContainsString('Sí', (string) $onlyYes->json('data.0.11'));
+        $this->assertStringContainsString('Soporte entregado tarde', (string) $onlyYes->json('data.0.12'));
 
         $onlyNo = $this->actingAs($editor)
             ->getJson(route('gestion-humana.reportes-novedades.incapacidades.datatable', array_merge($range, [
@@ -313,6 +315,123 @@ class ReportesNovedadesIncapacidadesTest extends TestCase
             ->assertOk()
             ->assertSee('extemporanea=1', false)
             ->assertSee('Activos', false);
+    }
+
+    /**
+     * El catálogo real tiene códigos distintos con el mismo nombre (GUARDA / GUARDA SJ).
+     * El selector no debe repetir la opción.
+     */
+    public function test_cargo_options_are_unique_by_name(): void
+    {
+        $editor = $this->editorUser();
+
+        foreach ([['009', 'GUARDA'], ['049', 'GUARDA'], ['007', 'ESCOLTA']] as [$code, $name]) {
+            PayrollCatalogItem::query()->create([
+                'catalog_type' => 'position',
+                'code' => $code,
+                'name' => $name,
+                'is_active' => true,
+                'sort_order' => 0,
+            ]);
+        }
+
+        $response = $this->actingAs($editor)
+            ->get(route('gestion-humana.reportes-novedades.incapacidades'))
+            ->assertOk();
+
+        $cargoOptions = $response->viewData('cargoOptions');
+        $values = array_column($cargoOptions, 'value');
+
+        $this->assertSame($values, array_unique($values), 'Las opciones de cargo no deben repetirse.');
+        $this->assertSame(['ESCOLTA', 'GUARDA'], $values);
+    }
+
+    /**
+     * El modal de alta elige Cargo y Centro de trabajo desde los catálogos de Ficha.
+     */
+    public function test_create_modal_uses_catalogs_for_cargo_and_work_center(): void
+    {
+        $editor = $this->editorUser();
+
+        PayrollCatalogItem::query()->create([
+            'catalog_type' => 'position',
+            'code' => 'GUARDIA',
+            'name' => 'GUARDIA DE SEGURIDAD',
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+
+        PayrollCatalogItem::query()->create([
+            'catalog_type' => PayrollCatalogItem::TYPE_WORK_CENTER,
+            'code' => 'WC-OP',
+            'name' => 'OPERACIONES',
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+
+        // Un registro inactivo no debe ofrecerse en el selector.
+        PayrollCatalogItem::query()->create([
+            'catalog_type' => 'position',
+            'code' => 'OLD',
+            'name' => 'CARGO INACTIVO',
+            'is_active' => false,
+            'sort_order' => 2,
+        ]);
+
+        $response = $this->actingAs($editor)
+            ->get(route('gestion-humana.reportes-novedades.incapacidades'))
+            ->assertOk();
+
+        $cargoOptions = $response->viewData('cargoOptions');
+        $workCenterOptions = $response->viewData('workCenterOptions');
+
+        $this->assertSame(['GUARDIA DE SEGURIDAD'], array_column($cargoOptions, 'value'));
+        $this->assertSame(['OPERACIONES'], array_column($workCenterOptions, 'value'));
+
+        // Ambos campos se renderizan como searchable-select con su name.
+        $response->assertSee('name="cargo"', false)
+            ->assertSee('name="destino"', false)
+            ->assertSee('create_cargo', false)
+            ->assertSee('create_destino', false);
+    }
+
+    /**
+     * Al guardar se persiste el texto del catálogo elegido.
+     */
+    public function test_incapacidad_store_persists_catalog_cargo_and_work_center(): void
+    {
+        $editor = $this->editorUser();
+
+        PayrollCatalogItem::query()->create([
+            'catalog_type' => 'position',
+            'code' => 'GUARDIA',
+            'name' => 'GUARDIA DE SEGURIDAD',
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+
+        PayrollCatalogItem::query()->create([
+            'catalog_type' => PayrollCatalogItem::TYPE_WORK_CENTER,
+            'code' => 'WC-OP',
+            'name' => 'OPERACIONES',
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+
+        $this->actingAs($editor)
+            ->post(route('gestion-humana.reportes-novedades.incapacidades.store'), $this->payload([
+                'document_number' => '6060606060',
+                'cargo' => 'GUARDIA DE SEGURIDAD',
+                'destino' => 'OPERACIONES',
+            ]))
+            ->assertRedirect();
+
+        $row = ReportesNovedadesIncapacidad::query()
+            ->where('document_number', '6060606060')
+            ->firstOrFail();
+
+        $this->assertSame('GUARDIA DE SEGURIDAD', $row->cargo);
+        $this->assertSame('OPERACIONES', $row->destino);
     }
 
     private function editorUser(): User
@@ -337,6 +456,145 @@ class ReportesNovedadesIncapacidadesTest extends TestCase
         $user->givePermissionTo('reportes_novedades.incapacidades.view');
 
         return $user;
+    }
+
+    /**
+     * Columna «Grupo»: se resuelve desde el catálogo de centros de trabajo (work_center).
+     */
+    public function test_incapacidades_datatable_shows_work_center_group(): void
+    {
+        $editor = $this->editorUser();
+
+        $grupo = CommercialClientGroup::query()->where('name', 'GRUPO')->firstOrFail();
+        $externo = CommercialClientGroup::query()->where('name', 'EXTERNO')->firstOrFail();
+
+        PayrollCatalogItem::query()->create([
+            'catalog_type' => PayrollCatalogItem::TYPE_WORK_CENTER,
+            'code' => 'WC001',
+            'name' => 'OPERACIONES',
+            'commercial_client_group_id' => $externo->id,
+        ]);
+
+        PayrollCatalogItem::query()->create([
+            'catalog_type' => PayrollCatalogItem::TYPE_WORK_CENTER,
+            'code' => 'WC002',
+            'name' => 'EDIFICIO CENTRAL',
+            'commercial_client_group_id' => $grupo->id,
+        ]);
+
+        // Centro sin grupo: la celda debe mostrar guion.
+        PayrollCatalogItem::query()->create([
+            'catalog_type' => PayrollCatalogItem::TYPE_WORK_CENTER,
+            'code' => 'WC003',
+            'name' => 'CENTRO SIN GRUPO',
+        ]);
+
+        foreach (['OPERACIONES', 'EDIFICIO CENTRAL', 'CENTRO SIN GRUPO', 'NO REGISTRADO'] as $i => $destino) {
+            ReportesNovedadesIncapacidad::query()->create([
+                'document_number' => '77000000'.$i,
+                'employee_name' => 'EMPLEADO '.$i,
+                'cargo' => 'GUARDIA',
+                'destino' => $destino,
+                'tipo_incapacidad' => 'EG',
+                'dias' => 2,
+                'fecha_inicio' => '2026-09-0'.($i + 1),
+                'fecha_fin' => '2026-09-0'.($i + 2),
+                'extemporanea' => false,
+            ]);
+        }
+
+        $response = $this->actingAs($editor)
+            ->getJson(route('gestion-humana.reportes-novedades.incapacidades.datatable', [
+                'fecha_desde' => '2026-09-01',
+                'fecha_hasta' => '2026-09-30',
+                'order' => [['column' => 1, 'dir' => 'asc']],
+            ]))
+            ->assertOk();
+
+        $grupos = collect($response->json('data'))
+            ->mapWithKeys(fn (array $row) => [$row[1] => trim(strip_tags((string) $row[4]))])
+            ->all();
+
+        $this->assertSame('EXTERNO', $grupos['EMPLEADO 0']);
+        $this->assertSame('GRUPO', $grupos['EMPLEADO 1']);
+        $this->assertSame('—', $grupos['EMPLEADO 2']);
+        $this->assertSame('—', $grupos['EMPLEADO 3']);
+
+        // Al reasignar el grupo del centro, el listado refleja el valor nuevo (cruce en vivo).
+        PayrollCatalogItem::query()
+            ->where('catalog_type', PayrollCatalogItem::TYPE_WORK_CENTER)
+            ->where('code', 'WC001')
+            ->firstOrFail()
+            ->update(['commercial_client_group_id' => $grupo->id]);
+
+        $actualizado = $this->actingAs($editor)
+            ->getJson(route('gestion-humana.reportes-novedades.incapacidades.datatable', [
+                'fecha_desde' => '2026-09-01',
+                'fecha_hasta' => '2026-09-01',
+            ]))
+            ->assertOk();
+
+        $this->assertSame('GRUPO', trim(strip_tags((string) $actualizado->json('data.0.4'))));
+    }
+
+    /**
+     * Ordenar por la columna Grupo (índice 4) respeta la dirección pedida.
+     */
+    public function test_incapacidades_datatable_orders_by_work_center_group(): void
+    {
+        $editor = $this->editorUser();
+
+        $grupo = CommercialClientGroup::query()->where('name', 'GRUPO')->firstOrFail();
+        $externo = CommercialClientGroup::query()->where('name', 'EXTERNO')->firstOrFail();
+
+        PayrollCatalogItem::query()->create([
+            'catalog_type' => PayrollCatalogItem::TYPE_WORK_CENTER,
+            'code' => 'AAA001',
+            'name' => 'CENTRO EXTERNO',
+            'commercial_client_group_id' => $externo->id,
+        ]);
+
+        PayrollCatalogItem::query()->create([
+            'catalog_type' => PayrollCatalogItem::TYPE_WORK_CENTER,
+            'code' => 'ZZZ001',
+            'name' => 'CENTRO GRUPO',
+            'commercial_client_group_id' => $grupo->id,
+        ]);
+
+        foreach (['CENTRO EXTERNO', 'CENTRO GRUPO'] as $i => $destino) {
+            ReportesNovedadesIncapacidad::query()->create([
+                'document_number' => '88000000'.$i,
+                'employee_name' => 'EMPLEADO '.$i,
+                'destino' => $destino,
+                'tipo_incapacidad' => 'EG',
+                'dias' => 2,
+                'fecha_inicio' => '2026-09-05',
+                'fecha_fin' => '2026-09-06',
+                'extemporanea' => false,
+            ]);
+        }
+
+        $asc = $this->actingAs($editor)
+            ->getJson(route('gestion-humana.reportes-novedades.incapacidades.datatable', [
+                'fecha_desde' => '2026-09-01',
+                'fecha_hasta' => '2026-09-30',
+                'order' => [['column' => 4, 'dir' => 'asc']],
+            ]))
+            ->assertOk();
+
+        $this->assertSame(2, $asc->json('recordsFiltered'));
+        $this->assertSame('EXTERNO', trim(strip_tags((string) $asc->json('data.0.4'))));
+        $this->assertSame('GRUPO', trim(strip_tags((string) $asc->json('data.1.4'))));
+
+        $desc = $this->actingAs($editor)
+            ->getJson(route('gestion-humana.reportes-novedades.incapacidades.datatable', [
+                'fecha_desde' => '2026-09-01',
+                'fecha_hasta' => '2026-09-30',
+                'order' => [['column' => 4, 'dir' => 'desc']],
+            ]))
+            ->assertOk();
+
+        $this->assertSame('GRUPO', trim(strip_tags((string) $desc->json('data.0.4'))));
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Services\GestionHumana;
 
+use App\Models\CommercialClientGroup;
 use App\Models\PayrollCatalogItem;
 use Illuminate\Support\Collection;
 
@@ -66,17 +67,30 @@ class EmployeeFichaCatalogService
     }
 
     /**
-     * @return list<array{key: string, label: string, items: Collection<int, PayrollCatalogItem>, columnLabels: array{code: string, name: string}}>
+     * @return list<array{key: string, label: string, items: Collection<int, PayrollCatalogItem>, columnLabels: array{code: string, name: string}, hasGroup: bool, groupOptions: array<int|string, string>}>
      */
     public function catalogsForAdmin(): array
     {
         $catalogs = [];
         $columnLabels = config('employee_ficha.catalog_column_labels', []);
         $excluded = $this->adminExcludedTypes();
+        $groupOptions = null;
 
         foreach ($this->typeLabels() as $type => $label) {
             if (in_array($type, $excluded, true)) {
                 continue;
+            }
+
+            // Solo el catálogo de centros de trabajo se clasifica por Grupo.
+            $hasGroup = $type === PayrollCatalogItem::TYPE_WORK_CENTER;
+
+            if ($hasGroup) {
+                $groupOptions ??= CommercialClientGroup::query()
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->orderBy('name')
+                    ->pluck('name', 'id')
+                    ->all();
             }
 
             $catalogs[] = [
@@ -84,10 +98,13 @@ class EmployeeFichaCatalogService
                 'label' => $label,
                 'items' => PayrollCatalogItem::query()
                     ->ofType($type)
+                    ->with('group:id,name')
                     ->orderBy('sort_order')
                     ->orderBy('name')
                     ->get(),
                 'columnLabels' => $columnLabels[$type] ?? ['code' => 'Codigo', 'name' => 'Nombre'],
+                'hasGroup' => $hasGroup,
+                'groupOptions' => $hasGroup ? $groupOptions : [],
             ];
         }
 

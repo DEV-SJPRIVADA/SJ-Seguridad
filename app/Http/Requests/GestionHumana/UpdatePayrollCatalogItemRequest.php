@@ -24,7 +24,7 @@ class UpdatePayrollCatalogItemRequest extends FormRequest
         $item = $this->route('item');
         $itemId = $item instanceof PayrollCatalogItem ? $item->id : (int) $item;
 
-        return [
+        $rules = [
             'code' => [
                 'required',
                 'string',
@@ -37,6 +37,17 @@ class UpdatePayrollCatalogItemRequest extends FormRequest
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'is_active' => ['nullable', 'boolean'],
         ];
+
+        // Solo los centros de trabajo se clasifican por Grupo.
+        if ($type === PayrollCatalogItem::TYPE_WORK_CENTER) {
+            $rules['commercial_client_group_id'] = [
+                'nullable',
+                'integer',
+                Rule::exists('commercial_client_groups', 'id')->where('is_active', true),
+            ];
+        }
+
+        return $rules;
     }
 
     protected function prepareForValidation(): void

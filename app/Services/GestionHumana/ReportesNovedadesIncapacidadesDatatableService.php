@@ -39,8 +39,11 @@ final class ReportesNovedadesIncapacidadesDatatableService
         /** @var Collection<int, ReportesNovedadesIncapacidad> $rows */
         $rows = $query->get();
 
+        // Grupo del centro de trabajo: cruce en vivo contra el catálogo (una consulta por página).
+        $groupNames = $this->groupResolver()->groupNamesForWorkCenters($rows->pluck('destino'));
+
         $data = $rows
-            ->map(fn (ReportesNovedadesIncapacidad $row): array => $this->formatRow($row, $canEdit, $canReview, $duplicateDocuments))
+            ->map(fn (ReportesNovedadesIncapacidad $row): array => $this->formatRow($row, $canEdit, $canReview, $duplicateDocuments, $groupNames))
             ->values()
             ->all();
 
@@ -77,8 +80,9 @@ final class ReportesNovedadesIncapacidadesDatatableService
 
     /**
      * Orden solicitado por DataTables server-side; los indices remiten a las columnas visibles del Blade.
-     * "Dias entrega" (9) es calculada y no ordena; "Extemporanea" (10) usa el boolean persistido;
-     * "Obs. devolucion" (11) y "Obs. Nomina" (12) ordenan por su columna de texto.
+     * "Grupo" (4) ordena por el grupo resuelto en vivo desde el catálogo de centros de trabajo;
+     * "Dias entrega" (10) es calculada y no ordena; "Extemporanea" (11) usa el boolean persistido;
+     * "Obs. devolucion" (12) y "Obs. Nomina" (13) ordenan por su columna de texto.
      *
      * @param  Builder<ReportesNovedadesIncapacidad>  $query
      */
@@ -92,16 +96,26 @@ final class ReportesNovedadesIncapacidadesDatatableService
             1 => $query->orderBy('employee_name', $direction)->orderBy('id', $direction),
             2 => $query->orderBy('cargo', $direction)->orderBy('id', $direction),
             3 => $query->orderBy('destino', $direction)->orderBy('id', $direction),
-            4 => $query->orderBy('tipo_incapacidad', $direction)->orderBy('id', $direction),
-            5 => $query->orderBy('dias', $direction)->orderBy('id', $direction),
-            6 => $query->orderBy('fecha_inicio', $direction)->orderBy('id', $direction),
-            7 => $query->orderBy('fecha_fin', $direction)->orderBy('id', $direction),
-            8 => $query->orderBy('fecha_recepcion', $direction)->orderBy('id', $direction),
-            10 => $query->orderBy('extemporanea', $direction)->orderBy('id', $direction),
-            11 => $query->orderBy('observacion_devolucion', $direction)->orderBy('id', $direction),
-            12 => $query->orderBy('observacion_nomina', $direction)->orderBy('id', $direction),
+            4 => $query
+                ->orderByRaw(
+                    '('.$this->groupResolver()->groupOrderSubquery($query->getModel()->getTable()).') '.$direction
+                )
+                ->orderBy('id', $direction),
+            5 => $query->orderBy('tipo_incapacidad', $direction)->orderBy('id', $direction),
+            6 => $query->orderBy('dias', $direction)->orderBy('id', $direction),
+            7 => $query->orderBy('fecha_inicio', $direction)->orderBy('id', $direction),
+            8 => $query->orderBy('fecha_fin', $direction)->orderBy('id', $direction),
+            9 => $query->orderBy('fecha_recepcion', $direction)->orderBy('id', $direction),
+            11 => $query->orderBy('extemporanea', $direction)->orderBy('id', $direction),
+            12 => $query->orderBy('observacion_devolucion', $direction)->orderBy('id', $direction),
+            13 => $query->orderBy('observacion_nomina', $direction)->orderBy('id', $direction),
             default => $query->orderByDesc('fecha_inicio')->orderByDesc('id'),
         };
+    }
+
+    private function groupResolver(): WorkCenterGroupResolver
+    {
+        return app(WorkCenterGroupResolver::class);
     }
 
     /**
@@ -157,10 +171,16 @@ final class ReportesNovedadesIncapacidadesDatatableService
 
     /**
      * @param  array<string, true>  $duplicateDocuments
+     * @param  array<string, string>  $groupNames  Mapa nombre de centro (MAYÚSCULAS) → grupo
      * @return list<string>
      */
-    private function formatRow(ReportesNovedadesIncapacidad $row, bool $canEdit, bool $canReview, array $duplicateDocuments): array
-    {
+    private function formatRow(
+        ReportesNovedadesIncapacidad $row,
+        bool $canEdit,
+        bool $canReview,
+        array $duplicateDocuments,
+        array $groupNames = [],
+    ): array {
         $cells = [
             ReportesNovedadesUi::cedulaCell(
                 $row->document_number,
@@ -169,6 +189,8 @@ final class ReportesNovedadesIncapacidadesDatatableService
             e((string) $row->employee_name),
             e((string) ($row->cargo ?: '—')),
             e((string) ($row->destino ?: '—')),
+            // Grupo en vivo desde el catálogo de centros de trabajo; guion si no hay coincidencia.
+            e($groupNames[$this->groupResolver()->normalize($row->destino)] ?? '—'),
             e((string) $row->tipo_incapacidad),
             e((string) $row->dias),
             e(DisplayDate::date($row->fecha_inicio)),

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\GestionHumana;
 
+use App\Models\PayrollCatalogItem;
 use App\Services\GestionHumana\EmployeeFichaCatalogService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -21,7 +22,7 @@ class StorePayrollCatalogItemRequest extends FormRequest
     {
         $type = (string) $this->route('type');
 
-        return [
+        $rules = [
             'code' => [
                 'required',
                 'string',
@@ -32,6 +33,17 @@ class StorePayrollCatalogItemRequest extends FormRequest
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'is_active' => ['nullable', 'boolean'],
         ];
+
+        // Solo los centros de trabajo se clasifican por Grupo.
+        if ($type === PayrollCatalogItem::TYPE_WORK_CENTER) {
+            $rules['commercial_client_group_id'] = [
+                'nullable',
+                'integer',
+                Rule::exists('commercial_client_groups', 'id')->where('is_active', true),
+            ];
+        }
+
+        return $rules;
     }
 
     protected function prepareForValidation(): void

@@ -16,6 +16,8 @@
         'showDestino' => true,
         'showTipo' => false,
         'showFechaIngreso' => false,
+        'cargoOptions' => $cargoOptions ?? [],
+        'workCenterOptions' => $workCenterOptions ?? [],
     ])
 
     <section class="rn-novedad-form__section">

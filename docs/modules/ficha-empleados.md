@@ -243,7 +243,9 @@ Reingreso: requisicion Contratado con cedula desvinculada **recontratable** devu
 
 Catálogo **Causal desvinculacion** (`termination_cause`) en pestaña Catalogos.
 
-Catálogos nómina en `payroll_catalog_items` (`catalog_type`, `code`, `name`). Puente cargo: `requisition_position_payroll_maps`. UI admin: pestaña **Catálogos** en Ficha empleados; modal edición `.ficha-empleados-catalogs-page__modal-card` (cabecera con icono, orden/activo en fila, pie de acciones); tras CRUD se permanece en el catálogo activo (`?catalog=`); **Volver al tablero** regresa al grid. Seed alternativo: `php artisan employee-ficha:seed-catalogs`.
+Catálogos nómina en `payroll_catalog_items` (`catalog_type`, `code`, `name`, **`commercial_client_group_id`**). Puente cargo: `requisition_position_payroll_maps`. UI admin: pestaña **Catálogos** en Ficha empleados; modal edición `.ficha-empleados-catalogs-page__modal-card` (cabecera con icono, orden/activo en fila, pie de acciones); tras CRUD se permanece en el catálogo activo (`?catalog=`); **Volver al tablero** regresa al grid. Seed alternativo: `php artisan employee-ficha:seed-catalogs`.
+
+**Grupo del centro de trabajo (2026-12-04):** la columna `commercial_client_group_id` (FK nullable → `commercial_client_groups`) solo aplica al tipo `work_center`; los demás tipos la dejan en null y no la ven en la UI. En el catálogo **Centro de trabajo** aparece la columna **Grupo**, un `<x-searchable-select>` en el alta y en el modal de edición (`#ficha-catalog-edit-group`, oculto cuando el catálogo no maneja grupo vía `data-has-group`). El valor se valida con `Rule::exists('commercial_client_groups','id')->where('is_active', true)` y se ignora en los demás tipos (`FichaEmpleadosCatalogController::groupFromRequest`). Este grupo es el que consume la columna **Grupo** de Incapacidades en MT-GH-04.
 
 Ruta desvinculacion: `POST .../empleados/{fichaEntry}/desvincular` (`ficha.terminate`) — requiere `ficha_empleados.terminate`.
 

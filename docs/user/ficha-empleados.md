@@ -195,6 +195,7 @@ Cambiar los interruptores no borra colas ni cierra vinculos: al activarlos o des
 
 | Version | Fecha | Autor | Descripcion del cambio |
 | --- | --- | --- | --- |
+| 1.56 | 2026-12-04 | Agent | Catálogo **Centro de trabajo**: nueva columna y selector **Grupo** (Grupo / Externo) en el alta y en la edición. El grupo se administra en Gestión Humana → Ficha empleados → Catálogos → Centro de trabajo y es el que aparece en la columna Grupo de Incapacidades (MT-GH-04). Los demás catálogos no cambian. |
 | 1.55 | 2026-12-03 | Agent | Historial de vínculos sin duplicados: misma requisición o misma fecha de ingreso actualiza el vínculo existente en vez de crear otro; un vínculo nuevo exige desvinculación previa y fecha de ingreso posterior; guardar la ficha de un desvinculado ya no abre un vínculo activo fantasma. Nuevo comando de auditoría/reparación `ficha:audit-employment-periods`. |
 | 1.54 | 2026-12-02 | Agent | Rediseño del panel **Política de ficha** en Catalogos: cabecera con icono y alcance, un parámetro por tarjeta (Apertura de colas / Carta de contratación) con switch visual, badge y descripción sincronizados en vivo, y pie con un único botón Guardar. Sin cambios de reglas ni de permisos. |
 | 1.53 | 2026-12-02 | Agent | Segundo interruptor en Catalogos: **Exigir ficha completa para generar la carta**. Activado, la carta de Pendientes se habilita al guardar Gestionar empleado y el registro sale de cola al generar la carta. El import masivo no exige carta. Desactivado deja el flujo actual. |

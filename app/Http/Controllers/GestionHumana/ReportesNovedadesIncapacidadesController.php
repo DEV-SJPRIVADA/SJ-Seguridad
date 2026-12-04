@@ -8,6 +8,7 @@ use App\Http\Requests\GestionHumana\ReportesNovedades\ReviewIncapacidadRequest;
 use App\Http\Requests\GestionHumana\ReportesNovedades\StoreIncapacidadAdjuntosRequest;
 use App\Http\Requests\GestionHumana\ReportesNovedades\StoreIncapacidadRequest;
 use App\Http\Requests\GestionHumana\ReportesNovedades\UpdateIncapacidadRequest;
+use App\Models\PayrollCatalogItem;
 use App\Models\ReportesNovedadesIncapacidad;
 use App\Models\ReportesNovedadesIncapacidadAdjunto;
 use App\Services\Access\ReportesNovedadesAccessService;
@@ -83,6 +84,9 @@ class ReportesNovedadesIncapacidadesController extends Controller
             'lookupUrl' => route('gestion-humana.reportes-novedades.lookup'),
             'storeUrl' => route('gestion-humana.reportes-novedades.incapacidades.store'),
             'tipoOptions' => $this->catalogOptions('incapacidades_tipo'),
+            // Cargo y centro de trabajo salen de los catálogos de Ficha empleados.
+            'cargoOptions' => ($canEdit || $canReview) ? $this->payrollCatalogOptions('position') : [],
+            'workCenterOptions' => ($canEdit || $canReview) ? $this->payrollCatalogOptions('work_center') : [],
             'showCreateModal' => $canEdit && $request->session()->get('errors') !== null
                 && ! $request->session()->hasOldInput('_method'),
         ]);
@@ -454,6 +458,36 @@ class ReportesNovedadesIncapacidadesController extends Controller
     {
         return collect(config('reportes_novedades.catalogos.'.$key, []))
             ->map(fn (string $value): array => ['value' => $value, 'label' => $value])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Opciones de un catálogo de Ficha empleados (`payroll_catalog_items`).
+     *
+     * Se usa para Cargo (`position`) y Centro de trabajo (`work_center`), que se
+     * administran en Gestión Humana → Ficha empleados → Catálogos.
+     *
+     * El `value` es el nombre porque así se guarda en `cargo`/`destino` y así
+     * cruza la columna Grupo. Por eso se deduplica por nombre: el catálogo de
+     * cargos tiene códigos distintos con el mismo nombre (GUARDA / GUARDA SJ),
+     * y dos opciones idénticas rompen el selector.
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    private function payrollCatalogOptions(string $type): array
+    {
+        return PayrollCatalogItem::query()
+            ->ofType($type)
+            ->active()
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['code', 'name'])
+            ->unique(fn (PayrollCatalogItem $item): string => mb_strtoupper(trim((string) $item->name)))
+            ->map(static fn (PayrollCatalogItem $item): array => [
+                'value' => $item->name,
+                'label' => $item->name,
+            ])
             ->values()
             ->all();
     }
