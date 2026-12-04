@@ -226,6 +226,7 @@ final class AcreditacionValidacionesDatatableService
             AcreditacionValidacionesResultStore::COLA_EN_PROCESO_YA_ACREDITADO => [
                 'document_number',
                 'full_name',
+                'cargo',
                 'cargo_apo',
                 'estado',
                 'fecha_solicitud',
@@ -234,6 +235,7 @@ final class AcreditacionValidacionesDatatableService
             AcreditacionValidacionesResultStore::COLA_VENCIDAS => [
                 'document_number',
                 'full_name',
+                'cargo',
                 'cargo_apo',
                 'estado',
                 'vigencia_acr',
@@ -316,6 +318,7 @@ final class AcreditacionValidacionesDatatableService
             AcreditacionValidacionesResultStore::COLA_EN_PROCESO_YA_ACREDITADO => [
                 'document_number' => $documentCell,
                 'full_name' => e((string) ($row['full_name'] ?? '')),
+                'cargo' => e((string) ($row['cargo'] ?? '') ?: $dash),
                 'cargo_apo' => e((string) ($row['cargo_apo'] ?? '')),
                 'estado' => e((string) ($row['estado_label'] ?? $row['estado'] ?? '')),
                 'fecha_solicitud' => e((string) ($row['fecha_solicitud'] ?? $dash)),
@@ -325,6 +328,7 @@ final class AcreditacionValidacionesDatatableService
             AcreditacionValidacionesResultStore::COLA_VENCIDAS => [
                 'document_number' => $documentCell,
                 'full_name' => e((string) ($row['full_name'] ?? '')),
+                'cargo' => e((string) ($row['cargo'] ?? '') ?: $dash),
                 'cargo_apo' => e((string) ($row['cargo_apo'] ?? '')),
                 'estado' => e((string) ($row['estado_label'] ?? $row['estado'] ?? '')),
                 'vigencia_acr' => e((string) ($row['vigencia_acr'] ?? $dash)),

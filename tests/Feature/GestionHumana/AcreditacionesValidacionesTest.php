@@ -596,6 +596,129 @@ class AcreditacionesValidacionesTest extends TestCase
         $this->assertNotContains($matchB->id, $bulkIds);
     }
 
+    public function test_colas_en_proceso_y_vencidas_muestran_cargo_ficha_y_lo_filtran(): void
+    {
+        $editor = $this->editorUser();
+        $fecha = '2026-09-07';
+        $carga = $this->seedBothOriginsCarga($editor->id, $fecha);
+
+        // EN PROCESO ya acreditado: dos fichas con cargos distintos.
+        foreach ([['662001', 'Supervisor Ficha'], ['662002', 'Analista Ficha']] as [$doc, $cargoFicha]) {
+            AcreditacionReporteDiarioFila::factory()->acreditado()->create([
+                'carga_id' => $carga->id,
+                'document_number' => $doc,
+                'cargo' => 'ESCOLTA',
+                'vigencia_acr' => '2027-06-01',
+            ]);
+            $this->createFicha($doc, 'En Proceso '.$doc, EmployeeFichaProfile::STATUS_ACTIVO, [
+                'position_name' => $cargoFicha,
+            ]);
+            AcreditacionAcreditado::factory()->enProceso()->create([
+                'document_number' => $doc,
+                'full_name' => 'En Proceso '.$doc,
+                'cargo_apo' => 'ESCOLTA',
+            ]);
+        }
+
+        // Vencidas: un desacreditado con cargo de ficha propio.
+        $this->createFicha('663001', 'Vencida Cargo', EmployeeFichaProfile::STATUS_ACTIVO, [
+            'position_name' => 'Coordinador Ficha',
+        ]);
+        AcreditacionAcreditado::factory()->desacreditado()->create([
+            'document_number' => '663001',
+            'full_name' => 'Vencida Cargo',
+            'cargo_apo' => 'VIGILANTE',
+        ]);
+
+        $payload = $this->runAndGetPayload($editor, $fecha);
+        $token = $payload['run_token'];
+
+        // La vista expone el filtro Cargo Ficha en ambas colas.
+        $this->actingAs($editor)
+            ->get(route('gestion-humana.acreditaciones.validaciones', [
+                'fecha_reporte' => $fecha,
+                'run_token' => $token,
+            ]))
+            ->assertOk()
+            ->assertSee('filter_en_proceso_ya_acreditado_cargo', false)
+            ->assertSee('filter_vencidas_cargo', false)
+            ->assertSee('Cargo Ficha', false);
+
+        // Tabla EN PROCESO: columna Cargo Ficha, filtrable y ordenable.
+        $this->actingAs($editor)
+            ->getJson(route('gestion-humana.acreditaciones.validaciones.datatable', [
+                'fecha_reporte' => $fecha,
+                'run_token' => $token,
+                'cola' => AcreditacionValidacionesResultStore::COLA_EN_PROCESO_YA_ACREDITADO,
+                'draw' => 1,
+                'start' => 0,
+                'length' => 25,
+                'cargo' => 'Supervisor Ficha',
+            ]))
+            ->assertOk()
+            ->assertJsonPath('recordsFiltered', 1)
+            ->assertJsonPath('data.0.cargo', 'Supervisor Ficha')
+            ->assertJsonPath('data.0.cargo_apo', 'ESCOLTA');
+
+        $this->actingAs($editor)
+            ->getJson(route('gestion-humana.acreditaciones.validaciones.datatable', [
+                'fecha_reporte' => $fecha,
+                'run_token' => $token,
+                'cola' => AcreditacionValidacionesResultStore::COLA_EN_PROCESO_YA_ACREDITADO,
+                'draw' => 2,
+                'start' => 0,
+                'length' => 25,
+                'order' => [['column' => 3, 'dir' => 'asc']],
+            ]))
+            ->assertOk()
+            ->assertJsonPath('data.0.cargo', 'Analista Ficha');
+
+        // Tabla VENCIDAS: cargo de ficha visible.
+        $this->actingAs($editor)
+            ->getJson(route('gestion-humana.acreditaciones.validaciones.datatable', [
+                'fecha_reporte' => $fecha,
+                'run_token' => $token,
+                'cola' => AcreditacionValidacionesResultStore::COLA_VENCIDAS,
+                'draw' => 3,
+                'start' => 0,
+                'length' => 25,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('data.0.cargo', 'Coordinador Ficha');
+
+        // Export de las dos colas: encabezado y valor de Cargo Ficha.
+        foreach ([
+            AcreditacionValidacionesResultStore::COLA_EN_PROCESO_YA_ACREDITADO => 'Supervisor Ficha',
+            AcreditacionValidacionesResultStore::COLA_VENCIDAS => 'Coordinador Ficha',
+        ] as $cola => $cargoEsperado) {
+            $response = $this->actingAs($editor)
+                ->get(route('gestion-humana.acreditaciones.validaciones.export', [
+                    'fecha_reporte' => $fecha,
+                    'run_token' => $token,
+                    'cola' => $cola,
+                ]));
+
+            $response->assertOk();
+
+            $temp = tempnam(sys_get_temp_dir(), 'valcargo');
+            $this->assertNotFalse($temp);
+            file_put_contents($temp, $response->streamedContent());
+
+            try {
+                $sheet = IOFactory::load($temp)->getActiveSheet();
+                $values = [];
+                foreach ($sheet->toArray(null, true, true, true) as $row) {
+                    $values[] = implode('|', array_map(static fn ($v): string => trim((string) $v), $row));
+                }
+                $joined = implode("\n", $values);
+                $this->assertStringContainsString('Cargo Ficha', $joined);
+                $this->assertStringContainsString($cargoEsperado, $joined);
+            } finally {
+                @unlink($temp);
+            }
+        }
+    }
+
     public function test_cola_vencidas_includes_desacreditado_and_por_vencer(): void
     {
         $editor = $this->editorUser();

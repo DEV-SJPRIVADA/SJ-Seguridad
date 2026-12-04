@@ -119,6 +119,7 @@ final class AcreditacionValidacionesExportService
             AcreditacionValidacionesResultStore::COLA_EN_PROCESO_YA_ACREDITADO => [
                 ['key' => 'document_number', 'label' => 'Cédula'],
                 ['key' => 'full_name', 'label' => 'Nombre'],
+                ['key' => 'cargo', 'label' => 'Cargo Ficha'],
                 ['key' => 'cargo_apo', 'label' => 'CARGO APO'],
                 ['key' => 'estado', 'label' => 'Estado'],
                 ['key' => 'vigencia_apo', 'label' => 'VIGEN.ACR APO'],
@@ -127,6 +128,7 @@ final class AcreditacionValidacionesExportService
             AcreditacionValidacionesResultStore::COLA_VENCIDAS => [
                 ['key' => 'document_number', 'label' => 'Cédula'],
                 ['key' => 'full_name', 'label' => 'Nombre'],
+                ['key' => 'cargo', 'label' => 'Cargo Ficha'],
                 ['key' => 'cargo_apo', 'label' => 'CARGO APO'],
                 ['key' => 'estado', 'label' => 'Estado'],
                 ['key' => 'vigencia_acr', 'label' => 'Vigencia ACR'],
@@ -162,6 +164,7 @@ final class AcreditacionValidacionesExportService
             AcreditacionValidacionesResultStore::COLA_EN_PROCESO_YA_ACREDITADO => [
                 'document_number' => (string) ($row['document_number'] ?? ''),
                 'full_name' => (string) ($row['full_name'] ?? ''),
+                'cargo' => (string) ($row['cargo'] ?? ''),
                 'cargo_apo' => (string) ($row['cargo_apo'] ?? ''),
                 'estado' => $estado,
                 'vigencia_apo' => (string) ($row['vigencia_apo'] ?? ''),
@@ -170,6 +173,7 @@ final class AcreditacionValidacionesExportService
             AcreditacionValidacionesResultStore::COLA_VENCIDAS => [
                 'document_number' => (string) ($row['document_number'] ?? ''),
                 'full_name' => (string) ($row['full_name'] ?? ''),
+                'cargo' => (string) ($row['cargo'] ?? ''),
                 'cargo_apo' => (string) ($row['cargo_apo'] ?? ''),
                 'estado' => $estado,
                 'vigencia_acr' => (string) ($row['vigencia_acr'] ?? ''),

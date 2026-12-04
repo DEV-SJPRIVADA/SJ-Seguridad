@@ -288,7 +288,18 @@
                                                         />
                                                     </div>
                                                 @elseif ($colaCode === 'en_proceso_ya_acreditado')
-                                                    {{-- Filtros cola EN PROCESO: cargo/estado + VIGEN.ACR APO --}}
+                                                    {{-- Filtros cola EN PROCESO: cargo ficha/cargo APO + estado + VIGEN.ACR APO --}}
+                                                    <div class="form-field">
+                                                        <label class="sr-only" for="filter_{{ $colaCode }}_cargo">Cargo Ficha</label>
+                                                        <x-searchable-select
+                                                            id="filter_{{ $colaCode }}_cargo"
+                                                            name="cargo"
+                                                            :options="$filterCargoFichaOptions"
+                                                            value=""
+                                                            placeholder="Cargo Ficha"
+                                                            :allow-clear="true"
+                                                        />
+                                                    </div>
                                                     <div class="form-field">
                                                         <label class="sr-only" for="filter_{{ $colaCode }}_cargo_apo">CARGO APO</label>
                                                         <x-searchable-select
@@ -323,6 +334,18 @@
                                                         >
                                                     </div>
                                                 @else
+                                                    {{-- Filtros cola VENCIDAS: cargo ficha/cargo APO + estado --}}
+                                                    <div class="form-field">
+                                                        <label class="sr-only" for="filter_{{ $colaCode }}_cargo">Cargo Ficha</label>
+                                                        <x-searchable-select
+                                                            id="filter_{{ $colaCode }}_cargo"
+                                                            name="cargo"
+                                                            :options="$filterCargoFichaOptions"
+                                                            value=""
+                                                            placeholder="Cargo Ficha"
+                                                            :allow-clear="true"
+                                                        />
+                                                    </div>
                                                     <div class="form-field">
                                                         <label class="sr-only" for="filter_{{ $colaCode }}_cargo_apo">CARGO APO</label>
                                                         <x-searchable-select
