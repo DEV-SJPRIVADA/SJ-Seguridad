@@ -527,6 +527,35 @@ class EmployeeFichaPlantillasTest extends TestCase
         $this->assertSame(20.0, (float) $profile->payrollExtraValue('total_vacation_days'));
     }
 
+    public function test_import_updates_profile_account_type_without_touching_account_type_catalog(): void
+    {
+        $manager = $this->managerUser();
+        PayrollCatalogItem::upsertPair('account_type', '1', 'AHORROS');
+        PayrollCatalogItem::upsertPair('account_type', '2', 'CORRIENTE');
+
+        $path = $this->makeImportSpreadsheet([
+            'cedula' => '11223344',
+            'nombre' => 'CATALOGO CUENTA TEST',
+            'tipo_de_cuenta' => 'Ahorro',
+        ]);
+
+        $this->actingAs($manager)->post(route('gestion-humana.ficha-empleados.employees.import'), [
+            'import_file' => new UploadedFile($path, 'import.xlsx', null, null, true),
+        ])->assertRedirect(route('gestion-humana.ficha-empleados.employees.index'));
+
+        $profile = EmployeeFichaProfile::query()->where('document_number', '11223344')->firstOrFail();
+        $this->assertSame('1', $profile->account_type);
+
+        $catalog = PayrollCatalogItem::query()
+            ->ofType('account_type')
+            ->orderBy('code')
+            ->get(['code', 'name']);
+
+        $this->assertCount(2, $catalog);
+        $this->assertSame('AHORROS', $catalog[0]->name);
+        $this->assertSame('CORRIENTE', $catalog[1]->name);
+    }
+
     public function test_import_optional_form_fields_and_blank_cells_do_not_wipe_them(): void
     {
         $manager = $this->managerUser();

@@ -597,7 +597,7 @@ class EmployeeFichaImportService
         PayrollCatalogItem::upsertPair('payment_method', $payload['payment_method_code'] ?? null, $this->stringOrNull($data['forma_pago'] ?? null));
         PayrollCatalogItem::upsertPair('contract_type', $payload['contract_type_code'] ?? null, $this->stringOrNull($data['tipo_contrato'] ?? null));
         PayrollCatalogItem::upsertPair('salary_type', $payload['salary_type_code'] ?? null, $this->stringOrNull($data['tipo_salario'] ?? null));
-        PayrollCatalogItem::upsertPair('account_type', $payload['account_type'] ?? null, $payload['account_type'] ?? null);
+        // account_type: el import actualiza el valor del perfil, pero NO crea ni modifica el catálogo (es fijo y se administra aparte).
         PayrollCatalogItem::upsertPair('risk_level', $payload['risk_level'] ?? null, $this->stringOrNull($data['nivel_riesgo_arp'] ?? null));
         PayrollCatalogItem::upsertPair('linkage_type', $payload['linkage_type'] ?? null, $this->stringOrNull($data['tipo_vinculacion'] ?? null));
         PayrollCatalogItem::upsertPair('economic_activity', $this->stringOrNull($data['actividad_economica'] ?? null), $this->stringOrNull($data['nombre_actividad_economica'] ?? null));
