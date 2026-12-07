@@ -423,8 +423,8 @@ class EmployeeFichaImportService
     }
 
     /**
-     * Resuelve código de catálogo (por código o nombre) y lo da de alta si aún no existe.
-     * Si solo viene el código y el ítem ya está en catálogo, conserva el nombre registrado.
+     * Resuelve el código de catálogo (por código o nombre) y solo da de alta el par
+     * cuando el código aún no existe. Un código ya registrado no se actualiza.
      */
     private function importCatalogCode(string $catalogType, mixed $codeValue, mixed $nameValue): ?string
     {
@@ -439,15 +439,7 @@ class EmployeeFichaImportService
             return null;
         }
 
-        if ($name === null && $code !== null) {
-            $existingName = PayrollCatalogItem::query()
-                ->ofType($catalogType)
-                ->where('code', $code)
-                ->value('name');
-            $name = is_string($existingName) && $existingName !== '' ? $existingName : $code;
-        }
-
-        $item = PayrollCatalogItem::upsertPair($catalogType, $code, $name);
+        $item = PayrollCatalogItem::createIfMissing($catalogType, $code, $name);
 
         $resolved = $item?->code;
 
@@ -580,27 +572,30 @@ class EmployeeFichaImportService
     }
 
     /**
+     * Alta de catálogos con los pares código/nombre de la fila. Es solo inserción:
+     * un código ya registrado conserva su nombre, orden y estado (no se actualiza).
+     *
      * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $payload
      */
     private function seedCatalogPairsFromRow(array $data, array $payload): void
     {
-        PayrollCatalogItem::upsertPair('document_type', $payload['document_type'] ?? null, $payload['document_type'] ?? null);
-        PayrollCatalogItem::upsertPair('city', $this->stringOrNull($data['codigo_lugar_residencia'] ?? null), $this->stringOrNull($data['lugar_residencia'] ?? null));
-        PayrollCatalogItem::upsertPair('city', $this->stringOrNull($data['codigo_ciudad_trabajo'] ?? null), $this->stringOrNull($data['ciudad_trabajo'] ?? null));
-        PayrollCatalogItem::upsertPair('position', $this->stringOrNull($data['cargo'] ?? null), $this->stringOrNull($data['nombre_cargo'] ?? null));
-        PayrollCatalogItem::upsertPair('cost_center', $this->stringOrNull($data['ccosto'] ?? null), $this->stringOrNull($data['nombre_ccosto'] ?? null));
-        PayrollCatalogItem::upsertPair('eps', $this->stringOrNull($data['codigo_eps'] ?? null), $this->stringOrNull($data['nombre_eps'] ?? null));
-        PayrollCatalogItem::upsertPair('afp', $this->stringOrNull($data['codigo_afp'] ?? null), $this->stringOrNull($data['nombre_afp'] ?? null));
+        PayrollCatalogItem::createIfMissing('document_type', $payload['document_type'] ?? null, $payload['document_type'] ?? null);
+        PayrollCatalogItem::createIfMissing('city', $this->stringOrNull($data['codigo_lugar_residencia'] ?? null), $this->stringOrNull($data['lugar_residencia'] ?? null));
+        PayrollCatalogItem::createIfMissing('city', $this->stringOrNull($data['codigo_ciudad_trabajo'] ?? null), $this->stringOrNull($data['ciudad_trabajo'] ?? null));
+        PayrollCatalogItem::createIfMissing('position', $this->stringOrNull($data['cargo'] ?? null), $this->stringOrNull($data['nombre_cargo'] ?? null));
+        PayrollCatalogItem::createIfMissing('cost_center', $this->stringOrNull($data['ccosto'] ?? null), $this->stringOrNull($data['nombre_ccosto'] ?? null));
+        PayrollCatalogItem::createIfMissing('eps', $this->stringOrNull($data['codigo_eps'] ?? null), $this->stringOrNull($data['nombre_eps'] ?? null));
+        PayrollCatalogItem::createIfMissing('afp', $this->stringOrNull($data['codigo_afp'] ?? null), $this->stringOrNull($data['nombre_afp'] ?? null));
         // ARP, centro de trabajo y caja se dan de alta en mapPayrollExtraFromImport (código + nombre).
-        PayrollCatalogItem::upsertPair('bank', $payload['bank_code'] ?? null, $this->stringOrNull($data['banco'] ?? null));
-        PayrollCatalogItem::upsertPair('payment_method', $payload['payment_method_code'] ?? null, $this->stringOrNull($data['forma_pago'] ?? null));
-        PayrollCatalogItem::upsertPair('contract_type', $payload['contract_type_code'] ?? null, $this->stringOrNull($data['tipo_contrato'] ?? null));
-        PayrollCatalogItem::upsertPair('salary_type', $payload['salary_type_code'] ?? null, $this->stringOrNull($data['tipo_salario'] ?? null));
+        PayrollCatalogItem::createIfMissing('bank', $payload['bank_code'] ?? null, $this->stringOrNull($data['banco'] ?? null));
+        PayrollCatalogItem::createIfMissing('payment_method', $payload['payment_method_code'] ?? null, $this->stringOrNull($data['forma_pago'] ?? null));
+        PayrollCatalogItem::createIfMissing('contract_type', $payload['contract_type_code'] ?? null, $this->stringOrNull($data['tipo_contrato'] ?? null));
+        PayrollCatalogItem::createIfMissing('salary_type', $payload['salary_type_code'] ?? null, $this->stringOrNull($data['tipo_salario'] ?? null));
         // account_type: el import actualiza el valor del perfil, pero NO crea ni modifica el catálogo (es fijo y se administra aparte).
-        PayrollCatalogItem::upsertPair('risk_level', $payload['risk_level'] ?? null, $this->stringOrNull($data['nivel_riesgo_arp'] ?? null));
-        PayrollCatalogItem::upsertPair('linkage_type', $payload['linkage_type'] ?? null, $this->stringOrNull($data['tipo_vinculacion'] ?? null));
-        PayrollCatalogItem::upsertPair('economic_activity', $this->stringOrNull($data['actividad_economica'] ?? null), $this->stringOrNull($data['nombre_actividad_economica'] ?? null));
+        PayrollCatalogItem::createIfMissing('risk_level', $payload['risk_level'] ?? null, $this->stringOrNull($data['nivel_riesgo_arp'] ?? null));
+        PayrollCatalogItem::createIfMissing('linkage_type', $payload['linkage_type'] ?? null, $this->stringOrNull($data['tipo_vinculacion'] ?? null));
+        PayrollCatalogItem::createIfMissing('economic_activity', $this->stringOrNull($data['actividad_economica'] ?? null), $this->stringOrNull($data['nombre_actividad_economica'] ?? null));
     }
 
     private function nameOrNull(mixed $value): ?string

@@ -556,6 +556,44 @@ class EmployeeFichaPlantillasTest extends TestCase
         $this->assertSame('CORRIENTE', $catalog[1]->name);
     }
 
+    public function test_import_only_adds_new_catalog_codes_and_never_updates_existing_ones(): void
+    {
+        $manager = $this->managerUser();
+
+        PayrollCatalogItem::upsertPair('document_type', 'C', 'Cédula de ciudadanía');
+        PayrollCatalogItem::upsertPair('eps', 'EPS01', 'EPS ORIGINAL');
+        PayrollCatalogItem::upsertPair('ccf', 'CCF01', 'CAJA ORIGINAL');
+        PayrollCatalogItem::upsertPair('work_center', 'CT01', 'SEDE ORIGINAL');
+
+        $path = $this->makeImportSpreadsheet([
+            'cedula' => '77889900',
+            'nombre' => 'CATALOGOS SOLO ALTA',
+            'tipo_documento' => 'C',
+            'codigo_eps' => 'EPS01',
+            'nombre_eps' => 'EPS NUEVA',
+            'codigo_caja_compensacion' => 'CCF01',
+            'nombre_caja_compensacion' => 'CAJA NUEVA',
+            'codigo_centro_trabajo' => 'CT01',
+            'nombre_centro_trabajo' => 'SEDE NUEVA',
+            'cargo' => 'CARGO-NUEVO',
+            'nombre_cargo' => 'CARGO NUEVO',
+            'codigo_zona' => 'Z-01',
+            'nombre_zona' => 'ZONA NUEVA',
+        ]);
+
+        $this->actingAs($manager)->post(route('gestion-humana.ficha-empleados.employees.import'), [
+            'import_file' => new UploadedFile($path, 'import.xlsx', null, null, true),
+        ])->assertRedirect(route('gestion-humana.ficha-empleados.employees.index'));
+
+        $this->assertSame('Cédula de ciudadanía', $this->catalogName('document_type', 'C'));
+        $this->assertSame('EPS ORIGINAL', $this->catalogName('eps', 'EPS01'));
+        $this->assertSame('CAJA ORIGINAL', $this->catalogName('ccf', 'CCF01'));
+        $this->assertSame('SEDE ORIGINAL', $this->catalogName('work_center', 'CT01'));
+
+        $this->assertSame('CARGO NUEVO', $this->catalogName('position', 'CARGO-NUEVO'));
+        $this->assertSame('ZONA NUEVA', $this->catalogName('zone', 'Z-01'));
+    }
+
     public function test_import_optional_form_fields_and_blank_cells_do_not_wipe_them(): void
     {
         $manager = $this->managerUser();
@@ -697,6 +735,14 @@ class EmployeeFichaPlantillasTest extends TestCase
         $user->givePermissionTo(['ficha_empleados.view', 'ficha_empleados.manage']);
 
         return $user;
+    }
+
+    private function catalogName(string $type, string $code): ?string
+    {
+        return PayrollCatalogItem::query()
+            ->ofType($type)
+            ->where('code', $code)
+            ->value('name');
     }
 
     private function createPendingEntry(string $document, string $name): PersonalRequisitionFichaEntry
