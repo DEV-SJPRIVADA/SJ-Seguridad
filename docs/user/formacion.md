@@ -65,7 +65,7 @@ Aplica al tablero **Formación** en **Gestión Humana**, con pestañas:
 2. Use los filtros disponibles: año, mes, categoría, curso, número de ID, nombre y estado. Al cambiar año o mes, el desplegable de **curso** se actualiza solo con los cursos de ese periodo (igual que en el Dashboard).
 3. Si llegó desde un KPI de ciclo, verá un aviso con el filtro de ciclo activo (puede quitarlo sin perder año/mes).
 4. El listado se actualiza por páginas; no se cargan todas las filas de una vez. La columna **Estado** se calcula sola y se muestra con color: calificación mayor a 7.5 → Aprobado (verde); con nota y ≤ 7.5 → Reprobado (rojo); sin calificación → No realizada (gris). Puede filtrar por ese estado.
-5. Para descargar lo filtrado a Excel, use el botón de exportar.
+5. Para descargar lo filtrado a Excel, use el botón de exportar. El archivo incluye la columna **Estado** con el mismo cálculo del listado (Aprobado / Reprobado / No realizada).
 
 ### Descargar plantilla e importar (solo edición)
 
@@ -85,6 +85,7 @@ Aplica al tablero **Formación** en **Gestión Humana**, con pestañas:
 
 | Version | Fecha | Autor | Descripcion del cambio |
 | --- | --- | --- | --- |
+| 1.11 | 2026-12-07 | Agent | Export Excel: se agrega la columna **Estado** (Aprobado / Reprobado / No realizada). |
 | 1.10 | 2026-10-20 | Agent | Dashboard: los gráficos de barras muestran el número de cada mes y categoría. |
 | 1.9 | 2026-10-08 | Agent | Import: opción **solo un mes** (borra ese año/mes; rechaza Excel con filas de otro mes). |
 | 1.8 | 2026-10-02 | Agent | Clic en un KPI del Dashboard abre Formaciones ya filtrado (estado o ciclo). |

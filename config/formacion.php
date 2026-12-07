@@ -36,6 +36,7 @@ return [
             'anio',
             'nombre_curso',
             'calificacion',
+            'estado',
             'categoria',
         ],
         'max_rows' => 10000,

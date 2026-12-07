@@ -185,10 +185,12 @@ Radio `mode` (`period` por defecto | `all`) + año/mes si period + checkbox `con
 
 | Clase | Uso |
 | --- | --- |
-| `App\Exports\FormacionExport` | Export listado filtrado (`BaseExport`); incluye mes/ano derivados |
+| `App\Exports\FormacionExport` | Export listado filtrado (`BaseExport`); incluye mes/ano derivados y **Estado** derivado de calificación (Aprobado / Reprobado / No realizada) |
 | `App\Exports\FormacionImportTemplateExport` | Plantilla con headers exactos del mapeo Excel |
 
 Boton `<x-export-excel>`. Auth: `formacion.view`.
+
+Columnas del Excel (orden): Número de ID, Nombre completo, Fecha de inicio del curso, Mes, Año, Nombre completo del curso, Calificación, **Estado**, Nombre de la categoría. La columna **Estado** replica la regla del listado (`FormacionRegistro::estadoLabel()`): calificación ≥ 7.5 → Aprobado; numérica < 7.5 → Reprobado; vacía o no numérica → No realizada. Keys en `config('formacion.export.columns')`.
 
 > **Export Excel:** tope `config('formacion.export.max_rows')` (default 10 000); escritura por `chunkById` (`formacion.export.chunk_size`). Si supera el tope, redirect con mensaje de error (sin audit).
 
@@ -240,6 +242,7 @@ Boton `<x-export-excel>`. Auth: `formacion.view`.
 
 | Ver | Fecha | Cambio |
 | --- | --- | --- |
+| 1.11 | 2026-12-07 | Export Excel de Formaciones: nueva columna **Estado** (después de Calificación), misma regla derivada del listado. |
 | 1.10 | 2026-10-20 | Dashboard: dataLabels en barras (mes, categorías) con el criterio de GH área. |
 | 1.9 | 2026-10-08 | Import: modo `period` (borra solo año/mes; rechaza Excel con filas de otro mes) + modo `all`. |
 | 1.8 | 2026-10-02 | Dashboard: clic en KPI navega a Formaciones con filtros (estado o ciclo + ano/mes/curso). |

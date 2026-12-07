@@ -8,6 +8,7 @@ use App\Support\PermissionCatalog;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class FormacionFormacionesTest extends TestCase
@@ -535,6 +536,52 @@ class FormacionFormacionesTest extends TestCase
             'event_type' => 'export',
             'action' => 'formaciones_excel',
         ]);
+    }
+
+    public function test_export_includes_estado_column_derived_from_calificacion(): void
+    {
+        $casos = [
+            ['numero_id' => '9301', 'calificacion' => '9'],
+            ['numero_id' => '9302', 'calificacion' => '5'],
+            ['numero_id' => '9303', 'calificacion' => null],
+        ];
+
+        foreach ($casos as $caso) {
+            FormacionRegistro::factory()->create($caso + [
+                'nombre_completo' => 'Export Estado',
+                'nombre_curso' => 'Inducción SST',
+                'categoria' => 'Obligatoria',
+                'anio' => 2026,
+                'mes' => 4,
+                'fecha_inicio' => '2026-04-10',
+            ]);
+        }
+
+        $viewer = $this->viewerUser();
+
+        $response = $this->actingAs($viewer)
+            ->get(route('gestion-humana.formacion.formaciones.export', ['anio' => 2026]))
+            ->assertOk();
+
+        $temp = tempnam(sys_get_temp_dir(), 'formacion-export-estado-');
+        file_put_contents($temp, $response->streamedContent());
+
+        $sheet = IOFactory::load($temp)->getActiveSheet();
+
+        if (is_file($temp)) {
+            unlink($temp);
+        }
+
+        $this->assertSame('Estado', $sheet->getCell('H2')->getValue());
+
+        $estados = [];
+        foreach ($sheet->rangeToArray('A3:H'.$sheet->getHighestDataRow()) as $row) {
+            $estados[(string) $row[0]] = $row[7];
+        }
+
+        $this->assertSame('Aprobado', $estados['9301']);
+        $this->assertSame('Reprobado', $estados['9302']);
+        $this->assertSame('No realizada', $estados['9303']);
     }
 
     public function test_datatable_export_and_options_require_view_permission(): void

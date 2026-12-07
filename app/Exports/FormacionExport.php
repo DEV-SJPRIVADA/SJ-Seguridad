@@ -65,6 +65,7 @@ class FormacionExport extends BaseExport
             ['key' => 'anio', 'label' => 'Año'],
             ['key' => 'nombre_curso', 'label' => (string) ($importLabels['nombre_curso'] ?? 'Nombre completo del curso')],
             ['key' => 'calificacion', 'label' => (string) ($importLabels['calificacion'] ?? 'Calificación')],
+            ['key' => 'estado', 'label' => 'Estado'],
             ['key' => 'categoria', 'label' => (string) ($importLabels['categoria'] ?? 'Nombre de la categoría')],
         ];
     }
@@ -84,6 +85,7 @@ class FormacionExport extends BaseExport
             'anio' => $registro->anio,
             'nombre_curso' => $registro->nombre_curso,
             'calificacion' => $registro->calificacion,
+            'estado' => $registro->estadoLabel(),
             'categoria' => $registro->categoria,
         ];
     }
