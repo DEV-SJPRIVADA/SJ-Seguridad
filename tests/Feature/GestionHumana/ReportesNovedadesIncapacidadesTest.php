@@ -125,6 +125,37 @@ class ReportesNovedadesIncapacidadesTest extends TestCase
         $this->assertDatabaseMissing('reportes_novedades_incapacidades', ['id' => $row->id]);
     }
 
+    public function test_store_and_destroy_preserve_list_period_filters_on_redirect(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-09-10 12:00:00'));
+
+        $editor = $this->editorUser();
+        $listUrl = route('gestion-humana.reportes-novedades.incapacidades', [
+            'mes' => '2025-11',
+            'quincena' => '1',
+        ]);
+
+        $this->actingAs($editor)
+            ->from($listUrl)
+            ->post(route('gestion-humana.reportes-novedades.incapacidades.store'), array_merge(
+                $this->payload(['document_number' => '6006006006', 'employee_name' => 'FILTRO PERIODO']),
+                ['mes' => '2025-11', 'quincena' => '1']
+            ))
+            ->assertRedirect($listUrl);
+
+        $row = ReportesNovedadesIncapacidad::query()->where('document_number', '6006006006')->firstOrFail();
+
+        $this->actingAs($editor)
+            ->from($listUrl)
+            ->delete(route('gestion-humana.reportes-novedades.incapacidades.destroy', $row), [
+                'mes' => '2025-11',
+                'quincena' => '1',
+            ])
+            ->assertRedirect($listUrl);
+
+        Carbon::setTestNow();
+    }
+
     public function test_incapacidades_adjuntos_upload_consult_and_delete_with_permissions(): void
     {
         Storage::fake('local');

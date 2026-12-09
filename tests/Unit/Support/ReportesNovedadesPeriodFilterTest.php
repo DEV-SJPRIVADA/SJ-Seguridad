@@ -60,4 +60,53 @@ class ReportesNovedadesPeriodFilterTest extends TestCase
 
         Carbon::setTestNow();
     }
+
+    public function test_redirect_params_from_request_reads_query_and_post_body(): void
+    {
+        $request = Request::create(
+            '/test?mes=2026-08&quincena=2',
+            'POST',
+            ['mes' => '2026-07', 'quincena' => '1', 'q' => 'buscar']
+        );
+
+        $params = ReportesNovedadesPeriodFilter::redirectParamsFromRequest($request);
+
+        $this->assertSame([
+            'q' => 'buscar',
+            'mes' => '2026-08',
+            'quincena' => '2',
+        ], $params);
+    }
+
+    public function test_redirect_params_from_request_falls_back_to_body_when_query_empty(): void
+    {
+        $request = Request::create('/test', 'POST', [
+            'mes' => '2025-11',
+            'quincena' => '1',
+            'extemporanea' => '1',
+        ]);
+
+        $params = ReportesNovedadesPeriodFilter::redirectParamsFromRequest($request);
+
+        $this->assertSame([
+            'mes' => '2025-11',
+            'quincena' => '1',
+            'extemporanea' => '1',
+        ], $params);
+    }
+
+    public function test_active_list_query_params_includes_extemporanea_when_valid(): void
+    {
+        $params = ReportesNovedadesPeriodFilter::activeListQueryParams([
+            'mes' => '2026-09',
+            'quincena' => '1',
+            'extemporanea' => '0',
+        ]);
+
+        $this->assertSame([
+            'mes' => '2026-09',
+            'quincena' => '1',
+            'extemporanea' => '0',
+        ], $params);
+    }
 }

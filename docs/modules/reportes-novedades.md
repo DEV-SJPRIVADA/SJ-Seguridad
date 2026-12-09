@@ -193,6 +193,7 @@ Historial UI: endpoint por pestana; lectura con view∨edit∨review de esa hoja
    - Si hay `fecha_desde` **o** `fecha_hasta`, el rango prima y se vacían mes/quincena en la UI.
    - Al cambiar mes/quincena se vacían los datepickers de rango.
    - Limpiar vuelve a la URL sin query → mes + quincena actuales.
+   - Tras alta, edición, revisión o eliminación, el redirect al listado conserva los mismos parámetros (`mes`, `quincena`, `q`, rango de fechas y `extemporanea` en Incapacidades) mediante query en URLs de edición, campos ocultos en formularios POST y `ReportesNovedadesPeriodFilter::redirectParamsFromRequest`. Las pestañas del subnav también arrastran el periodo activo.
    - Incapacidades: query `extemporanea` (`1`/`0`; vacío = todas). Solo esa hoja; el DataTable y el export lo aplican con `where('extemporanea', …)`. El panel de filtros se marca activo si hay valor.
 10. `observacion_nomina` con valor: celda del listado en pill verde (`status-pill--success`); input del modal con fondo verde (`.rn-novedad-form__input--nomina-filled`).
 11. Vacaciones (alta/edición GH): al ingresar **días** y **fecha inicio**, el modal sugiere `fecha_fin` = inicio + N días hábiles (sin domingos ni festivos CO) y `fecha_reintegro` = día siguiente a fin; el usuario puede editar ambas. También persisten **períodos** y **firma** (`signatory_id`, catálogo `firmas`) para regenerar la carta Word; no se muestran en el listado.

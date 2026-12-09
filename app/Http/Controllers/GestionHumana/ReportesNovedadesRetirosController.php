@@ -4,6 +4,7 @@ namespace App\Http\Controllers\GestionHumana;
 
 use App\Exports\ReportesNovedadesRetirosExport;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\GestionHumana\Concerns\RedirectsReportesNovedadesList;
 use App\Http\Requests\GestionHumana\ReportesNovedades\ReviewRetiroRequest;
 use App\Http\Requests\GestionHumana\ReportesNovedades\StoreRetiroRequest;
 use App\Http\Requests\GestionHumana\ReportesNovedades\UpdateRetiroRequest;
@@ -21,6 +22,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportesNovedadesRetirosController extends Controller
 {
+    use RedirectsReportesNovedadesList;
+
     private const SHEET = 'retiros';
 
     private const GH_FIELDS = [
@@ -49,19 +52,21 @@ class ReportesNovedadesRetirosController extends Controller
         abort_unless($this->access->canAccessSheet(auth()->user(), self::SHEET), 403);
 
         $filters = $this->filtersFromRequest($request);
+        $activeFilterQuery = ReportesNovedadesPeriodFilter::activeListQueryParams($filters);
         $canEdit = $this->access->canEdit(auth()->user(), self::SHEET);
         $canReview = $this->access->canReview(auth()->user(), self::SHEET);
         $canExport = $this->access->canExport(auth()->user(), self::SHEET);
 
         return view('areas.gestion_humana.reportes_novedades.retiros', [
-            'subTabs' => $this->subTabs(),
+            'subTabs' => $this->subTabs($activeFilterQuery),
+            'activeFilterQuery' => $activeFilterQuery,
             'activeSheet' => self::SHEET,
             'canEdit' => $canEdit,
             'canReview' => $canReview,
             'canExport' => $canExport,
             'filters' => $filters,
-            'datatableUrl' => route('gestion-humana.reportes-novedades.retiros.datatable', ReportesNovedadesPeriodFilter::toQueryParams($filters)),
-            'exportUrl' => route('gestion-humana.reportes-novedades.retiros.export', ReportesNovedadesPeriodFilter::toQueryParams($filters)),
+            'datatableUrl' => route('gestion-humana.reportes-novedades.retiros.datatable', $activeFilterQuery),
+            'exportUrl' => route('gestion-humana.reportes-novedades.retiros.export', $activeFilterQuery),
             'historialUrl' => route('gestion-humana.reportes-novedades.retiros.historial'),
             'lookupUrl' => route('gestion-humana.reportes-novedades.lookup'),
             'storeUrl' => route('gestion-humana.reportes-novedades.retiros.store'),
@@ -107,8 +112,7 @@ class ReportesNovedadesRetirosController extends Controller
             userId: (int) auth()->id(),
         );
 
-        return redirect()
-            ->route('gestion-humana.reportes-novedades.retiros')
+        return $this->redirectToReportesNovedadesIndex($request, 'gestion-humana.reportes-novedades.retiros')
             ->with('status', 'Registro de retiros creado correctamente.');
     }
 
@@ -136,8 +140,7 @@ class ReportesNovedadesRetirosController extends Controller
             userId: (int) auth()->id(),
         );
 
-        return redirect()
-            ->route('gestion-humana.reportes-novedades.retiros', $request->query())
+        return $this->redirectToReportesNovedadesIndex($request, 'gestion-humana.reportes-novedades.retiros')
             ->with('status', 'Registro de retiros actualizado correctamente.');
     }
 
@@ -165,12 +168,11 @@ class ReportesNovedadesRetirosController extends Controller
             userId: (int) auth()->id(),
         );
 
-        return redirect()
-            ->route('gestion-humana.reportes-novedades.retiros', $request->query())
+        return $this->redirectToReportesNovedadesIndex($request, 'gestion-humana.reportes-novedades.retiros')
             ->with('status', 'Observación de Nómina actualizada.');
     }
 
-    public function destroy(ReportesNovedadesRetiro $retiro): RedirectResponse
+    public function destroy(Request $request, ReportesNovedadesRetiro $retiro): RedirectResponse
     {
         abort_unless($this->access->canEdit(auth()->user(), self::SHEET), 403);
 
@@ -189,8 +191,7 @@ class ReportesNovedadesRetirosController extends Controller
             userId: (int) auth()->id(),
         );
 
-        return redirect()
-            ->route('gestion-humana.reportes-novedades.retiros')
+        return $this->redirectToReportesNovedadesIndex($request, 'gestion-humana.reportes-novedades.retiros')
             ->with('status', 'Registro de retiros anulado.');
     }
 
@@ -262,9 +263,10 @@ class ReportesNovedadesRetirosController extends Controller
     }
 
     /**
+     * @param  array<string, string>  $queryParams
      * @return array<int, array{label: string, url: string, active: bool}>
      */
-    private function subTabs(): array
+    private function subTabs(array $queryParams = []): array
     {
         $visible = $this->access->visibleTabsFor(auth()->user());
         $labels = config('access.reportes_novedades_tabs', []);
@@ -272,7 +274,7 @@ class ReportesNovedadesRetirosController extends Controller
         return collect($visible)
             ->map(fn (string $key): array => [
                 'label' => (string) ($labels[$key] ?? $key),
-                'url' => route('gestion-humana.reportes-novedades.'.$key),
+                'url' => route('gestion-humana.reportes-novedades.'.$key, $queryParams),
                 'active' => $key === self::SHEET,
             ])
             ->values()

@@ -38,9 +38,10 @@ final class ReportesNovedadesRetirosDatatableService
 
         /** @var Collection<int, ReportesNovedadesRetiro> $rows */
         $rows = $query->get();
+        $listQuery = ReportesNovedadesPeriodFilter::activeListQueryParams($filters);
 
         $data = $rows
-            ->map(fn (ReportesNovedadesRetiro $row): array => $this->formatRow($row, $canEdit, $canReview, $duplicateDocuments))
+            ->map(fn (ReportesNovedadesRetiro $row): array => $this->formatRow($row, $canEdit, $canReview, $duplicateDocuments, $listQuery))
             ->values()
             ->all();
 
@@ -124,9 +125,10 @@ final class ReportesNovedadesRetirosDatatableService
 
     /**
      * @param  array<string, true>  $duplicateDocuments
+     * @param  array<string, string>  $listQuery
      * @return list<string>
      */
-    private function formatRow(ReportesNovedadesRetiro $row, bool $canEdit, bool $canReview, array $duplicateDocuments): array
+    private function formatRow(ReportesNovedadesRetiro $row, bool $canEdit, bool $canReview, array $duplicateDocuments, array $listQuery): array
     {
         $cells = [
             ReportesNovedadesUi::cedulaCell(
@@ -146,7 +148,7 @@ final class ReportesNovedadesRetirosDatatableService
         ];
 
         if ($canEdit || $canReview) {
-            $cells[] = $this->formatActionsCell($row, $canEdit, $canReview);
+            $cells[] = $this->formatActionsCell($row, $canEdit, $canReview, $listQuery);
         } else {
             $cells[] = $this->formatHistorialOnlyCell($row);
         }
@@ -154,7 +156,10 @@ final class ReportesNovedadesRetirosDatatableService
         return $cells;
     }
 
-    private function formatActionsCell(ReportesNovedadesRetiro $row, bool $canEdit, bool $canReview): string
+    /**
+     * @param  array<string, string>  $listQuery
+     */
+    private function formatActionsCell(ReportesNovedadesRetiro $row, bool $canEdit, bool $canReview, array $listQuery): string
     {
         $payload = e(json_encode([
             'id' => $row->id,
@@ -169,8 +174,14 @@ final class ReportesNovedadesRetirosDatatableService
             'motivo_retiro' => $row->motivo_retiro,
             'observaciones' => $row->observaciones,
             'observacion_nomina' => $row->observacion_nomina,
-            'update_url' => route('gestion-humana.reportes-novedades.retiros.update', $row),
-            'review_url' => route('gestion-humana.reportes-novedades.retiros.review', $row),
+            'update_url' => ReportesNovedadesPeriodFilter::appendQueryToUrl(
+                route('gestion-humana.reportes-novedades.retiros.update', $row),
+                $listQuery
+            ),
+            'review_url' => ReportesNovedadesPeriodFilter::appendQueryToUrl(
+                route('gestion-humana.reportes-novedades.retiros.review', $row),
+                $listQuery
+            ),
             'historial_url' => route('gestion-humana.reportes-novedades.retiros.historial', ['id' => $row->id]),
             'can_edit' => $canEdit,
             'can_review' => $canReview,
@@ -193,12 +204,13 @@ final class ReportesNovedadesRetirosDatatableService
         if ($canEdit) {
             $buttons .= sprintf(
                 '<form method="POST" action="%s" class="cursos-catalogo-page__delete-form" onsubmit="return confirm(%s);">'.
-                '%s<input type="hidden" name="_method" value="DELETE">'.
+                '%s%s<input type="hidden" name="_method" value="DELETE">'.
                 '<button type="submit" class="cursos-catalogo-page__icon-btn cursos-catalogo-page__icon-btn--danger" '.
                 'title="Eliminar" aria-label="Eliminar">%s</button></form>',
                 e(route('gestion-humana.reportes-novedades.retiros.destroy', $row)),
                 e(json_encode('¿Anular este registro de retiros?', JSON_UNESCAPED_UNICODE)),
                 $this->csrfField(),
+                ReportesNovedadesUi::listFilterHiddenInputs($listQuery),
                 $this->trashSvg(),
             );
         }

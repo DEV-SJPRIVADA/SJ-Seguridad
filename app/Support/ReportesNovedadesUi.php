@@ -57,4 +57,24 @@ final class ReportesNovedadesUi
 
         return $duplicates;
     }
+
+    /**
+     * Inputs ocultos para reinyectar filtros del listado en formularios POST (p. ej. eliminar fila).
+     *
+     * @param  array<string, string>  $listQuery
+     */
+    public static function listFilterHiddenInputs(array $listQuery): string
+    {
+        $html = '';
+
+        foreach ($listQuery as $key => $value) {
+            $html .= sprintf(
+                '<input type="hidden" name="%s" value="%s">',
+                e($key),
+                e($value),
+            );
+        }
+
+        return $html;
+    }
 }

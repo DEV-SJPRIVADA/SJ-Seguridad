@@ -4,6 +4,7 @@ namespace App\Http\Controllers\GestionHumana;
 
 use App\Exports\ReportesNovedadesVacacionesExport;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\GestionHumana\Concerns\RedirectsReportesNovedadesList;
 use App\Http\Requests\GestionHumana\ReportesNovedades\ReviewVacacionRequest;
 use App\Http\Requests\GestionHumana\ReportesNovedades\StoreVacacionRequest;
 use App\Http\Requests\GestionHumana\ReportesNovedades\UpdateVacacionRequest;
@@ -26,6 +27,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportesNovedadesVacacionesController extends Controller
 {
+    use RedirectsReportesNovedadesList;
+
     private const SHEET = 'vacaciones';
 
     private const GH_FIELDS = [
@@ -58,20 +61,22 @@ class ReportesNovedadesVacacionesController extends Controller
         abort_unless($this->access->canAccessSheet(auth()->user(), self::SHEET), 403);
 
         $filters = $this->filtersFromRequest($request);
+        $activeFilterQuery = ReportesNovedadesPeriodFilter::activeListQueryParams($filters);
         $canEdit = $this->access->canEdit(auth()->user(), self::SHEET);
         $canReview = $this->access->canReview(auth()->user(), self::SHEET);
         $canExport = $this->access->canExport(auth()->user(), self::SHEET);
         $year = (int) now()->year;
 
         return view('areas.gestion_humana.reportes_novedades.vacaciones', [
-            'subTabs' => $this->subTabs(),
+            'subTabs' => $this->subTabs($activeFilterQuery),
+            'activeFilterQuery' => $activeFilterQuery,
             'activeSheet' => self::SHEET,
             'canEdit' => $canEdit,
             'canReview' => $canReview,
             'canExport' => $canExport,
             'filters' => $filters,
-            'datatableUrl' => route('gestion-humana.reportes-novedades.vacaciones.datatable', ReportesNovedadesPeriodFilter::toQueryParams($filters)),
-            'exportUrl' => route('gestion-humana.reportes-novedades.vacaciones.export', ReportesNovedadesPeriodFilter::toQueryParams($filters)),
+            'datatableUrl' => route('gestion-humana.reportes-novedades.vacaciones.datatable', $activeFilterQuery),
+            'exportUrl' => route('gestion-humana.reportes-novedades.vacaciones.export', $activeFilterQuery),
             'historialUrl' => route('gestion-humana.reportes-novedades.vacaciones.historial'),
             'lookupUrl' => route('gestion-humana.reportes-novedades.lookup'),
             'storeUrl' => route('gestion-humana.reportes-novedades.vacaciones.store'),
@@ -118,8 +123,7 @@ class ReportesNovedadesVacacionesController extends Controller
             userId: (int) auth()->id(),
         );
 
-        return redirect()
-            ->route('gestion-humana.reportes-novedades.vacaciones')
+        return $this->redirectToReportesNovedadesIndex($request, 'gestion-humana.reportes-novedades.vacaciones')
             ->with('status', 'Registro de vacaciones creado correctamente.');
     }
 
@@ -147,8 +151,7 @@ class ReportesNovedadesVacacionesController extends Controller
             userId: (int) auth()->id(),
         );
 
-        return redirect()
-            ->route('gestion-humana.reportes-novedades.vacaciones', $request->query())
+        return $this->redirectToReportesNovedadesIndex($request, 'gestion-humana.reportes-novedades.vacaciones')
             ->with('status', 'Registro de vacaciones actualizado correctamente.');
     }
 
@@ -176,12 +179,11 @@ class ReportesNovedadesVacacionesController extends Controller
             userId: (int) auth()->id(),
         );
 
-        return redirect()
-            ->route('gestion-humana.reportes-novedades.vacaciones', $request->query())
+        return $this->redirectToReportesNovedadesIndex($request, 'gestion-humana.reportes-novedades.vacaciones')
             ->with('status', 'Observación de Nómina actualizada.');
     }
 
-    public function downloadCarta(ReportesNovedadesVacacion $vacacion): BinaryFileResponse|RedirectResponse
+    public function downloadCarta(Request $request, ReportesNovedadesVacacion $vacacion): BinaryFileResponse|RedirectResponse
     {
         abort_unless($this->access->canEdit(auth()->user(), self::SHEET), 403);
 
@@ -191,8 +193,7 @@ class ReportesNovedadesVacacionesController extends Controller
             $message = collect($exception->errors())->flatten()->first()
                 ?? 'No se pudo generar la carta de vacaciones.';
 
-            return redirect()
-                ->route('gestion-humana.reportes-novedades.vacaciones')
+            return $this->redirectToReportesNovedadesIndex($request, 'gestion-humana.reportes-novedades.vacaciones')
                 ->with('error', $message);
         }
 
@@ -214,7 +215,7 @@ class ReportesNovedadesVacacionesController extends Controller
             ->deleteFileAfterSend(true);
     }
 
-    public function destroy(ReportesNovedadesVacacion $vacacion): RedirectResponse
+    public function destroy(Request $request, ReportesNovedadesVacacion $vacacion): RedirectResponse
     {
         abort_unless($this->access->canEdit(auth()->user(), self::SHEET), 403);
 
@@ -233,8 +234,7 @@ class ReportesNovedadesVacacionesController extends Controller
             userId: (int) auth()->id(),
         );
 
-        return redirect()
-            ->route('gestion-humana.reportes-novedades.vacaciones')
+        return $this->redirectToReportesNovedadesIndex($request, 'gestion-humana.reportes-novedades.vacaciones')
             ->with('status', 'Registro de vacaciones eliminado.');
     }
 
@@ -325,9 +325,10 @@ class ReportesNovedadesVacacionesController extends Controller
     }
 
     /**
+     * @param  array<string, string>  $queryParams
      * @return array<int, array{label: string, url: string, active: bool}>
      */
-    private function subTabs(): array
+    private function subTabs(array $queryParams = []): array
     {
         $visible = $this->access->visibleTabsFor(auth()->user());
         $labels = config('access.reportes_novedades_tabs', []);
@@ -335,7 +336,7 @@ class ReportesNovedadesVacacionesController extends Controller
         return collect($visible)
             ->map(fn (string $key): array => [
                 'label' => (string) ($labels[$key] ?? $key),
-                'url' => route('gestion-humana.reportes-novedades.'.$key),
+                'url' => route('gestion-humana.reportes-novedades.'.$key, $queryParams),
                 'active' => $key === self::SHEET,
             ])
             ->values()

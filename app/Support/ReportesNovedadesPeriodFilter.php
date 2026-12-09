@@ -160,6 +160,64 @@ final class ReportesNovedadesPeriodFilter
     }
 
     /**
+     * Parámetros GET para listado, export y reinyección tras mutaciones (incluye extemporánea si aplica).
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, string>
+     */
+    public static function activeListQueryParams(array $filters): array
+    {
+        $params = self::toQueryParams($filters);
+        $extemporanea = trim((string) ($filters['extemporanea'] ?? ''));
+
+        if (in_array($extemporanea, ['0', '1'], true)) {
+            $params['extemporanea'] = $extemporanea;
+        }
+
+        return $params;
+    }
+
+    /**
+     * Filtros de listado enviados en query (GET) o en el body (POST) para conservar el periodo tras mutaciones.
+     *
+     * @return array<string, string>
+     */
+    public static function redirectParamsFromRequest(Request $request): array
+    {
+        $keys = ['q', 'mes', 'quincena', 'fecha_desde', 'fecha_hasta'];
+        $bag = [];
+
+        foreach ($keys as $key) {
+            $value = $request->query($key);
+            if ($value === null || trim((string) $value) === '') {
+                $value = $request->input($key);
+            }
+            $bag[$key] = trim((string) ($value ?? ''));
+        }
+
+        $extemporanea = trim((string) $request->query('extemporanea', $request->input('extemporanea', '')));
+        if (in_array($extemporanea, ['0', '1'], true)) {
+            $bag['extemporanea'] = $extemporanea;
+        }
+
+        return self::activeListQueryParams($bag);
+    }
+
+    /**
+     * @param  array<string, string>  $queryParams
+     */
+    public static function appendQueryToUrl(string $url, array $queryParams): string
+    {
+        if ($queryParams === []) {
+            return $url;
+        }
+
+        $separator = str_contains($url, '?') ? '&' : '?';
+
+        return $url.$separator.http_build_query($queryParams);
+    }
+
+    /**
      * @param  array{q?: string, mes?: string, quincena?: string, fecha_desde?: string, fecha_hasta?: string}  $filters
      */
     public static function hasNonDefaultUiFilters(array $filters): bool

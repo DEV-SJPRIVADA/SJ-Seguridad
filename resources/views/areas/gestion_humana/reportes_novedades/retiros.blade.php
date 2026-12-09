@@ -15,6 +15,7 @@
             canReview: @js($canReview),
             storeUrl: @js($storeUrl),
             defaultNovedad: @js($defaultNovedad),
+            activeFilterQuery: @js($activeFilterQuery ?? []),
         })"
         @rn-retiro-open-edit.window="openEdit($event.detail)"
         @rn-open-historial.window="openHistorial($event.detail)"
@@ -140,6 +141,7 @@
 
                         <form method="POST" action="{{ $storeUrl }}" class="cursos-registros-page__form rn-novedad-modal__form">
                             @csrf
+                            @include('areas.gestion_humana.reportes_novedades.partials.list-filter-hidden-fields')
                             <div class="rn-novedad-modal__body">
                                 @include('areas.gestion_humana.reportes_novedades.partials.retiro-form-fields', [
                                     'prefix' => 'create',
@@ -205,6 +207,7 @@
                     >
                         @csrf
                         @method('PATCH')
+                        @include('areas.gestion_humana.reportes_novedades.partials.list-filter-hidden-fields')
                         @include('areas.gestion_humana.reportes_novedades.partials.retiro-form-fields', [
                             'prefix' => 'edit',
                             'mode' => 'edit',
@@ -253,6 +256,7 @@
                     canReview: !!config.canReview,
                     storeUrl: config.storeUrl,
                     defaultNovedad: config.defaultNovedad || 'RETIRO',
+                    activeFilterQuery: config.activeFilterQuery || {},
                     editMode: 'gh',
                     editTitle: 'Editar retiro',
                     editUpdateUrl: '',

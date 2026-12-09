@@ -38,12 +38,13 @@ final class ReportesNovedadesIncapacidadesDatatableService
 
         /** @var Collection<int, ReportesNovedadesIncapacidad> $rows */
         $rows = $query->get();
+        $listQuery = ReportesNovedadesPeriodFilter::activeListQueryParams($filters);
 
         // Grupo del centro de trabajo: cruce en vivo contra el catálogo (una consulta por página).
         $groupNames = $this->groupResolver()->groupNamesForWorkCenters($rows->pluck('destino'));
 
         $data = $rows
-            ->map(fn (ReportesNovedadesIncapacidad $row): array => $this->formatRow($row, $canEdit, $canReview, $duplicateDocuments, $groupNames))
+            ->map(fn (ReportesNovedadesIncapacidad $row): array => $this->formatRow($row, $canEdit, $canReview, $duplicateDocuments, $groupNames, $listQuery))
             ->values()
             ->all();
 
@@ -172,6 +173,7 @@ final class ReportesNovedadesIncapacidadesDatatableService
     /**
      * @param  array<string, true>  $duplicateDocuments
      * @param  array<string, string>  $groupNames  Mapa nombre de centro (MAYÚSCULAS) → grupo
+     * @param  array<string, string>  $listQuery
      * @return list<string>
      */
     private function formatRow(
@@ -180,6 +182,7 @@ final class ReportesNovedadesIncapacidadesDatatableService
         bool $canReview,
         array $duplicateDocuments,
         array $groupNames = [],
+        array $listQuery = [],
     ): array {
         $cells = [
             ReportesNovedadesUi::cedulaCell(
@@ -203,7 +206,7 @@ final class ReportesNovedadesIncapacidadesDatatableService
         ];
 
         if ($canEdit || $canReview) {
-            $cells[] = $this->formatActionsCell($row, $canEdit, $canReview);
+            $cells[] = $this->formatActionsCell($row, $canEdit, $canReview, $listQuery);
         } else {
             $cells[] = $this->formatHistorialOnlyCell($row);
         }
@@ -211,7 +214,10 @@ final class ReportesNovedadesIncapacidadesDatatableService
         return $cells;
     }
 
-    private function formatActionsCell(ReportesNovedadesIncapacidad $row, bool $canEdit, bool $canReview): string
+    /**
+     * @param  array<string, string>  $listQuery
+     */
+    private function formatActionsCell(ReportesNovedadesIncapacidad $row, bool $canEdit, bool $canReview, array $listQuery): string
     {
         $payload = e(json_encode([
             'id' => $row->id,
@@ -233,8 +239,14 @@ final class ReportesNovedadesIncapacidadesDatatableService
             'observaciones' => $row->observaciones,
             'observacion_nomina' => $row->observacion_nomina,
             'dias_entrega' => $row->diasEntregaCalculados(),
-            'update_url' => route('gestion-humana.reportes-novedades.incapacidades.update', $row),
-            'review_url' => route('gestion-humana.reportes-novedades.incapacidades.review', $row),
+            'update_url' => ReportesNovedadesPeriodFilter::appendQueryToUrl(
+                route('gestion-humana.reportes-novedades.incapacidades.update', $row),
+                $listQuery
+            ),
+            'review_url' => ReportesNovedadesPeriodFilter::appendQueryToUrl(
+                route('gestion-humana.reportes-novedades.incapacidades.review', $row),
+                $listQuery
+            ),
             'historial_url' => route('gestion-humana.reportes-novedades.incapacidades.historial', ['id' => $row->id]),
             'can_edit' => $canEdit,
             'can_review' => $canReview,
@@ -259,12 +271,13 @@ final class ReportesNovedadesIncapacidadesDatatableService
         if ($canEdit) {
             $buttons .= sprintf(
                 '<form method="POST" action="%s" class="cursos-catalogo-page__delete-form" onsubmit="return confirm(%s);">'.
-                '%s<input type="hidden" name="_method" value="DELETE">'.
+                '%s%s<input type="hidden" name="_method" value="DELETE">'.
                 '<button type="submit" class="cursos-catalogo-page__icon-btn cursos-catalogo-page__icon-btn--danger" '.
                 'title="Eliminar" aria-label="Eliminar">%s</button></form>',
                 e(route('gestion-humana.reportes-novedades.incapacidades.destroy', $row)),
                 e(json_encode('¿Eliminar este registro de incapacidades?', JSON_UNESCAPED_UNICODE)),
                 $this->csrfField(),
+                ReportesNovedadesUi::listFilterHiddenInputs($listQuery),
                 $this->trashSvg(),
             );
         }

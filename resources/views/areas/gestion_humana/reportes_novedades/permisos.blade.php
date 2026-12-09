@@ -14,6 +14,7 @@
             canEdit: @js($canEdit),
             canReview: @js($canReview),
             storeUrl: @js($storeUrl),
+            activeFilterQuery: @js($activeFilterQuery ?? []),
         })"
         @rn-permiso-open-edit.window="openEdit($event.detail)"
         @rn-open-historial.window="openHistorial($event.detail)"
@@ -140,6 +141,7 @@
 
                         <form method="POST" action="{{ $storeUrl }}" class="cursos-registros-page__form rn-novedad-modal__form">
                             @csrf
+                            @include('areas.gestion_humana.reportes_novedades.partials.list-filter-hidden-fields')
                             <div class="rn-novedad-modal__body">
                                 @include('areas.gestion_humana.reportes_novedades.partials.permiso-form-fields', [
                                     'prefix' => 'create',
@@ -203,6 +205,7 @@
                     >
                         @csrf
                         @method('PATCH')
+                        @include('areas.gestion_humana.reportes_novedades.partials.list-filter-hidden-fields')
                         @include('areas.gestion_humana.reportes_novedades.partials.permiso-form-fields', [
                             'prefix' => 'edit',
                             'mode' => 'edit',
@@ -248,6 +251,7 @@
                     canEdit: !!config.canEdit,
                     canReview: !!config.canReview,
                     storeUrl: config.storeUrl,
+                    activeFilterQuery: config.activeFilterQuery || {},
                     editMode: 'gh',
                     editTitle: 'Editar permiso',
                     editUpdateUrl: '',

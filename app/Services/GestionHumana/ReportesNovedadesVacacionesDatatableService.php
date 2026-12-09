@@ -39,9 +39,10 @@ final class ReportesNovedadesVacacionesDatatableService
 
         /** @var Collection<int, ReportesNovedadesVacacion> $rows */
         $rows = $query->get();
+        $listQuery = ReportesNovedadesPeriodFilter::activeListQueryParams($filters);
 
         $data = $rows
-            ->map(fn (ReportesNovedadesVacacion $row): array => $this->formatRow($row, $canEdit, $canReview, $duplicateDocuments))
+            ->map(fn (ReportesNovedadesVacacion $row): array => $this->formatRow($row, $canEdit, $canReview, $duplicateDocuments, $listQuery))
             ->values()
             ->all();
 
@@ -123,9 +124,10 @@ final class ReportesNovedadesVacacionesDatatableService
 
     /**
      * @param  array<string, true>  $duplicateDocuments
+     * @param  array<string, string>  $listQuery
      * @return list<string>
      */
-    private function formatRow(ReportesNovedadesVacacion $row, bool $canEdit, bool $canReview, array $duplicateDocuments): array
+    private function formatRow(ReportesNovedadesVacacion $row, bool $canEdit, bool $canReview, array $duplicateDocuments, array $listQuery): array
     {
         $cells = [
             ReportesNovedadesUi::cedulaCell(
@@ -144,7 +146,7 @@ final class ReportesNovedadesVacacionesDatatableService
         ];
 
         if ($canEdit || $canReview) {
-            $cells[] = $this->formatActionsCell($row, $canEdit, $canReview);
+            $cells[] = $this->formatActionsCell($row, $canEdit, $canReview, $listQuery);
         } else {
             $cells[] = $this->formatHistorialOnlyCell($row);
         }
@@ -152,7 +154,10 @@ final class ReportesNovedadesVacacionesDatatableService
         return $cells;
     }
 
-    private function formatActionsCell(ReportesNovedadesVacacion $row, bool $canEdit, bool $canReview): string
+    /**
+     * @param  array<string, string>  $listQuery
+     */
+    private function formatActionsCell(ReportesNovedadesVacacion $row, bool $canEdit, bool $canReview, array $listQuery): string
     {
         $payload = e(json_encode([
             'id' => $row->id,
@@ -171,8 +176,14 @@ final class ReportesNovedadesVacacionesDatatableService
             'observaciones' => $row->observaciones,
             'download_carta_url' => route('gestion-humana.reportes-novedades.vacaciones.carta-word', $row),
             'observacion_nomina' => $row->observacion_nomina,
-            'update_url' => route('gestion-humana.reportes-novedades.vacaciones.update', $row),
-            'review_url' => route('gestion-humana.reportes-novedades.vacaciones.review', $row),
+            'update_url' => ReportesNovedadesPeriodFilter::appendQueryToUrl(
+                route('gestion-humana.reportes-novedades.vacaciones.update', $row),
+                $listQuery
+            ),
+            'review_url' => ReportesNovedadesPeriodFilter::appendQueryToUrl(
+                route('gestion-humana.reportes-novedades.vacaciones.review', $row),
+                $listQuery
+            ),
             'historial_url' => route('gestion-humana.reportes-novedades.vacaciones.historial', ['id' => $row->id]),
             'can_edit' => $canEdit,
             'can_review' => $canReview,
@@ -201,12 +212,13 @@ final class ReportesNovedadesVacacionesDatatableService
 
             $buttons .= sprintf(
                 '<form method="POST" action="%s" class="cursos-catalogo-page__delete-form" onsubmit="return confirm(%s);">'.
-                '%s<input type="hidden" name="_method" value="DELETE">'.
+                '%s%s<input type="hidden" name="_method" value="DELETE">'.
                 '<button type="submit" class="cursos-catalogo-page__icon-btn cursos-catalogo-page__icon-btn--danger" '.
                 'title="Eliminar" aria-label="Eliminar">%s</button></form>',
                 e(route('gestion-humana.reportes-novedades.vacaciones.destroy', $row)),
                 e(json_encode('¿Eliminar este registro de vacaciones?', JSON_UNESCAPED_UNICODE)),
                 $this->csrfField(),
+                ReportesNovedadesUi::listFilterHiddenInputs($listQuery),
                 $this->trashSvg(),
             );
         }
