@@ -33,6 +33,10 @@ class StorePermisoRequest extends FormRequest
             'fecha_inicio' => ['required', 'date'],
             'fecha_fin' => ['required', 'date', 'after_or_equal:fecha_inicio'],
             'marca_gh' => ['nullable', 'boolean'],
+            // Confirmación cuando la cédula ya tiene novedades que se cruzan con esas fechas.
+            // `nullable`: el formulario siempre envía el campo oculto, y vacío llega como null
+            // (middleware ConvertEmptyStringsToNull); sin `nullable` el rule `boolean` lo rechaza.
+            'novedad_conflict_ack' => ['sometimes', 'nullable', 'boolean'],
         ];
     }
 

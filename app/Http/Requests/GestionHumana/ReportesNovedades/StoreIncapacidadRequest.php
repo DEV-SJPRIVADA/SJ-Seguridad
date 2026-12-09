@@ -40,6 +40,10 @@ class StoreIncapacidadRequest extends FormRequest
             'novedad_control_roll' => ['nullable', 'string', 'max:120'],
             'extemporanea' => ['nullable', 'boolean'],
             'observaciones' => ['nullable', 'string'],
+            // Confirmación cuando la cédula ya tiene novedades que se cruzan con esas fechas.
+            // `nullable`: el formulario siempre envía el campo oculto, y vacío llega como null
+            // (middleware ConvertEmptyStringsToNull); sin `nullable` el rule `boolean` lo rechaza.
+            'novedad_conflict_ack' => ['sometimes', 'nullable', 'boolean'],
         ];
     }
 

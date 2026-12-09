@@ -256,3 +256,5 @@
 @import './areas/calidad/123-calidad-mt-gi-11.css';
 /* 124 Calidad / Documentos — biblioteca (filtros y chrome del listado) */
 @import './areas/calidad/124-calidad-documentos-biblioteca.css';
+/* 125 Gestión Humana / Novedades — aviso de cruce entre novedades */
+@import './areas/gestion-humana/125-gh-novedades.css';

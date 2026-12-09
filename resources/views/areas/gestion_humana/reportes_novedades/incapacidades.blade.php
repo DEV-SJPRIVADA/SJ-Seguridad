@@ -16,9 +16,13 @@
             canReview: @js($canReview),
             storeUrl: @js($storeUrl),
             activeFilterQuery: @js($activeFilterQuery ?? []),
+            overlapsUrl: @js($overlapsUrl),
+            overlapsSheet: @js($activeSheet),
         })"
         @rn-incapacidad-open-edit.window="openEdit($event.detail)"
         @rn-open-historial.window="openHistorial($event.detail)"
+        {{-- Escape con el aviso de cruce abierto: cierra solo el aviso, no el formulario de alta. --}}
+        @keydown.escape.window="if (overlapOpen) { $event.stopImmediatePropagation(); cancelOverlapConfirm(); }"
         @rn-incapacidad-open-adjuntos.window="openAdjuntos($event.detail)"
         @close-modal.window="if ($event.detail === 'rn-incapacidad-adjuntos') closePreview()"
         @keydown.escape.window="if (previewOpen) { $event.stopImmediatePropagation(); closePreview(); }"
@@ -146,9 +150,11 @@
                             </div>
                         @endif
 
-                        <form method="POST" action="{{ $storeUrl }}" class="cursos-registros-page__form rn-novedad-modal__form">
+                        <form method="POST" action="{{ $storeUrl }}" class="cursos-registros-page__form rn-novedad-modal__form" x-on:submit="submitCreate($event)">
                             @csrf
                             @include('areas.gestion_humana.reportes_novedades.partials.list-filter-hidden-fields')
+                            {{-- Se envía con "1" solo cuando el usuario aprobó el cruce (lo asigna confirmCreateWithOverlap). --}}
+                            <input type="hidden" name="novedad_conflict_ack" value="">
                             <div class="rn-novedad-modal__body">
                                 @include('areas.gestion_humana.reportes_novedades.partials.incapacidad-form-fields', [
                                     'prefix' => 'create',
@@ -195,6 +201,11 @@
                         </form>
                     </div>
                 </x-modal>
+
+                @include('areas.gestion_humana.reportes_novedades.partials.overlap-confirm-modal', [
+                    'modalName' => 'rn-incapacidad-cruce',
+                    'sheetLabel' => 'Incapacidades',
+                ])
             @endif
 
             <x-modal name="rn-incapacidad-editar" maxWidth="3xl" focusable>
@@ -407,6 +418,8 @@
                     canEdit: !!config.canEdit,
                     canReview: !!config.canReview,
                     storeUrl: config.storeUrl,
+                    overlapsUrl: config.overlapsUrl,
+                    overlapsSheet: config.overlapsSheet,
                     activeFilterQuery: config.activeFilterQuery || {},
                     editMode: 'gh',
                     editTitle: 'Editar incapacidad',
@@ -478,6 +491,111 @@
                         const f = this.historialFilters || {};
                         return Boolean((f.q || '').trim() || f.action || f.date_from || f.date_to);
                     },
+                    // Estado del aviso de cruce con otras hojas (solo aparece si hay conflicto).
+                    overlapOpen: false,
+                    overlapChecking: false,
+                    overlapAck: false,
+                    overlapConflicts: [],
+                    pendingCreateForm: null,
+                    bypassOverlapCheck: false,
+
+                    /**
+                     * Intercepta el alta: consulta si la cédula ya tiene novedades en esas fechas.
+                     * Sin cruce envía de inmediato; con cruce abre el aviso y exige confirmación.
+                     */
+                    async submitCreate(event) {
+                        if (this.bypassOverlapCheck) {
+                            this.bypassOverlapCheck = false;
+                            return;
+                        }
+
+                        event.preventDefault();
+
+                        const form = event.target;
+
+                        if (! form.reportValidity() || this.overlapChecking) {
+                            return;
+                        }
+
+                        // Cada intento nuevo parte sin confirmación previa: la marca solo dura el envío aprobado.
+                        this.setOverlapAck(form, false);
+
+                        const data = new FormData(form);
+                        const documentNumber = String(data.get('document_number') || '').trim();
+                        const fechaInicio = String(data.get('fecha_inicio') || '').trim();
+
+                        // Sin cédula o sin fecha no hay nada que cruzar: la validación nativa ya avisó.
+                        if (documentNumber === '' || fechaInicio === '') {
+                            return;
+                        }
+
+                        this.overlapChecking = true;
+
+                        try {
+                            const query = new URLSearchParams({
+                                sheet: this.overlapsSheet,
+                                document_number: documentNumber,
+                                fecha_inicio: fechaInicio,
+                                fecha_fin: String(data.get('fecha_fin') || '').trim(),
+                            });
+                            const res = await fetch(this.overlapsUrl + '?' + query.toString(), {
+                                headers: { Accept: 'application/json' },
+                            });
+
+                            if (res.ok) {
+                                const json = await res.json();
+                                if (json.has_conflicts && Array.isArray(json.conflicts) && json.conflicts.length > 0) {
+                                    this.pendingCreateForm = form;
+                                    this.overlapConflicts = json.conflicts;
+                                    this.overlapAck = false;
+                                    this.overlapOpen = true;
+                                    window.dispatchEvent(new CustomEvent('open-modal', { detail: 'rn-incapacidad-cruce' }));
+                                    return;
+                                }
+                            }
+                        } catch (e) {
+                            // Si el chequeo falla, el servidor sigue validando al guardar.
+                        } finally {
+                            this.overlapChecking = false;
+                        }
+
+                        this.submitCreateForm(form);
+                    },
+                    submitCreateForm(form) {
+                        this.bypassOverlapCheck = true;
+                        form.requestSubmit();
+                    },
+                    confirmCreateWithOverlap() {
+                        if (! this.overlapAck || ! this.pendingCreateForm) {
+                            return;
+                        }
+
+                        const form = this.pendingCreateForm;
+                        this.pendingCreateForm = null;
+                        this.overlapOpen = false;
+                        // Marca explícita que el servidor exige: se asigna antes de enviar.
+                        this.setOverlapAck(form, true);
+                        window.dispatchEvent(new CustomEvent('close-modal', { detail: 'rn-incapacidad-cruce' }));
+                        this.submitCreateForm(form);
+                    },
+                    /**
+                     * Escribe el valor del campo oculto de confirmación sin depender del ciclo de Alpine.
+                     */
+                    setOverlapAck(form, acknowledged) {
+                        const input = form?.querySelector('input[name="novedad_conflict_ack"]');
+                        if (input) {
+                            input.value = acknowledged ? '1' : '';
+                        }
+                    },
+                    cancelOverlapConfirm() {
+                        this.pendingCreateForm = null;
+                        this.overlapOpen = false;
+                        this.overlapConflicts = [];
+                        this.overlapAck = false;
+                        window.dispatchEvent(new CustomEvent('close-modal', { detail: 'rn-incapacidad-cruce' }));
+                        // El modal de alta sigue abierto detrás: evita que el body recupere el scroll.
+                        this.$nextTick(() => document.body.classList.add('overflow-y-hidden'));
+                    },
                     get diasEntregaCalculados() {
                         const inicio = (this.form.fecha_inicio || '').trim();
                         if (! inicio) {
@@ -499,6 +617,9 @@
                         this.lookupMessage = '';
                         this.lookupOk = false;
                         this.lookupLoading = false;
+                        this.pendingCreateForm = null;
+                        this.overlapAck = false;
+                        this.overlapConflicts = [];
                         window.dispatchEvent(new CustomEvent('open-modal', { detail: 'rn-incapacidad-nuevo' }));
                         this.$nextTick(() => {
                             this.setSearchableValue('create_tipo_incapacidad', '');

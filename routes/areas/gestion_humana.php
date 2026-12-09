@@ -375,6 +375,8 @@ Route::middleware(['password.changed'])
     ->group(function (): void {
         Route::get('/', [ReportesNovedadesController::class, 'index'])->name('index');
         Route::post('/lookup', [ReportesNovedadesController::class, 'lookup'])->name('lookup');
+        // Cruce entre novedades antes de confirmar un alta (Vacaciones / Incapacidades / Permisos).
+        Route::get('/cruces', [ReportesNovedadesController::class, 'overlaps'])->name('overlaps');
 
         Route::get('/vacaciones', [ReportesNovedadesVacacionesController::class, 'index'])->name('vacaciones');
         Route::get('/vacaciones/datatable', [ReportesNovedadesVacacionesController::class, 'datatable'])->name('vacaciones.datatable');

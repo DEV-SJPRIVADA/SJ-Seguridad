@@ -12,6 +12,7 @@ use App\Models\PayrollCatalogItem;
 use App\Models\ReportesNovedadesVacacion;
 use App\Services\Access\ReportesNovedadesAccessService;
 use App\Services\GestionHumana\ClienteInternoCartasVacacionesGeneratorService;
+use App\Services\GestionHumana\NovedadesOverlapService;
 use App\Services\GestionHumana\ReportesNovedadesAuditLogService;
 use App\Services\GestionHumana\ReportesNovedadesHistorialService;
 use App\Services\GestionHumana\ReportesNovedadesVacacionesDatatableService;
@@ -54,6 +55,7 @@ class ReportesNovedadesVacacionesController extends Controller
         private readonly ReportesNovedadesVacacionesExport $export,
         private readonly ColombiaHolidays $colombiaHolidays,
         private readonly ClienteInternoCartasVacacionesGeneratorService $cartasVacacionesGenerator,
+        private readonly NovedadesOverlapService $overlaps,
     ) {}
 
     public function index(Request $request): View
@@ -79,6 +81,7 @@ class ReportesNovedadesVacacionesController extends Controller
             'exportUrl' => route('gestion-humana.reportes-novedades.vacaciones.export', $activeFilterQuery),
             'historialUrl' => route('gestion-humana.reportes-novedades.vacaciones.historial'),
             'lookupUrl' => route('gestion-humana.reportes-novedades.lookup'),
+            'overlapsUrl' => route('gestion-humana.reportes-novedades.overlaps'),
             'storeUrl' => route('gestion-humana.reportes-novedades.vacaciones.store'),
             'novedadOptions' => $this->catalogOptions('vacaciones_novedad'),
             'signatoryOptions' => ($canEdit || $canReview) ? $this->signatoryOptions() : [],
@@ -105,6 +108,17 @@ class ReportesNovedadesVacacionesController extends Controller
     {
         $payload = $request->validated();
 
+        // Cruce con novedades de otras hojas: exige confirmación explícita antes de crear.
+        $conflicts = $this->overlaps->assertAcknowledged(
+            (string) $payload['document_number'],
+            (string) $payload['fecha_inicio'],
+            $payload['fecha_fin'] ?? null,
+            self::SHEET,
+            $request->boolean('novedad_conflict_ack'),
+        );
+
+        unset($payload['novedad_conflict_ack']);
+
         $row = ReportesNovedadesVacacion::query()->create([
             ...$payload,
             'created_by' => auth()->id(),
@@ -118,6 +132,8 @@ class ReportesNovedadesVacacionesController extends Controller
                 'sheet' => self::SHEET,
                 'id' => $row->id,
                 'document_number' => $row->document_number,
+                // Solo se agrega cuando el usuario aprobó un cruce detectado.
+                ...($conflicts !== [] ? $this->overlaps->approvalAuditMetadata($conflicts) : []),
             ],
             model: $row,
             userId: (int) auth()->id(),

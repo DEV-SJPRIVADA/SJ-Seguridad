@@ -13,6 +13,7 @@ use App\Models\PayrollCatalogItem;
 use App\Models\ReportesNovedadesIncapacidad;
 use App\Models\ReportesNovedadesIncapacidadAdjunto;
 use App\Services\Access\ReportesNovedadesAccessService;
+use App\Services\GestionHumana\NovedadesOverlapService;
 use App\Services\GestionHumana\ReportesNovedadesAuditLogService;
 use App\Services\GestionHumana\ReportesNovedadesHistorialService;
 use App\Services\GestionHumana\ReportesNovedadesIncapacidadAdjuntoService;
@@ -63,6 +64,7 @@ class ReportesNovedadesIncapacidadesController extends Controller
         private readonly ReportesNovedadesHistorialService $historialService,
         private readonly ReportesNovedadesIncapacidadesExport $export,
         private readonly ReportesNovedadesIncapacidadAdjuntoService $adjuntoService,
+        private readonly NovedadesOverlapService $overlaps,
     ) {}
 
     public function index(Request $request): View
@@ -87,6 +89,7 @@ class ReportesNovedadesIncapacidadesController extends Controller
             'exportUrl' => route('gestion-humana.reportes-novedades.incapacidades.export', $activeFilterQuery),
             'historialUrl' => route('gestion-humana.reportes-novedades.incapacidades.historial'),
             'lookupUrl' => route('gestion-humana.reportes-novedades.lookup'),
+            'overlapsUrl' => route('gestion-humana.reportes-novedades.overlaps'),
             'storeUrl' => route('gestion-humana.reportes-novedades.incapacidades.store'),
             'tipoOptions' => $this->catalogOptions('incapacidades_tipo'),
             // Cargo y centro de trabajo salen de los catálogos de Ficha empleados.
@@ -113,6 +116,17 @@ class ReportesNovedadesIncapacidadesController extends Controller
     {
         $payload = $request->validated();
 
+        // Cruce con novedades de otras hojas: exige confirmación explícita antes de crear.
+        $conflicts = $this->overlaps->assertAcknowledged(
+            (string) $payload['document_number'],
+            (string) $payload['fecha_inicio'],
+            $payload['fecha_fin'] ?? null,
+            self::SHEET,
+            $request->boolean('novedad_conflict_ack'),
+        );
+
+        unset($payload['novedad_conflict_ack']);
+
         $row = ReportesNovedadesIncapacidad::query()->create([
             ...$payload,
             'extemporanea' => (bool) ($payload['extemporanea'] ?? false),
@@ -128,6 +142,8 @@ class ReportesNovedadesIncapacidadesController extends Controller
                 'sheet' => self::SHEET,
                 'id' => $row->id,
                 'document_number' => $row->document_number,
+                // Solo se agrega cuando el usuario aprobó un cruce detectado.
+                ...($conflicts !== [] ? $this->overlaps->approvalAuditMetadata($conflicts) : []),
             ],
             model: $row,
             userId: (int) auth()->id(),

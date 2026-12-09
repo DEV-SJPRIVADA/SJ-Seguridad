@@ -4,7 +4,9 @@ namespace Tests\Feature\GestionHumana;
 
 use App\Models\AuditLog;
 use App\Models\PayrollCatalogItem;
+use App\Models\ReportesNovedadesIncapacidad;
 use App\Models\ReportesNovedadesPermiso;
+use App\Models\ReportesNovedadesRetiro;
 use App\Models\ReportesNovedadesVacacion;
 use App\Models\TerminationLetterDocumentTemplate;
 use App\Models\User;
@@ -524,6 +526,112 @@ class ReportesNovedadesVacacionesPermisosTest extends TestCase
      * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>
      */
+    /**
+     * Vacaciones: si la cédula ya tiene una incapacidad en esas fechas, el alta exige confirmación.
+     */
+    public function test_vacaciones_store_requires_ack_when_incapacidad_overlaps(): void
+    {
+        $editor = $this->editorUser('vacaciones');
+
+        ReportesNovedadesIncapacidad::query()->create([
+            'document_number' => '1010101010',
+            'employee_name' => 'Empleado Vacacion',
+            'tipo_incapacidad' => 'EG',
+            'dias' => 3,
+            'fecha_inicio' => '2026-09-03',
+            'fecha_fin' => '2026-09-06',
+        ]);
+
+        $this->actingAs($editor)
+            ->from(route('gestion-humana.reportes-novedades.vacaciones'))
+            ->post(route('gestion-humana.reportes-novedades.vacaciones.store'), $this->vacacionPayload())
+            ->assertSessionHasErrors('novedad_conflict_ack');
+
+        $this->assertDatabaseMissing('reportes_novedades_vacaciones', ['document_number' => '1010101010']);
+
+        // Con la confirmación marcada sí se crea y deja el cruce auditado.
+        $this->actingAs($editor)
+            ->post(route('gestion-humana.reportes-novedades.vacaciones.store'), $this->vacacionPayload([
+                'novedad_conflict_ack' => '1',
+            ]))
+            ->assertRedirect(route('gestion-humana.reportes-novedades.vacaciones'));
+
+        $this->assertDatabaseHas('reportes_novedades_vacaciones', ['document_number' => '1010101010']);
+
+        $log = AuditLog::query()
+            ->where('event_type', 'vacaciones_novedad')
+            ->where('action', 'create')
+            ->latest('id')
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertTrue($log->metadata['novedad_conflict_approved']);
+        $this->assertSame('incapacidades', $log->metadata['novedad_conflicts'][0]['sheet']);
+    }
+
+    /**
+     * Permisos: el cruce contra un retiro vigente también exige confirmación.
+     */
+    public function test_permisos_store_requires_ack_when_retiro_overlaps(): void
+    {
+        $editor = $this->editorUser('permisos');
+
+        ReportesNovedadesRetiro::query()->create([
+            'document_number' => '4040404040',
+            'employee_name' => 'Empleado Permiso',
+            'novedad' => 'RETIRO',
+            'fecha_retiro' => '2026-09-11',
+        ]);
+
+        $this->actingAs($editor)
+            ->from(route('gestion-humana.reportes-novedades.permisos'))
+            ->post(route('gestion-humana.reportes-novedades.permisos.store'), $this->permisoPayload())
+            ->assertSessionHasErrors('novedad_conflict_ack');
+
+        $this->assertDatabaseMissing('reportes_novedades_permisos', ['document_number' => '4040404040']);
+    }
+
+    /**
+     * Sin cruce, el alta sigue funcionando igual y no ensucia la auditoría.
+     */
+    public function test_vacaciones_store_without_overlap_keeps_working_without_ack(): void
+    {
+        $editor = $this->editorUser('vacaciones');
+
+        $this->actingAs($editor)
+            ->post(route('gestion-humana.reportes-novedades.vacaciones.store'), $this->vacacionPayload())
+            ->assertRedirect(route('gestion-humana.reportes-novedades.vacaciones'));
+
+        $this->assertDatabaseHas('reportes_novedades_vacaciones', ['document_number' => '1010101010']);
+
+        $log = AuditLog::query()
+            ->where('event_type', 'vacaciones_novedad')
+            ->where('action', 'create')
+            ->latest('id')
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertArrayNotHasKey('novedad_conflict_approved', $log->metadata);
+    }
+
+    /**
+     * El formulario siempre envía el campo oculto `novedad_conflict_ack`; sin marcar viaja
+     * vacío y `ConvertEmptyStringsToNull` lo convierte en null. No debe fallar la validación.
+     */
+    public function test_vacaciones_store_accepts_empty_ack_field_without_validation_error(): void
+    {
+        $editor = $this->editorUser('vacaciones');
+
+        $this->actingAs($editor)
+            ->post(route('gestion-humana.reportes-novedades.vacaciones.store'), $this->vacacionPayload([
+                'novedad_conflict_ack' => '',
+            ]))
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('gestion-humana.reportes-novedades.vacaciones'));
+
+        $this->assertDatabaseHas('reportes_novedades_vacaciones', ['document_number' => '1010101010']);
+    }
+
     private function vacacionPayload(array $overrides = []): array
     {
         $signatoryId = $overrides['signatory_id'] ?? $this->seedSignatory()->id;

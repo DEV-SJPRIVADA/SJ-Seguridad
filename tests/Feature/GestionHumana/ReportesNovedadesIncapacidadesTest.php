@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\GestionHumana;
 
+use App\Models\AuditLog;
 use App\Models\CommercialClientGroup;
 use App\Models\PayrollCatalogItem;
 use App\Models\ReportesNovedadesIncapacidad;
+use App\Models\ReportesNovedadesVacacion;
 use App\Models\User;
 use App\Support\PermissionCatalog;
 use Database\Seeders\DatabaseSeeder;
@@ -629,9 +631,148 @@ class ReportesNovedadesIncapacidadesTest extends TestCase
     }
 
     /**
-     * @param  array<string, mixed>  $overrides
-     * @return array<string, mixed>
+     * El alta con cruce exige confirmación: sin `novedad_conflict_ack` no se guarda.
      */
+    public function test_store_requires_ack_when_other_sheets_overlap(): void
+    {
+        $editor = $this->editorUser();
+
+        ReportesNovedadesVacacion::query()->create([
+            'document_number' => '5050505050',
+            'employee_name' => 'Empleado Incapacidad',
+            'novedad' => 'VACACIONES DISF',
+            'dias_novedad' => 5,
+            'fecha_inicio' => '2026-09-01',
+            'fecha_fin' => '2026-09-05',
+        ]);
+
+        $this->actingAs($editor)
+            ->from(route('gestion-humana.reportes-novedades.incapacidades'))
+            ->post(route('gestion-humana.reportes-novedades.incapacidades.store'), $this->payload())
+            ->assertSessionHasErrors('novedad_conflict_ack');
+
+        $this->assertDatabaseMissing('reportes_novedades_incapacidades', ['document_number' => '5050505050']);
+    }
+
+    /**
+     * Con la confirmación marcada el alta se crea y deja rastro del cruce en auditoría.
+     */
+    public function test_store_with_ack_creates_row_and_audits_the_overlap(): void
+    {
+        $editor = $this->editorUser();
+
+        ReportesNovedadesVacacion::query()->create([
+            'document_number' => '5050505050',
+            'employee_name' => 'Empleado Incapacidad',
+            'novedad' => 'VACACIONES DISF',
+            'dias_novedad' => 5,
+            'fecha_inicio' => '2026-09-02',
+            'fecha_fin' => '2026-09-04',
+        ]);
+
+        $this->actingAs($editor)
+            ->post(route('gestion-humana.reportes-novedades.incapacidades.store'), array_merge($this->payload(), [
+                'novedad_conflict_ack' => '1',
+            ]))
+            ->assertRedirect(route('gestion-humana.reportes-novedades.incapacidades'));
+
+        $this->assertDatabaseHas('reportes_novedades_incapacidades', [
+            'document_number' => '5050505050',
+            'employee_name' => 'Empleado Incapacidad',
+        ]);
+
+        $log = AuditLog::query()
+            ->where('event_type', 'incapacidades_novedad')
+            ->where('action', 'create')
+            ->latest('id')
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertTrue($log->metadata['novedad_conflict_approved']);
+        $this->assertSame(1, $log->metadata['novedad_conflict_count']);
+        $this->assertSame('vacaciones', $log->metadata['novedad_conflicts'][0]['sheet']);
+    }
+
+    /**
+     * Sin cruce el alta no exige confirmación y no ensucia la auditoría.
+     */
+    public function test_store_without_overlap_does_not_require_ack(): void
+    {
+        $editor = $this->editorUser();
+
+        $this->actingAs($editor)
+            ->post(route('gestion-humana.reportes-novedades.incapacidades.store'), $this->payload())
+            ->assertRedirect(route('gestion-humana.reportes-novedades.incapacidades'));
+
+        $this->assertDatabaseHas('reportes_novedades_incapacidades', [
+            'document_number' => '5050505050',
+        ]);
+
+        $log = AuditLog::query()
+            ->where('event_type', 'incapacidades_novedad')
+            ->where('action', 'create')
+            ->latest('id')
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertArrayNotHasKey('novedad_conflict_approved', $log->metadata);
+    }
+
+    /**
+     * Endpoint de chequeo en vivo: devuelve el detalle de las novedades cruzadas.
+     */
+    public function test_overlap_endpoint_reports_conflicts_for_editors(): void
+    {
+        $editor = $this->editorUser();
+
+        ReportesNovedadesVacacion::query()->create([
+            'document_number' => '5050505050',
+            'employee_name' => 'Empleado Incapacidad',
+            'novedad' => 'VACACIONES DISF',
+            'dias_novedad' => 5,
+            'fecha_inicio' => '2026-09-02',
+            'fecha_fin' => '2026-09-04',
+        ]);
+
+        $this->actingAs($editor)
+            ->getJson(route('gestion-humana.reportes-novedades.overlaps', [
+                'sheet' => 'incapacidades',
+                'document_number' => '5050505050',
+                'fecha_inicio' => '2026-09-01',
+                'fecha_fin' => '2026-09-03',
+            ]))
+            ->assertOk()
+            ->assertJsonPath('has_conflicts', true)
+            ->assertJsonPath('conflicts.0.sheet', 'vacaciones');
+
+        $this->actingAs($editor)
+            ->getJson(route('gestion-humana.reportes-novedades.overlaps', [
+                'sheet' => 'incapacidades',
+                'document_number' => '5050505050',
+                'fecha_inicio' => '2026-12-01',
+                'fecha_fin' => '2026-12-03',
+            ]))
+            ->assertOk()
+            ->assertJsonPath('has_conflicts', false)
+            ->assertJsonCount(0, 'conflicts');
+    }
+
+    /**
+     * Retiros no es origen válido: ese flujo ya se valida desde Desvinculaciones.
+     */
+    public function test_overlap_endpoint_rejects_retiros_as_origin(): void
+    {
+        $editor = $this->editorUser();
+
+        $this->actingAs($editor)
+            ->getJson(route('gestion-humana.reportes-novedades.overlaps', [
+                'sheet' => 'retiros',
+                'document_number' => '5050505050',
+                'fecha_inicio' => '2026-09-01',
+            ]))
+            ->assertForbidden();
+    }
+
     private function payload(array $overrides = []): array
     {
         return array_merge([

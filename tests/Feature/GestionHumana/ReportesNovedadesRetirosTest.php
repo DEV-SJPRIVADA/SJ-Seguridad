@@ -168,7 +168,10 @@ class ReportesNovedadesRetirosTest extends TestCase
             ->get(route('gestion-humana.reportes-novedades.retiros'))
             ->assertOk()
             ->assertSee('Retiros', false)
-            ->assertDontSee('listado y formularios en preparación', false);
+            ->assertDontSee('listado y formularios en preparación', false)
+            // Retiros no es origen de cruce: el alta nunca pide confirmación de novedades.
+            ->assertDontSee('overlapsUrl', false)
+            ->assertDontSee('novedad_conflict_ack', false);
 
         $this->actingAs($editor)
             ->post(route('gestion-humana.reportes-novedades.retiros.store'), [

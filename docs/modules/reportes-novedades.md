@@ -31,6 +31,7 @@ Middleware grupo area: `password.changed` (mas `auth` / `active` del grupo `web.
 | --- | --- | --- | --- |
 | GET | `/` | `index` | Redirect a primera pestana visible |
 | POST | `/lookup` | `lookup` | Cedula → Ficha. Requiere `canEditAnySheet` |
+| GET | `/cruces` | `overlaps` | Chequeo en vivo de cruce entre novedades (JSON). Requiere `edit` de la hoja origen; `retiros` no es origen válido |
 | GET | `/{hoja}` | `{hoja}` | Vista. view∨edit∨review de la hoja |
 | GET | `/{hoja}/datatable` | `{hoja}.datatable` | JSON server-side |
 | GET | `/{hoja}/exportar` | `{hoja}.export` | Excel. view (implica edit/review) |
@@ -96,7 +97,7 @@ Config: `config/access.php` (`system_permissions`, `boards`, `board_canonical_ar
 
 | Clase | Responsabilidad |
 | --- | --- |
-| `ReportesNovedadesController` | Index redirect + lookup Ficha |
+| `ReportesNovedadesController` | Index redirect + lookup Ficha + chequeo de cruces (`overlaps`) |
 | `ReportesNovedadesVacacionesController` | Vista / DT / CRUD / review / export / historial Vacaciones; pasa `holidayDates` para sugerir fecha fin |
 | `ReportesNovedadesIncapacidadesController` | Idem Incapacidades |
 | `ReportesNovedadesRetirosController` | Idem Retiros (destroy soft) |
@@ -104,6 +105,7 @@ Config: `config/access.php` (`system_permissions`, `boards`, `board_canonical_ar
 | `LookupFichaRequest` | Auth edit any sheet; `document_number` |
 | `Store*Request` / `Update*Request` | Validacion cols GH + catalogos `Rule::in` |
 | `Review*Request` | Solo cols Nómina por hoja |
+| `CheckNovedadOverlapRequest` | Chequeo de cruce: `sheet` ∈ {vacaciones, incapacidades, permisos} + `edit` de esa hoja; `document_number`, `fecha_inicio`, `fecha_fin?` |
 
 Namespace requests: `App\Http\Requests\GestionHumana\ReportesNovedades\`.
 
@@ -120,6 +122,7 @@ Namespace requests: `App\Http\Requests\GestionHumana\ReportesNovedades\`.
 | `.../partials/employee-lookup-fields.blade.php` | Lookup cedula compartido (paso 1) |
 | `.../partials/period-filters.blade.php` | Filtros compartidos: mes (`type=month` YYYY-MM) + quincena + rango fechas + limpiar. Incapacidades pasa `showExtemporaneaFilter` para el select Sí/No |
 | `.../partials/historial-modal.blade.php` | Modal Historial compartido (timeline de auditoría) |
+| `.../partials/overlap-confirm-modal.blade.php` | Aviso de cruce entre novedades (`rn-{hoja}-cruce`): lista el detalle y exige la casilla antes de **Registrar de todos modos**. Solo Vacaciones / Incapacidades / Permisos |
 
 ## Modelos y tablas
 
@@ -152,6 +155,7 @@ Convenciones: `created_by` / `updated_by` (FK users `nullOnDelete`), timestamps,
 | `ReportesNovedadesPeriodFilter` | Resuelve mes/quincena (default actuales) vs `fecha_desde`/`fecha_hasta` (priman si hay al menos uno); aplica a `fecha_inicio` o `fecha_retiro` |
 | `ReportesNovedadesSearch` | Une el `q` del panel y `search[value]` del DataTable en una búsqueda AND sobre `document_number` / `employee_name` (las cuatro hojas) |
 | `ReportesNovedadesRetiroSyncService` | `ensureFromFollowup` / `annulFromFollowup` |
+| `NovedadesOverlapService` | Cruce entre hojas al dar de alta: solape inclusivo de rangos, excluye la hoja de origen y usa `fecha_retiro` para Retiros (sin contar anulados). `assertAcknowledged` exige `novedad_conflict_ack` |
 
 Config: `config/reportes_novedades.php` (catalogos + `retiros_novedad_default` = `RETIRO`). Audit: `config/audit.php` → modulo `reportes_novedades`.
 
@@ -208,6 +212,13 @@ Historial UI: endpoint por pestana; lectura con view∨edit∨review de esa hoja
 16. Cédula duplicada: en el listado filtrado de cada una de las cuatro hojas, si la **cédula** aparece en más de una fila del mismo filtro, el valor de la columna Cédula se muestra en **rojo** (clase `.rn-cedula-duplicada`). La detección se calcula sobre el conjunto completo filtrado (todas las páginas), no solo la página visible. No afecta el export a Excel.
 17. Orden de listado (las cuatro hojas): DataTables es `serverSide: true`, por lo que el orden lo resuelve el backend. Cada `ReportesNovedades*DatatableService` implementa `applyOrdering()` y respeta `order[0][column]` / `order[0][dir]` con **lista blanca** de columnas (índice → columna real; la dirección solo puede ser `asc`/`desc`). Sin `order` explícito, o en columnas no ordenables (Acciones y, en Incapacidades, **Días entrega** calculada), cae al default `fecha_inicio desc, id desc` (Retiros: `fecha_retiro desc, id desc`). En Incapacidades: **Grupo** (índice 4) ordena por el grupo del centro de trabajo resuelto en vivo con subconsulta, **Extemporánea** (índice 11) ordena por `extemporanea`, **Obs. devolución** (índice 12) por `observacion_devolucion` y **Obs. Nómina** queda en el índice 13. El `filteredQuery()` recibe un `?Request` opcional: el export lo omite y conserva el orden por defecto.
 18. Buscador del listado (las cuatro hojas): el endpoint `datatable` atiende **dos** términos de búsqueda y los combina con AND — el `q` del panel de filtros (GET del formulario) y `search[value]`, que es el que envía la caja de búsqueda propia del DataTable (`dom: … lf …`). Ambos se aplican sobre `document_number` y `employee_name` vía `App\Support\ReportesNovedadesSearch` (términos vacíos o repetidos se descartan). El export sigue usando solo `q`. Sin este puente, escribir en el buscador de la tabla no acotaba nada porque el backend solo leía `q`.
+19. **Cruce entre novedades al dar de alta (2026-12-09).** Aplica a **Vacaciones**, **Incapacidades** y **Permisos**; **Retiros queda fuera** porque ese flujo ya se valida desde Desvinculaciones (`TerminationNovedadesConflictService`).
+   - Al pulsar **Guardar**, el front consulta `GET /cruces` con `sheet`, `document_number`, `fecha_inicio` y `fecha_fin`. Si hay cruce, abre el modal `rn-{hoja}-cruce` con el detalle; el usuario debe marcar la casilla y pulsar **Registrar de todos modos**.
+   - **Criterio:** solape **inclusivo** de rangos (basta compartir un día). Un rango sin `fecha_fin` cuenta como abierto hacia adelante.
+   - **Alcance:** se compara contra las otras tres hojas; la hoja de origen se excluye (dos vacaciones del mismo empleado no se marcan entre sí). Retiros solo actúa como **fuente**, usando `fecha_retiro` y omitiendo los anulados (soft delete).
+   - **Servidor:** `NovedadesOverlapService::assertAcknowledged()` recalcula el cruce y, si existe, exige `novedad_conflict_ack=1` (422 si falta). El campo se descarta antes de persistir. Con confirmación, el evento `create` de auditoría lleva `novedad_conflict_approved`, `novedad_conflict_count` y `novedad_conflicts[]`.
+   - **Validación del campo:** `['sometimes', 'nullable', 'boolean']`. El formulario **siempre** envía el input oculto `novedad_conflict_ack`; sin marcar viaja con `value=""` y el middleware global `ConvertEmptyStringsToNull` lo entrega como `null`. Sin `nullable`, el rule `boolean` lo rechaza con `validation.boolean` (bug corregido 2026-12-09).
+   - **Solo alta:** edición y revisión Nómina no avisan. El chequeo del front es UX; la autoridad es el backend.
 
 ## JavaScript / assets
 
@@ -215,6 +226,7 @@ Historial UI: endpoint por pestana; lectura con view∨edit∨review de esa hoja
 - Vacaciones: `syncFechaFin()` (Alpine) recalcula `form.fecha_fin` y `form.fecha_reintegro` desde `dias_novedad` + `fecha_inicio` usando `holidaySet` (festivos CO enviados por el controller).
 - Incapacidades: `calcFechaFin()` (Alpine) recalcula `form.fecha_fin` = `fecha_inicio` + (días − 1) días corridos al cambiar `form.dias` o `form.fecha_inicio` (`x-on:input`). Adjuntos: `openPreview()` abre overlay JPG (`img`) o PDF (`iframe`) con `Content-Disposition: inline`.
 - Selectores catalogo: `<x-searchable-select>`.
+- Cruce entre novedades (Vacaciones / Incapacidades / Permisos): `submitCreate()` valida con `reportValidity()`, limpia `novedad_conflict_ack`, consulta `overlapsUrl` y —si hay cruce— abre `rn-{hoja}-cruce`. `confirmCreateWithOverlap()` escribe el `ack` con `setOverlapAck()` antes de `requestSubmit()`, y `submitCreateForm()` usa `bypassOverlapCheck` para no repetir la consulta.
 - Botones icon-only: `.req-manage-filters__icon-btn` / `.cursos-catalogo-page__icon-btn`.
 - Subnav: `.module-tab` / branding GH.
 
