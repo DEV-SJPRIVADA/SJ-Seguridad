@@ -58,6 +58,7 @@ class EmployeeFichaOnHiredBootstrap
 
         $entry->setRelation('profile', $profile);
 
+        $this->realignOpenQueuesForEntry($entry, $profile, $userId);
         $this->enqueueQueues($entry, $profile, $userId);
 
         return $profile->fresh() ?? $profile;
@@ -126,6 +127,40 @@ class EmployeeFichaOnHiredBootstrap
                 $profile->{$field} = $attributes[$field];
             }
         }
+    }
+
+    /**
+     * Si se corrige cédula/nombre en Contratado, las colas abiertas de esta entrada
+     * deben seguir al perfil (evita huérfanas con document_number antiguo).
+     */
+    private function realignOpenQueuesForEntry(
+        PersonalRequisitionFichaEntry $entry,
+        EmployeeFichaProfile $profile,
+        ?int $userId,
+    ): void {
+        $documentNumber = trim((string) $profile->document_number);
+        if ($documentNumber === '') {
+            return;
+        }
+
+        $fullName = trim((string) ($profile->full_name ?? ''));
+        $fullName = $fullName !== '' ? $fullName : null;
+
+        $this->cursoPendingService->realignOpenPendingsForFichaEntry(
+            $entry->id,
+            $profile->id,
+            $documentNumber,
+            $fullName,
+            $userId,
+        );
+
+        $this->acreditacionPendingService->realignOpenPendingsForFichaEntry(
+            $entry->id,
+            $profile->id,
+            $documentNumber,
+            $fullName,
+            $userId,
+        );
     }
 
     private function enqueueQueues(
