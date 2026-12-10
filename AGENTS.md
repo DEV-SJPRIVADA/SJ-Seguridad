@@ -54,11 +54,12 @@
 - **Persistencia en mayúsculas:** textos de formularios e import masivo se guardan en MAYÚSCULAS UTF-8 (excepto contraseñas, emails, códigos/keys técnicas). Usar `UppercasesValidatedText` / `UppercaseFormText`. Regla: [`.cursor/rules/uppercase-persistence.mdc`](.cursor/rules/uppercase-persistence.mdc).
 - **CSS:** `resources/css/app.css` solo importa capas. Chrome en `base/`, cada área o tablero en su archivo bajo `areas/` (Requisiciones en `modules/requisiciones/`). No reordenar `@import` ni mezclar tableros. Regla: [`.cursor/rules/css-cascade.mdc`](.cursor/rules/css-cascade.mdc).
 - **Integraciones:** la salida hacia SJ LegalSuite es push por HTTPS con polling de `updated_at` (sin observers ni colas), tablas `integration_sync_state` / `integration_sync_log` y comandos `integracion:*`; ver [`docs/modules/integraciones.md`](docs/modules/integraciones.md).
+- **Nómina (módulo transversal):** permisos `nomina.view`, `nomina.validar`, `nomina.parametros.edit`, `nomina.exportar` (`nomina.liquidar` reservado para la liquidación oficial futura); navegación estática en `config/access.navigation`. El motor de cálculo es puro (`App\Services\Nomina`, sin HTTP ni BD) y `LiquidadorNomina` es el único puente con Eloquent. Ver [`docs/modules/nomina.md`](docs/modules/nomina.md).
 
 ## Estructura y Arquitectura Modular (Híbrida)
 - **Módulos Compartidos:** Funcionalidades usadas por múltiples áreas (ej. Requisiciones). Se ubican en:
     - Controladores: `App\Http\Controllers\{Modulo}\`
-    - Vistas: `resources/views/modules/{modulo}/` (existentes: `development-requests`, `purchase-requests`, `quality-documents`, `requisitions`, `supplies`)
+    - Vistas: `resources/views/modules/{modulo}/` (existentes: `development-requests`, `purchase-requests`, `quality-documents`, `requisitions`, `supplies`, `matrices`, `nomina`)
     - Rutas: `routes/modules/{modulo}.php`
 - **Funcionalidades Únicas de Área:** Lógica exclusiva de un departamento. Se ubican en:
     - Controladores: `App\Http\Controllers\{Area}\`

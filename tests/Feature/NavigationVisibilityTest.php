@@ -55,15 +55,21 @@ class NavigationVisibilityTest extends TestCase
 
     public function test_director_sees_only_compras_area_for_purchase_approval(): void
     {
-        $director = User::factory()->create(['must_change_password' => false]);
+        // area_key explícito: UserFactory lo asigna aleatorio y el director no
+        // pertenece a un área (el rol ya trae la bandeja de compras y TIC).
+        $director = User::factory()->create([
+            'area_key' => null,
+            'must_change_password' => false,
+        ]);
         $director->assignRole('director');
 
         $nav = app(NavigationResolver::class)->resolve($director, 'dashboard');
 
         $areaKeys = collect($nav['appNavigation'])->pluck('key')->values()->all();
 
-        $this->assertSame(['compras'], $areaKeys);
+        $this->assertSame(['compras', 'tic'], $areaKeys);
         $this->assertNotContains('gestion_humana', $areaKeys);
+        $this->assertNotContains('calidad', $areaKeys);
 
         $comprasBoards = collect(collect($nav['appNavigation'])->firstWhere('key', 'compras')['items'] ?? [])
             ->pluck('label')
