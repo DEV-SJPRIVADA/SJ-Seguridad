@@ -52,6 +52,8 @@ class EmployeeCursoPendingService
                 return null;
             }
 
+            $profile = $this->resolveProfileForEnqueue($documentNumber, $data);
+
             $existingPending = EmployeeCursoPending::query()
                 ->forDocumentNumber($documentNumber)
                 ->pending()
@@ -59,27 +61,18 @@ class EmployeeCursoPendingService
                 ->first();
 
             if ($existingPending !== null) {
-                return $existingPending;
-            }
+                $this->syncPendingRowFromEnqueuePayload($existingPending, $data, $profile);
 
-            $profileId = isset($data['employee_ficha_profile_id'])
-                ? (int) $data['employee_ficha_profile_id']
-                : null;
-
-            $profile = null;
-            if ($profileId !== null && $profileId > 0) {
-                $profile = EmployeeFichaProfile::query()->find($profileId);
-            }
-
-            if ($profile === null) {
-                $profile = EmployeeFichaProfile::query()
-                    ->where('document_number', $documentNumber)
-                    ->first();
+                return $existingPending->fresh();
             }
 
             if ($profile !== null && $profile->employment_status !== EmployeeFichaProfile::STATUS_ACTIVO) {
                 return null;
             }
+
+            $profileId = isset($data['employee_ficha_profile_id'])
+                ? (int) $data['employee_ficha_profile_id']
+                : null;
 
             $fullName = trim((string) ($data['full_name'] ?? ''));
             if ($fullName === '' && $profile !== null) {
@@ -242,5 +235,132 @@ class EmployeeCursoPendingService
         return EmployeeCurso::query()
             ->forDocumentNumber(trim($documentNumber))
             ->exists();
+    }
+
+    /**
+     * Tras corregir Contratado en la RQ: alinea filas abiertas de esta entrada/perfil.
+     *
+     * @return int Filas pending conservadas (0 o 1)
+     */
+    public function realignOpenPendingsForFichaEntry(
+        int $personalRequisitionFichaEntryId,
+        int $employeeFichaProfileId,
+        string $documentNumber,
+        ?string $fullName,
+        ?int $userId = null,
+    ): int {
+        $documentNumber = trim($documentNumber);
+        if ($documentNumber === '') {
+            return 0;
+        }
+
+        return (int) DB::transaction(function () use (
+            $personalRequisitionFichaEntryId,
+            $employeeFichaProfileId,
+            $documentNumber,
+            $fullName,
+            $userId,
+        ): int {
+            $pendings = EmployeeCursoPending::query()
+                ->pending()
+                ->where(function ($query) use ($personalRequisitionFichaEntryId, $employeeFichaProfileId): void {
+                    $query->where('personal_requisition_ficha_entry_id', $personalRequisitionFichaEntryId)
+                        ->orWhere('employee_ficha_profile_id', $employeeFichaProfileId);
+                })
+                ->lockForUpdate()
+                ->orderByDesc('id')
+                ->get();
+
+            if ($pendings->isEmpty()) {
+                return 0;
+            }
+
+            $keeper = $pendings->first();
+            $keeper->update([
+                'document_number' => $documentNumber,
+                'full_name' => $fullName !== '' && $fullName !== null ? $fullName : $keeper->full_name,
+                'employee_ficha_profile_id' => $employeeFichaProfileId,
+                'personal_requisition_ficha_entry_id' => $personalRequisitionFichaEntryId,
+            ]);
+
+            foreach ($pendings->skip(1) as $duplicate) {
+                $duplicateId = $duplicate->id;
+                $duplicateDocument = $duplicate->document_number;
+                $duplicate->delete();
+
+                $this->auditLogService->logEvent(
+                    eventType: 'employee_curso_pending',
+                    action: 'discard_hired_rollback',
+                    metadata: [
+                        'employee_curso_pending_id' => $duplicateId,
+                        'document_number' => $duplicateDocument,
+                        'reason' => 'requisicion_datos_contratado_corregidos',
+                    ],
+                    userId: $userId,
+                );
+            }
+
+            return 1;
+        });
+    }
+
+    /**
+     * @param  array{
+     *     employee_ficha_profile_id?: int|null,
+     * }  $data
+     */
+    private function resolveProfileForEnqueue(string $documentNumber, array $data): ?EmployeeFichaProfile
+    {
+        $profileId = isset($data['employee_ficha_profile_id'])
+            ? (int) $data['employee_ficha_profile_id']
+            : null;
+
+        if ($profileId !== null && $profileId > 0) {
+            $profile = EmployeeFichaProfile::query()->find($profileId);
+            if ($profile !== null) {
+                return $profile;
+            }
+        }
+
+        return EmployeeFichaProfile::query()
+            ->where('document_number', $documentNumber)
+            ->first();
+    }
+
+    /**
+     * @param  array{
+     *     document_number?: string,
+     *     full_name?: string|null,
+     *     employee_ficha_profile_id?: int|null,
+     *     personal_requisition_ficha_entry_id?: int|null,
+     * }  $data
+     */
+    private function syncPendingRowFromEnqueuePayload(
+        EmployeeCursoPending $pending,
+        array $data,
+        ?EmployeeFichaProfile $profile,
+    ): void {
+        $fullName = trim((string) ($data['full_name'] ?? ''));
+        if ($fullName === '' && $profile !== null) {
+            $fullName = trim((string) ($profile->full_name ?? ''));
+        }
+
+        $updates = [];
+
+        if ($fullName !== '') {
+            $updates['full_name'] = $fullName;
+        }
+
+        if (isset($data['employee_ficha_profile_id']) && (int) $data['employee_ficha_profile_id'] > 0) {
+            $updates['employee_ficha_profile_id'] = (int) $data['employee_ficha_profile_id'];
+        }
+
+        if (isset($data['personal_requisition_ficha_entry_id']) && (int) $data['personal_requisition_ficha_entry_id'] > 0) {
+            $updates['personal_requisition_ficha_entry_id'] = (int) $data['personal_requisition_ficha_entry_id'];
+        }
+
+        if ($updates !== []) {
+            $pending->update($updates);
+        }
     }
 }

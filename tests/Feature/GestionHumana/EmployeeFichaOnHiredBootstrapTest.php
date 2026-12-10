@@ -130,6 +130,88 @@ class EmployeeFichaOnHiredBootstrapTest extends TestCase
             'document_number' => '88001002',
             'full_name' => 'Bootstrap Dos Actualizado',
         ]);
+        $this->assertDatabaseHas('employee_curso_pending', [
+            'document_number' => '88001002',
+            'full_name' => 'Bootstrap Dos Actualizado',
+            'status' => EmployeeCursoPending::STATUS_PENDING,
+        ]);
+        $this->assertDatabaseHas('employee_acreditacion_pending', [
+            'document_number' => '88001002',
+            'full_name' => 'Bootstrap Dos Actualizado',
+            'status' => EmployeeAcreditacionPending::STATUS_PENDING,
+        ]);
+    }
+
+    public function test_resave_contratado_realigns_queues_when_hired_document_is_corrected(): void
+    {
+        $user = User::factory()->create(['must_change_password' => false]);
+        $requisition = $this->createRequisition('REQ-BOOT-DOC-FIX', [
+            'hired_document' => '88001901',
+            'hired_full_name' => 'Cedula Erronea',
+            'hired_first_surname' => 'Erronea',
+            'hired_first_name' => 'Cedula',
+        ]);
+
+        $sync = app(PersonalRequisitionFichaSync::class);
+        $sync->syncOnUpdate(
+            $requisition,
+            PersonalRequisition::STATUS_CONTRATADO,
+            '88001901',
+            'Cedula Erronea',
+            false,
+            $user->id,
+            'Erronea',
+            null,
+            'Cedula',
+            null,
+        );
+
+        $entry = PersonalRequisitionFichaEntry::query()
+            ->where('personal_requisition_id', $requisition->id)
+            ->firstOrFail();
+        $cursoPendingId = EmployeeCursoPending::query()
+            ->where('personal_requisition_ficha_entry_id', $entry->id)
+            ->value('id');
+        $this->assertNotNull($cursoPendingId);
+
+        $sync->syncOnUpdate(
+            $requisition,
+            PersonalRequisition::STATUS_CONTRATADO,
+            '88001902',
+            'Cedula Corregida',
+            false,
+            $user->id,
+            'Corregida',
+            null,
+            'Cedula',
+            null,
+        );
+
+        $this->assertDatabaseCount('employee_curso_pending', 1);
+        $this->assertDatabaseCount('employee_acreditacion_pending', 1);
+        $this->assertDatabaseMissing('employee_curso_pending', [
+            'document_number' => '88001901',
+            'status' => EmployeeCursoPending::STATUS_PENDING,
+        ]);
+        $this->assertDatabaseMissing('employee_acreditacion_pending', [
+            'document_number' => '88001901',
+            'status' => EmployeeAcreditacionPending::STATUS_PENDING,
+        ]);
+        $this->assertDatabaseHas('employee_curso_pending', [
+            'id' => $cursoPendingId,
+            'document_number' => '88001902',
+            'full_name' => 'Cedula Corregida',
+            'status' => EmployeeCursoPending::STATUS_PENDING,
+        ]);
+        $this->assertDatabaseHas('employee_acreditacion_pending', [
+            'document_number' => '88001902',
+            'full_name' => 'Cedula Corregida',
+            'status' => EmployeeAcreditacionPending::STATUS_PENDING,
+        ]);
+        $this->assertDatabaseHas('employee_ficha_profiles', [
+            'document_number' => '88001902',
+            'full_name' => 'Cedula Corregida',
+        ]);
     }
 
     public function test_leaving_contratado_removes_pending_entry_profile_and_open_queues(): void
