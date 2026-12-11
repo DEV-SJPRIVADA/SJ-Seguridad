@@ -415,6 +415,11 @@ Route::middleware(['password.changed'])
         Route::get('/permisos/datatable', [ReportesNovedadesPermisosController::class, 'datatable'])->name('permisos.datatable');
         Route::get('/permisos/exportar', [ReportesNovedadesPermisosController::class, 'export'])->name('permisos.export');
         Route::get('/permisos/historial', [ReportesNovedadesPermisosController::class, 'historial'])->name('permisos.historial');
+        // Carga masiva: plantilla, validación/alta y confirmación de cruces.
+        Route::get('/permisos/plantilla-importacion', [ReportesNovedadesPermisosController::class, 'importTemplate'])->name('permisos.import-template');
+        Route::post('/permisos/importar', [ReportesNovedadesPermisosController::class, 'import'])->name('permisos.import');
+        Route::post('/permisos/importar/confirmar', [ReportesNovedadesPermisosController::class, 'importConfirm'])->name('permisos.import-confirm');
+        Route::get('/permisos/importar/reporte/{token}', [ReportesNovedadesPermisosController::class, 'importReport'])->name('permisos.import-report');
         Route::post('/permisos', [ReportesNovedadesPermisosController::class, 'store'])->name('permisos.store');
         Route::patch('/permisos/{permiso}', [ReportesNovedadesPermisosController::class, 'update'])->name('permisos.update');
         Route::patch('/permisos/{permiso}/marca-gh', [ReportesNovedadesPermisosController::class, 'toggleMarcaGh'])->name('permisos.marca-gh');

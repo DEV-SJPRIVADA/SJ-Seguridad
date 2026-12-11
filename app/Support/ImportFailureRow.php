@@ -8,6 +8,9 @@ final class ImportFailureRow
 
     public const SEVERITY_SKIPPED = 'skipped';
 
+    /** Fila válida que se omite por ya existir (duplicado); va al reporte pero no cuenta como error. */
+    public const SEVERITY_DUPLICATE = 'duplicate';
+
     public const SEVERITY_EMPTY = 'empty';
 
     /**

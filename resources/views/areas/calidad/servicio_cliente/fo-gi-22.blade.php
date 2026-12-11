@@ -46,8 +46,16 @@
                 <div class="alert alert--danger">{{ session('error') }}</div>
             @endif
 
+            {{-- Resultado de la carga masiva (se abre solo cuando hay importación). --}}
+            <x-import-result-modal download-route="calidad.servicio-cliente.fo-gi-22.import-report" />
+
             <div class="panel">
                 <div class="panel__body panel__body--compact req-manage-shell">
+                    {{-- Encabezado del informe consolidado: versión vigente del formato. --}}
+                    <header class="servicio-cliente-page__consolidado">
+                        <h2 class="servicio-cliente-page__consolidado-title">CONSOLIDADO DE PETICIONES, QUEJAS, RECLAMOS, SUGERENCIAS Y FELICITACIONES — Diciembre 2026 — Versión 4</h2>
+                    </header>
+
                     <details class="req-manage-shell__filters req-manage-filters req-manage-filters__panel" @if ($hasActiveFilters) open @endif>
                         <summary class="req-manage-filters__panel-toggle">
                             <span>Filtros</span>
@@ -61,7 +69,8 @@
                                 @if ($vencidosActivo)
                                     <input type="hidden" name="vencidos" value="1">
                                 @endif
-                                <div class="cursos-registros-page__filters">
+                                {{-- Línea 1: filtros por catálogo. --}}
+                                <div class="cursos-registros-page__filters servicio-cliente-page__filter-row">
                                     <div class="form-field">
                                         <label class="form-label" for="filter_tipo_cliente">Tipo de cliente</label>
                                         <x-searchable-select id="filter_tipo_cliente" name="tipo_cliente" :options="$options['tipos']" :value="$filters['tipo_cliente']" placeholder="Todos" :allow-clear="true" />
@@ -82,6 +91,10 @@
                                         <label class="form-label" for="filter_responsable_id">Responsable</label>
                                         <x-searchable-select id="filter_responsable_id" name="responsable_id" :options="$options['responsables']" :value="$filters['responsable_id']" placeholder="Todos" :allow-clear="true" />
                                     </div>
+                                </div>
+
+                                {{-- Línea 2: rangos de fecha y acciones al extremo derecho. --}}
+                                <div class="cursos-registros-page__filters servicio-cliente-page__filter-row servicio-cliente-page__filter-row--dates">
                                     <div class="form-field">
                                         <label class="form-label" for="recepcion_desde">Recepción desde</label>
                                         <input id="recepcion_desde" name="recepcion_desde" type="date" class="form-input" value="{{ $filters['recepcion_desde'] }}">
@@ -106,8 +119,8 @@
                                         <label class="form-label" for="plazo_hasta">Plazo hasta</label>
                                         <input id="plazo_hasta" name="plazo_hasta" type="date" class="form-input" value="{{ $filters['plazo_hasta'] }}">
                                     </div>
-                                    <div class="form-field cursos-registros-page__filter-actions">
-                                        <button type="submit" class="req-manage-filters__icon-btn req-manage-filters__icon-btn--primary" title="Filtrar" aria-label="Filtrar">
+                                    <div class="form-field servicio-cliente-page__filter-actions">
+                                        <button type="submit" class="req-manage-filters__icon-btn req-manage-filters__icon-btn--primary" title="Buscar" aria-label="Buscar">
                                             <x-lucide-search width="18" height="18" aria-hidden="true" />
                                         </button>
                                         <a href="{{ route('calidad.servicio-cliente.fo-gi-22.index') }}" class="req-manage-filters__icon-btn req-manage-filters__icon-btn--ghost" title="Limpiar filtros" aria-label="Limpiar filtros">
@@ -120,6 +133,18 @@
                                             title="Exportar a Excel (respeta filtros)"
                                             aria-label="Exportar a Excel"
                                         />
+                                        @if ($canEdit)
+                                            {{-- Carga masiva: plantilla e importación solo para quienes pueden editar. --}}
+                                            <button
+                                                type="button"
+                                                class="req-manage-filters__icon-btn req-manage-filters__icon-btn--ghost"
+                                                title="Carga masiva (plantilla e importar)"
+                                                aria-label="Carga masiva"
+                                                x-on:click.prevent="$dispatch('open-modal', 'fo-gi-22-masivos')"
+                                            >
+                                                <x-lucide-upload width="18" height="18" aria-hidden="true" />
+                                            </button>
+                                        @endif
                                     </div>
                                 </div>
                             </form>
@@ -192,6 +217,83 @@
                 </div>
             </div>
         </div>
+
+        {{-- Modal de carga masiva: plantilla Excel e importación de altas. --}}
+        @if ($canEdit)
+            <x-modal name="fo-gi-22-masivos" maxWidth="lg" focusable>
+                <div class="modal-card ficha-empleados-masivos-modal">
+                    <div class="ficha-empleados-masivos-modal__header">
+                        <div class="ficha-empleados-masivos-modal__heading">
+                            <span class="ficha-empleados-masivos-modal__heading-icon" aria-hidden="true">
+                                <x-lucide-upload width="18" height="18" />
+                            </span>
+                            <div>
+                                <h3 class="ficha-empleados-masivos-modal__title">Carga masiva</h3>
+                                <p class="ficha-empleados-masivos-modal__lead">Cree casos FO-GI-22 desde Excel. Solo altas: no actualiza casos existentes.</p>
+                            </div>
+                        </div>
+                        <button type="button" class="ficha-empleados-masivos-modal__close" aria-label="Cerrar" x-on:click="$dispatch('close-modal', 'fo-gi-22-masivos')">
+                            <x-lucide-x width="18" height="18" aria-hidden="true" />
+                        </button>
+                    </div>
+
+                    <div class="ficha-empleados-masivos-modal__cards">
+                        <section class="ficha-empleados-masivos-modal__card ficha-empleados-masivos-modal__card--import">
+                            <div class="ficha-empleados-masivos-modal__card-head">
+                                <span class="ficha-empleados-masivos-modal__card-icon ficha-empleados-masivos-modal__card-icon--import" aria-hidden="true">
+                                    <x-lucide-file-spreadsheet width="18" height="18" />
+                                </span>
+                                <div>
+                                    <h4 class="ficha-empleados-masivos-modal__card-title">Importar casos</h4>
+                                    <p class="ficha-empleados-masivos-modal__card-note">Los catálogos se escriben por nombre. Las observaciones se separan con « | ». Un caso cerrado importado queda sin evidencia adjunta.</p>
+                                </div>
+                            </div>
+                            <div class="ficha-empleados-masivos-modal__import">
+                                <a href="{{ $importTemplateUrl }}" class="btn btn--secondary btn--sm ficha-empleados-masivos-modal__action">
+                                    <x-selfhst-microsoft-excel-2013 width="15" height="15" aria-hidden="true" />
+                                    Descargar plantilla
+                                </a>
+
+                                <form method="POST" action="{{ $importUrl }}" enctype="multipart/form-data" class="ficha-empleados-masivos-modal__import-form" data-fo-gi-22-import-form>
+                                    @csrf
+                                    {{-- Input oculto: se dispara desde la etiqueta "Elegir archivo". --}}
+                                    <input
+                                        type="file"
+                                        id="fo-gi-22-import-file"
+                                        name="import_file"
+                                        accept=".xlsx,.xls,.csv"
+                                        class="ficha-empleados-masivos-modal__file-input"
+                                        data-fo-gi-22-import-file
+                                        required
+                                        hidden
+                                    >
+                                    <span class="ficha-empleados-masivos-modal__file-name" data-fo-gi-22-import-name>Sin archivo seleccionado</span>
+                                    <div class="ficha-empleados-masivos-modal__import-actions">
+                                        <label
+                                            for="fo-gi-22-import-file"
+                                            class="btn btn--secondary btn--sm ficha-empleados-masivos-modal__action"
+                                            data-fo-gi-22-import-choose
+                                        >
+                                            <x-lucide-file-up width="15" height="15" aria-hidden="true" />
+                                            Elegir archivo
+                                        </label>
+                                        <button
+                                            type="submit"
+                                            class="btn btn--primary btn--sm ficha-empleados-masivos-modal__action ficha-empleados-masivos-modal__action--primary"
+                                            data-fo-gi-22-import-submit
+                                            disabled
+                                        >
+                                            <x-lucide-upload width="15" height="15" aria-hidden="true" />
+                                            Importar
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+            </x-modal>
+        @endif
 
         {{-- Confirmación de borrado definitivo. --}}
         <div class="cursos-registros-page__modal" x-show="deleteOpen" x-cloak @keydown.escape.window="deleteOpen = false">
@@ -307,6 +409,33 @@
                     },
                 }));
             });
+        });
+
+        // Carga masiva: el input real está oculto y se dispara desde la etiqueta.
+        // Al elegir archivo se muestra el nombre y se habilita el botón de importar.
+        document.addEventListener('change', function (event) {
+            const input = event.target;
+
+            if (! input.matches('[data-fo-gi-22-import-file]')) {
+                return;
+            }
+
+            const form = input.closest('[data-fo-gi-22-import-form]');
+            if (! form) {
+                return;
+            }
+
+            const nameEl = form.querySelector('[data-fo-gi-22-import-name]');
+            const submitEl = form.querySelector('[data-fo-gi-22-import-submit]');
+            const file = input.files && input.files[0];
+
+            if (nameEl) {
+                nameEl.textContent = file ? file.name : 'Sin archivo seleccionado';
+            }
+
+            if (submitEl) {
+                submitEl.disabled = ! file;
+            }
         });
     </script>
 </x-app-layout>

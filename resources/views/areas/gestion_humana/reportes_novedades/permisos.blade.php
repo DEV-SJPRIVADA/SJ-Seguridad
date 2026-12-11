@@ -24,12 +24,22 @@
         @keydown.escape.window="if (overlapOpen) { $event.stopImmediatePropagation(); cancelOverlapConfirm(); }"
     >
         <div class="app-container">
-            @if (session('status'))
+            @php
+                // Con resultado de carga masiva el mensaje se muestra dentro del modal de resumen.
+                $hasImportFlash = session()->has('import_done') || session()->has('import_result');
+            @endphp
+
+            @if (session('status') && ! $hasImportFlash)
                 <div class="alert alert--success">{{ session('status') }}</div>
             @endif
             @if (session('error'))
                 <div class="alert alert--danger">{{ session('error') }}</div>
             @endif
+
+            {{-- Resumen de la carga masiva: agregados, duplicados omitidos y reporte Excel --}}
+            <x-import-result-modal
+                download-route="gestion-humana.reportes-novedades.permisos.import-report"
+            />
 
             <div class="panel">
                 <div class="panel__body panel__body--compact req-manage-shell">
@@ -72,6 +82,16 @@
                                 <x-lucide-history width="18" height="18" aria-hidden="true" />
                             </button>
                             @if ($canEdit)
+                                {{-- Carga masiva desde Excel (solo alta, no actualiza existentes). --}}
+                                <button
+                                    type="button"
+                                    class="req-manage-filters__icon-btn req-manage-filters__icon-btn--ghost"
+                                    x-on:click.prevent="$dispatch('open-modal', 'rn-permisos-import')"
+                                    title="Carga masiva (Excel)"
+                                    aria-label="Carga masiva (Excel)"
+                                >
+                                    <x-lucide-upload width="18" height="18" aria-hidden="true" />
+                                </button>
                                 <button
                                     type="button"
                                     class="req-manage-filters__icon-btn req-manage-filters__icon-btn--primary"
@@ -234,6 +254,18 @@
                     </form>
                 </div>
             </x-modal>
+
+            @if ($canEdit)
+                {{-- Carga masiva: subida del Excel y confirmación de cruces en el mismo modal. --}}
+                @include('areas.gestion_humana.reportes_novedades.partials.permisos-import-modal', [
+                    'importTemplateUrl' => $importTemplateUrl,
+                    'importUrl' => $importUrl,
+                    'importConfirmUrl' => $importConfirmUrl,
+                    'importMaxRows' => $importMaxRows,
+                    'importColumns' => $importColumns,
+                    'show' => $showImportModal,
+                ])
+            @endif
 
             @include('areas.gestion_humana.reportes_novedades.partials.historial-modal', [
                 'sheetLabel' => 'Permisos',
@@ -720,6 +752,66 @@
                     const url = this.getAttribute('data-historial-url') || '';
                     window.dispatchEvent(new CustomEvent('rn-open-historial', { detail: { url } }));
                 });
+
+                // Carga masiva: habilita el envío solo con archivo elegido y muestra el bloqueo de pantalla.
+                const importForm = document.querySelector('[data-rn-import-form]');
+                if (importForm) {
+                    const fileInput = importForm.querySelector('[data-rn-import-file]');
+                    const fileName = importForm.querySelector('[data-rn-import-name]');
+                    const submitBtn = importForm.querySelector('[data-rn-import-submit]');
+                    const loading = document.querySelector('[data-rn-import-loading]');
+
+                    const syncSubmit = () => {
+                        const hasFile = !!(fileInput?.files && fileInput.files.length > 0);
+                        if (submitBtn) {
+                            submitBtn.disabled = ! hasFile;
+                        }
+                    };
+
+                    fileInput?.addEventListener('change', () => {
+                        if (fileName) {
+                            fileName.textContent = fileInput.files?.[0]?.name || 'Sin archivo seleccionado';
+                        }
+                        syncSubmit();
+                    });
+
+                    importForm.addEventListener('submit', () => {
+                        if (loading) {
+                            loading.hidden = false;
+                            loading.setAttribute('aria-busy', 'true');
+                        }
+                        if (submitBtn) {
+                            submitBtn.disabled = true;
+                        }
+                    });
+                }
+
+                // Confirmación de cruces: la casilla habilita el envío del lote en caché.
+                const confirmForm = document.querySelector('[data-rn-import-confirm-form]');
+                if (confirmForm) {
+                    const ack = confirmForm.querySelector('[data-rn-import-ack]');
+                    const confirmBtn = confirmForm.querySelector('[data-rn-import-confirm-submit]');
+                    const loading = document.querySelector('[data-rn-import-loading]');
+
+                    const syncConfirm = () => {
+                        if (confirmBtn) {
+                            confirmBtn.disabled = ! (ack && ack.checked);
+                        }
+                    };
+
+                    ack?.addEventListener('change', syncConfirm);
+                    syncConfirm();
+
+                    confirmForm.addEventListener('submit', () => {
+                        if (loading) {
+                            loading.hidden = false;
+                            loading.setAttribute('aria-busy', 'true');
+                        }
+                        if (confirmBtn) {
+                            confirmBtn.disabled = true;
+                        }
+                    });
+                }
             });
         </script>
     @endpush

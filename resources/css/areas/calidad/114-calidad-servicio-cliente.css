@@ -39,6 +39,60 @@
     margin-top: 0.85rem;
 }
 
+/* FO-GI-22: encabezado del consolidado (versión vigente del informe). */
+.servicio-cliente-page__consolidado {
+    margin: 0 0 0.85rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid var(--color-border, #dbe3ef);
+}
+
+.servicio-cliente-page__consolidado-title {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 800;
+    line-height: 1.35;
+    text-align: center;
+    color: var(--brand-navy, #003366);
+}
+
+/* FO-GI-22: filtros en dos líneas — catálogos arriba, fechas abajo con acciones al extremo derecho. */
+.servicio-cliente-page__filter-row + .servicio-cliente-page__filter-row {
+    margin-top: 0.75rem;
+}
+
+.servicio-cliente-page__filter-row--dates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    align-items: end;
+}
+
+.servicio-cliente-page__filter-row--dates > .form-field:not(.servicio-cliente-page__filter-actions) {
+    flex: 0 1 11rem;
+    min-width: 0;
+}
+
+.servicio-cliente-page__filter-actions {
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 0.5rem;
+    align-items: center;
+    margin-left: auto;
+    white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+    .servicio-cliente-page__filter-row--dates > .form-field:not(.servicio-cliente-page__filter-actions) {
+        flex: 1 1 8rem;
+    }
+
+    .servicio-cliente-page__filter-actions {
+        margin-left: 0;
+        width: 100%;
+        justify-content: flex-end;
+    }
+}
+
 /* Dashboard Servicio al cliente: 6 KPI en fila y gráficos 3+2, como el informe de GH. */
 .servicio-cliente-dashboard-page.gh-area-dashboard-page .servicio-cliente-dashboard-page__kpi-grid {
     grid-template-columns: repeat(6, minmax(0, 1fr));

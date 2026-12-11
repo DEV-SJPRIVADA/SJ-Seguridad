@@ -28,6 +28,13 @@ return [
     ],
 
     /*
+    | Carga masiva FO-GI-22: solo altas de casos desde Excel/CSV.
+    */
+    'import' => [
+        'max_rows' => 2000,
+    ],
+
+    /*
     | Adjuntos del caso FO-GI-22. Varios por envío; el tope es por lote, no histórico.
     */
     'adjuntos' => [

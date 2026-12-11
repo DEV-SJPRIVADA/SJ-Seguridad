@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\GestionHumana;
 
 use App\Exports\ReportesNovedadesPermisosExport;
+use App\Exports\ReportesNovedadesPermisosImportTemplateExport;
+use App\Http\Controllers\Concerns\HandlesImportFailureReports;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\GestionHumana\Concerns\RedirectsReportesNovedadesList;
+use App\Http\Requests\GestionHumana\ReportesNovedades\ImportPermisosRequest;
 use App\Http\Requests\GestionHumana\ReportesNovedades\ReviewPermisoRequest;
 use App\Http\Requests\GestionHumana\ReportesNovedades\StorePermisoRequest;
 use App\Http\Requests\GestionHumana\ReportesNovedades\UpdatePermisoRequest;
@@ -14,15 +17,20 @@ use App\Services\GestionHumana\NovedadesOverlapService;
 use App\Services\GestionHumana\ReportesNovedadesAuditLogService;
 use App\Services\GestionHumana\ReportesNovedadesHistorialService;
 use App\Services\GestionHumana\ReportesNovedadesPermisosDatatableService;
+use App\Services\GestionHumana\ReportesNovedadesPermisosImportService;
+use App\Support\ImportFailureRow;
 use App\Support\ReportesNovedadesPeriodFilter;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportesNovedadesPermisosController extends Controller
 {
+    use HandlesImportFailureReports;
     use RedirectsReportesNovedadesList;
 
     private const SHEET = 'permisos';
@@ -46,6 +54,8 @@ class ReportesNovedadesPermisosController extends Controller
         private readonly ReportesNovedadesHistorialService $historialService,
         private readonly ReportesNovedadesPermisosExport $export,
         private readonly NovedadesOverlapService $overlaps,
+        private readonly ReportesNovedadesPermisosImportService $importService,
+        private readonly ReportesNovedadesPermisosImportTemplateExport $importTemplateExport,
     ) {}
 
     public function index(Request $request): View
@@ -72,9 +82,23 @@ class ReportesNovedadesPermisosController extends Controller
             'lookupUrl' => route('gestion-humana.reportes-novedades.lookup'),
             'overlapsUrl' => route('gestion-humana.reportes-novedades.overlaps'),
             'storeUrl' => route('gestion-humana.reportes-novedades.permisos.store'),
+            // Carga masiva (Excel): plantilla, alta y confirmación de cruces.
+            'importTemplateUrl' => route('gestion-humana.reportes-novedades.permisos.import-template'),
+            'importUrl' => route('gestion-humana.reportes-novedades.permisos.import'),
+            'importConfirmUrl' => route('gestion-humana.reportes-novedades.permisos.import-confirm'),
+            'importMaxRows' => (int) config('reportes_novedades.permisos_import.max_rows', 1000),
+            'importColumns' => array_values((array) config('reportes_novedades.permisos_import.columns', [])),
+            'showImportModal' => $canEdit && (
+                $request->session()->has('permisos_import_conflicts')
+                || $request->session()->get('permisos_import_error') === true
+                // Error de validación del archivo (extensión, tamaño): reabre el modal con el mensaje.
+                || optional($request->session()->get('errors'))->has('import_file')
+            ),
             'novedadOptions' => $this->catalogOptions('permisos_novedad'),
             'showCreateModal' => $canEdit && $request->session()->get('errors') !== null
-                && ! $request->session()->hasOldInput('_method'),
+                && ! $request->session()->hasOldInput('_method')
+                && $request->session()->get('permisos_import_error') !== true
+                && ! optional($request->session()->get('errors'))->has('import_file'),
         ]);
     }
 
@@ -248,7 +272,6 @@ class ReportesNovedadesPermisosController extends Controller
     public function export(Request $request): StreamedResponse
     {
         abort_unless($this->access->canExport(auth()->user(), self::SHEET), 403);
-
         $filters = $this->filtersFromRequest($request);
         $rows = $this->datatableService->filteredQuery($filters)->get();
 
@@ -282,6 +305,317 @@ class ReportesNovedadesPermisosController extends Controller
                 filters: $filters,
             ),
         ]);
+    }
+
+    /**
+     * Descarga la plantilla vacía de la carga masiva de Permisos.
+     */
+    public function importTemplate(): StreamedResponse
+    {
+        abort_unless($this->access->canEdit(auth()->user(), self::SHEET), 403);
+
+        return $this->importTemplateExport->download();
+    }
+
+    /**
+     * Paso 1 de la carga masiva: lee y valida el Excel sin persistir nada.
+     *
+     * Si hay cruces con otras hojas y el usuario no los confirmó, las filas válidas
+     * quedan en caché y se muestra el aviso de cruce; el paso 2 (`importConfirm`)
+     * inserta esas filas solo cuando el usuario aprueba.
+     */
+    public function import(ImportPermisosRequest $request): RedirectResponse
+    {
+        $path = $request->file('import_file')?->getRealPath();
+
+        if ($path === false || $path === null) {
+            return back()
+                ->withErrors(['import_file' => 'No se pudo leer el archivo subido.'])
+                ->with('permisos_import_error', true)
+                ->withInput();
+        }
+
+        try {
+            $preview = $this->importService->preview($path);
+        } catch (\Throwable $e) {
+            return back()
+                ->withErrors(['import_file' => $e->getMessage()])
+                ->with('permisos_import_error', true)
+                ->withInput();
+        }
+
+        $rows = $preview['rows'];
+
+        // Sin filas válidas no hay nada que cargar: se informa el motivo y el detalle.
+        if ($rows === []) {
+            $failures = (array) ($preview['failures'] ?? []);
+            $importResult = $this->buildImportResultPayload(
+                $request->user(),
+                [
+                    'imported' => 0,
+                    'skipped' => count($failures),
+                    'duplicates' => (int) ($preview['duplicates'] ?? 0),
+                    'empty_rows' => (int) ($preview['empty_rows'] ?? 0),
+                    'skipped_label' => 'Omitidas',
+                    'failures' => $failures,
+                ],
+                'permisos_novedades',
+                'Permisos — Reportes de novedades',
+                [
+                    'Agregados' => 0,
+                    'Duplicadas omitidas' => (int) ($preview['duplicates'] ?? 0),
+                    'Con error / omitidas' => count($failures),
+                    'Filas vacías' => (int) ($preview['empty_rows'] ?? 0),
+                ],
+                array_keys((array) config('reportes_novedades.permisos_import.columns', [])),
+                'reporte_importacion_permisos',
+            );
+
+            return $this->redirectToReportesNovedadesIndex($request, 'gestion-humana.reportes-novedades.permisos')
+                ->with('status', 'La carga masiva no agregó registros nuevos: revise el detalle.')
+                ->with('import_done', true)
+                ->with('import_result', $importResult)
+                ->with('import_failures', array_slice($failures, 0, 50));
+        }
+
+        // Cruces de todas las filas válidas en una sola pasada por hoja.
+        $conflictsByRow = $this->overlaps->findOverlapsForBatch(
+            array_map(static fn (array $row): array => [
+                'document_number' => (string) $row['document_number'],
+                'fecha_inicio' => $row['fecha_inicio'],
+                'fecha_fin' => $row['fecha_fin'],
+            ], $rows),
+            self::SHEET,
+        );
+
+        $conflictRows = [];
+        foreach ($conflictsByRow as $index => $conflicts) {
+            if ($conflicts === [] || ! isset($rows[$index])) {
+                continue;
+            }
+
+            $conflictRows[] = [
+                'row' => (int) $rows[$index]['row'],
+                'document_number' => (string) $rows[$index]['document_number'],
+                'employee_name' => (string) $rows[$index]['employee_name'],
+                'fecha_inicio' => (string) $rows[$index]['fecha_inicio'],
+                'fecha_fin' => (string) $rows[$index]['fecha_fin'],
+                'conflicts' => array_map(
+                    static fn (array $conflict): array => [
+                        'sheet_label' => $conflict['sheet_label'],
+                        'detail' => $conflict['detail'],
+                    ],
+                    $conflicts,
+                ),
+            ];
+        }
+
+        // Sin cruces o con confirmación explícita: se inserta de inmediato.
+        if ($conflictRows === [] || $request->acknowledged()) {
+            $rowsWithConflicts = $request->acknowledged()
+                ? $this->rowConflictsPayload($rows, $conflictsByRow)
+                : $rows;
+
+            return $this->persistImport(
+                $request,
+                $rowsWithConflicts,
+                (int) $preview['empty_rows'],
+                (int) $preview['duplicates'],
+                (array) $preview['failures'],
+            );
+        }
+
+        // Con cruces sin confirmar: se guarda el lote y se pide confirmación.
+        $token = Str::uuid()->toString();
+        Cache::put(self::importCacheKey($token), [
+            'user_id' => (int) auth()->id(),
+            'rows' => $this->rowConflictsPayload($rows, $conflictsByRow),
+            'empty_rows' => $preview['empty_rows'],
+            'duplicates' => $preview['duplicates'],
+            'failures' => $preview['failures'],
+        ], now()->addHour());
+
+        return $this->redirectToReportesNovedadesIndex($request, 'gestion-humana.reportes-novedades.permisos')
+            ->with('permisos_import_conflicts', $conflictRows)
+            ->with('permisos_import_token', $token);
+    }
+
+    /**
+     * Paso 2 de la carga masiva: confirma los cruces y persiste el lote en caché.
+     */
+    public function importConfirm(Request $request): RedirectResponse
+    {
+        abort_unless($this->access->canEdit(auth()->user(), self::SHEET), 403);
+
+        $token = trim((string) $request->input('token'));
+
+        $payload = $token !== '' ? Cache::get(self::importCacheKey($token)) : null;
+
+        if (! is_array($payload) || (int) ($payload['user_id'] ?? 0) !== (int) auth()->id()) {
+            return $this->redirectToReportesNovedadesIndex($request, 'gestion-humana.reportes-novedades.permisos')
+                ->with('error', 'La carga masiva expiró o no es válida. Vuelva a subir el archivo.');
+        }
+
+        Cache::forget(self::importCacheKey($token));
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = (array) ($payload['rows'] ?? []);
+
+        return $this->persistImport(
+            $request,
+            $rows,
+            (int) ($payload['empty_rows'] ?? 0),
+            (int) ($payload['duplicates'] ?? 0),
+            (array) ($payload['failures'] ?? []),
+        );
+    }
+
+    /**
+     * Descarga el reporte de filas con error de la última carga masiva.
+     */
+    public function importReport(Request $request, string $token): StreamedResponse
+    {
+        abort_unless($this->access->canEdit(auth()->user(), self::SHEET), 403);
+
+        return $this->downloadImportFailureReport($request->user(), $token, 'permisos_novedades');
+    }
+
+    /**
+     * Persiste el lote validado, audita cada registro y arma el resumen de la carga.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  list<array<string, mixed>>  $previousFailures
+     */
+    private function persistImport(
+        Request $request,
+        array $rows,
+        int $emptyRows,
+        int $duplicates,
+        array $previousFailures,
+    ): RedirectResponse {
+        $result = $this->importService->commit($rows, (int) auth()->id());
+
+        // Auditoría por registro: el historial de cada fila queda igual que en el alta manual.
+        foreach ($result['created'] as $created) {
+            /** @var ReportesNovedadesPermiso $model */
+            $model = $created['model'];
+            /** @var array<string, mixed> $row */
+            $row = $created['row'];
+            /** @var list<array<string, mixed>> $rowConflicts */
+            $rowConflicts = (array) ($row['conflicts'] ?? []);
+
+            $this->auditLogService->logEvent(
+                eventType: 'permisos_novedad',
+                action: 'create',
+                metadata: [
+                    'sheet' => self::SHEET,
+                    'id' => (int) $model->id,
+                    'document_number' => $model->document_number,
+                    'source' => 'import',
+                    'import_row' => (int) ($row['row'] ?? 0),
+                    ...($rowConflicts !== [] ? $this->overlaps->approvalAuditMetadata($rowConflicts) : []),
+                ],
+                model: $model,
+                userId: (int) auth()->id(),
+            );
+        }
+
+        $failures = array_merge($previousFailures, $result['failures']);
+
+        // Los duplicados son omisiones esperadas: se informan aparte de las filas con error.
+        $errorFailures = array_values(array_filter(
+            $failures,
+            static fn (array $failure): bool => ($failure['severity'] ?? '') !== ImportFailureRow::SEVERITY_DUPLICATE,
+        ));
+        $duplicatesTotal = $duplicates + (int) $result['duplicates'];
+        $skipped = count($errorFailures);
+        $imported = (int) $result['imported'];
+
+        $this->auditLogService->logEvent(
+            eventType: 'import',
+            action: 'permisos_import',
+            metadata: [
+                'sheet' => self::SHEET,
+                'imported' => $imported,
+                'skipped' => $skipped,
+                'duplicates' => $duplicatesTotal,
+                'empty_rows' => $emptyRows,
+            ],
+            userId: (int) auth()->id(),
+        );
+
+        $message = sprintf('Carga masiva de permisos finalizada: %d registro(s) agregado(s).', $imported);
+
+        if ($duplicatesTotal > 0) {
+            $message .= sprintf(' %d duplicado(s) omitido(s).', $duplicatesTotal);
+        }
+
+        if ($emptyRows > 0) {
+            $message .= sprintf(' %d fila(s) vacía(s) ignorada(s).', $emptyRows);
+        }
+
+        if ($skipped > 0) {
+            $message .= sprintf(' %d fila(s) con error (revise el detalle).', $skipped);
+        }
+
+        $importResult = $this->buildImportResultPayload(
+            $request->user(),
+            [
+                'imported' => $imported,
+                // Para el modal: todas las omisiones (incluye duplicadas) con su etiqueta.
+                'skipped' => count($failures),
+                'duplicates' => $duplicatesTotal,
+                'empty_rows' => $emptyRows,
+                'skipped_label' => 'Omitidas',
+                'failures' => $failures,
+            ],
+            'permisos_novedades',
+            'Permisos — Reportes de novedades',
+            [
+                'Agregados' => $imported,
+                'Duplicadas omitidas' => $duplicatesTotal,
+                'Con error / omitidas' => $skipped,
+                'Filas vacías' => $emptyRows,
+            ],
+            array_keys((array) config('reportes_novedades.permisos_import.columns', [])),
+            'reporte_importacion_permisos',
+        );
+
+        return $this->redirectToReportesNovedadesIndex($request, 'gestion-humana.reportes-novedades.permisos')
+            ->with('status', $message)
+            ->with('import_done', true)
+            ->with('import_result', $importResult)
+            // El detalle del modal marca las duplicadas para no confundirlas con errores de digitación.
+            ->with('import_failures', array_slice(array_map(
+                static fn (array $failure): array => ($failure['severity'] ?? '') === ImportFailureRow::SEVERITY_DUPLICATE
+                    ? [...$failure, 'reason' => 'Duplicada — '.($failure['reason'] ?? '')]
+                    : $failure,
+                $failures,
+            ), 0, 50));
+    }
+
+    /**
+     * Adjunta a cada fila su lista de cruces para el lote en caché.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  list<list<array<string, mixed>>>  $conflictsByRow
+     * @return list<array<string, mixed>>
+     */
+    private function rowConflictsPayload(array $rows, array $conflictsByRow): array
+    {
+        $out = [];
+
+        foreach ($rows as $index => $row) {
+            $row['conflicts'] = $conflictsByRow[$index] ?? [];
+            $out[] = $row;
+        }
+
+        return $out;
+    }
+
+    private static function importCacheKey(string $token): string
+    {
+        return 'permisos_import_batch_'.$token;
     }
 
     /**

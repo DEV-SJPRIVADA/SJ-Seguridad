@@ -98,6 +98,73 @@ class NovedadesOverlapService
     }
 
     /**
+     * Cruces para varias filas a la vez (carga masiva).
+     *
+     * Carga por hoja y por cédula una sola vez y reutiliza la misma regla de solape
+     * que el alta manual, para no repetir consultas por fila del Excel.
+     *
+     * @param  list<array{document_number: string, fecha_inicio: mixed, fecha_fin: mixed}>  $ranges
+     * @return list<list<array{sheet: string, sheet_label: string, id: int, fecha_inicio: ?string, fecha_fin: ?string, open_ended: bool, detail: string}>>
+     */
+    public function findOverlapsForBatch(array $ranges, string $originSheet): array
+    {
+        $results = array_fill(0, count($ranges), []);
+
+        if ($ranges === []) {
+            return $results;
+        }
+
+        $documents = [];
+        foreach ($ranges as $range) {
+            $document = trim((string) ($range['document_number'] ?? ''));
+            if ($document !== '') {
+                $documents[$document] = true;
+            }
+        }
+
+        if ($documents === []) {
+            return $results;
+        }
+
+        $documentNumbers = array_keys($documents);
+
+        // Filas de cada hoja agrupadas por cédula: una consulta por hoja, no por fila.
+        $sheetRows = [];
+        foreach ($this->targetSheets($originSheet) as $sheet) {
+            $sheetRows[$sheet] = $this->rowsByDocument($sheet, $documentNumbers);
+        }
+
+        foreach ($ranges as $index => $range) {
+            $document = trim((string) ($range['document_number'] ?? ''));
+            $rangeStart = $this->toDay($range['fecha_inicio'] ?? null);
+
+            if ($document === '' || $rangeStart === null) {
+                continue;
+            }
+
+            $rangeEnd = $this->toDay($range['fecha_fin'] ?? null);
+
+            if ($rangeEnd !== null && $rangeEnd->lt($rangeStart)) {
+                [$rangeStart, $rangeEnd] = [$rangeEnd->copy(), $rangeStart->copy()];
+            }
+
+            foreach ($sheetRows as $sheet => $rowsByDocument) {
+                $rows = $rowsByDocument[$document] ?? [];
+
+                if ($rows === []) {
+                    continue;
+                }
+
+                foreach ($this->conflictsForRows($sheet, $rows, $rangeStart, $rangeEnd) as $conflict) {
+                    $results[$index][] = $conflict;
+                }
+            }
+        }
+
+        return $results;
+    }
+
+    /**
      * Verifica el cruce y exige confirmación cuando existe.
      *
      * Devuelve los conflictos detectados para persistirlos en auditoría.
@@ -172,37 +239,69 @@ class NovedadesOverlapService
         Carbon $rangeStart,
         ?Carbon $rangeEnd,
     ): array {
-        return match ($sheet) {
-            'vacaciones' => $this->dateRangeConflicts(
-                ReportesNovedadesVacacion::query()
-                    ->where('document_number', $documentNumber)
-                    ->get(['id', 'novedad', 'fecha_inicio', 'fecha_fin']),
-                'vacaciones',
-                static fn ($row): string => (string) ($row->novedad ?: ''),
-                $rangeStart,
-                $rangeEnd,
-            ),
-            'incapacidades' => $this->dateRangeConflicts(
-                ReportesNovedadesIncapacidad::query()
-                    ->where('document_number', $documentNumber)
-                    ->get(['id', 'tipo_incapacidad', 'fecha_inicio', 'fecha_fin']),
-                'incapacidades',
-                static fn ($row): string => (string) ($row->tipo_incapacidad ?: ''),
-                $rangeStart,
-                $rangeEnd,
-            ),
-            'permisos' => $this->dateRangeConflicts(
-                ReportesNovedadesPermiso::query()
-                    ->where('document_number', $documentNumber)
-                    ->get(['id', 'novedad', 'fecha_inicio', 'fecha_fin']),
-                'permisos',
-                static fn ($row): string => (string) ($row->novedad ?: ''),
-                $rangeStart,
-                $rangeEnd,
-            ),
-            'retiros' => $this->retirosConflicts($documentNumber, $rangeStart, $rangeEnd),
+        $rows = $this->rowsByDocument($sheet, [$documentNumber]);
+
+        return $this->conflictsForRows($sheet, $rows[$documentNumber] ?? [], $rangeStart, $rangeEnd);
+    }
+
+    /**
+     * Filas de una hoja agrupadas por cédula (una consulta por hoja).
+     *
+     * @param  list<string>  $documentNumbers
+     * @return array<string, list<object>>
+     */
+    private function rowsByDocument(string $sheet, array $documentNumbers): array
+    {
+        $rows = match ($sheet) {
+            'vacaciones' => ReportesNovedadesVacacion::query()
+                ->whereIn('document_number', $documentNumbers)
+                ->get(['document_number', 'id', 'novedad', 'fecha_inicio', 'fecha_fin']),
+            'incapacidades' => ReportesNovedadesIncapacidad::query()
+                ->whereIn('document_number', $documentNumbers)
+                ->get(['document_number', 'id', 'tipo_incapacidad', 'fecha_inicio', 'fecha_fin']),
+            'permisos' => ReportesNovedadesPermiso::query()
+                ->whereIn('document_number', $documentNumbers)
+                ->get(['document_number', 'id', 'novedad', 'fecha_inicio', 'fecha_fin']),
+            'retiros' => ReportesNovedadesRetiro::query()
+                ->whereIn('document_number', $documentNumbers)
+                ->whereNotNull('fecha_retiro')
+                ->get(['document_number', 'id', 'novedad', 'fecha_retiro']),
             default => [],
         };
+
+        $grouped = [];
+
+        foreach ($rows as $row) {
+            $document = trim((string) $row->document_number);
+            if ($document === '') {
+                continue;
+            }
+
+            $grouped[$document][] = $row;
+        }
+
+        return $grouped;
+    }
+
+    /**
+     * Cruces de un conjunto de filas de una hoja contra el rango consultado.
+     *
+     * @param  iterable<object>  $rows
+     * @return list<array{sheet: string, sheet_label: string, id: int, fecha_inicio: ?string, fecha_fin: ?string, open_ended: bool, detail: string}>
+     */
+    private function conflictsForRows(string $sheet, iterable $rows, Carbon $rangeStart, ?Carbon $rangeEnd): array
+    {
+        if ($sheet === 'retiros') {
+            return $this->retirosConflicts($rows, $rangeStart, $rangeEnd);
+        }
+
+        return $this->dateRangeConflicts(
+            $rows,
+            $sheet,
+            static fn ($row): string => (string) ($row->novedad ?? $row->tipo_incapacidad ?? ''),
+            $rangeStart,
+            $rangeEnd,
+        );
     }
 
     /**
@@ -249,18 +348,14 @@ class NovedadesOverlapService
     /**
      * Retiros: un solo día (`fecha_retiro`) y sin contar los anulados (soft delete).
      *
+     * @param  iterable<object>  $rows
      * @return list<array{sheet: string, sheet_label: string, id: int, fecha_inicio: ?string, fecha_fin: ?string, open_ended: bool, detail: string}>
      */
     private function retirosConflicts(
-        string $documentNumber,
+        iterable $rows,
         Carbon $rangeStart,
         ?Carbon $rangeEnd,
     ): array {
-        $rows = ReportesNovedadesRetiro::query()
-            ->where('document_number', $documentNumber)
-            ->whereNotNull('fecha_retiro')
-            ->get(['id', 'novedad', 'fecha_retiro']);
-
         $out = [];
 
         foreach ($rows as $row) {

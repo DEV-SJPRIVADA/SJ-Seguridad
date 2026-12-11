@@ -41,14 +41,26 @@ La columna `proceso_id` enlaza cada caso con el catálogo `servicio_cliente_proc
 - **Plazo** = 10 días hábiles posteriores a la recepción (ese día no cuenta). Lunes a viernes, sin festivos.
 - **Días** = días hábiles inclusivos desde la recepción hasta la verificación (`DIAS.LAB.INTL`, fin de semana sáb-dom). Sin verificación, o si la verificación es anterior, queda vacío.
 - **Cliente interno:** nombre fijo `SJSEGURIDAD`.
-- **Cerrado:** exige al menos un adjunto. No se borra el último archivo de un caso cerrado.
+- **Cerrado:** exige al menos un adjunto en el formulario. No se borra el último archivo de un caso cerrado. Excepción: la carga masiva puede crear un caso cerrado sin evidencia (no sube archivos).
 - **Borrado del caso:** definitivo, con modal de aceptación y snapshot en auditoría (`module` `servicio_cliente`).
 - Textos libres en mayúsculas (`UppercaseFormText`).
 
 ## UI
 
-- Listado DataTables `serverSide`. Filtros de tipo, tipología, fuente, proceso, responsable y rangos de recepción, verificación y plazo. Eficacia en botones. La columna **Proceso** (`proceso_id`) es ordenable y entra en la búsqueda global.
+- Listado DataTables `serverSide`. Encabezado del informe consolidado sobre los filtros (`CONSOLIDADO DE PETICIONES, QUEJAS, RECLAMOS, SUGERENCIAS Y FELICITACIONES — Diciembre 2026 — Versión 4`; texto en la vista `fo-gi-22.blade.php`, se actualiza cada versión del formato). Los filtros van en dos líneas: catálogos (tipo, tipología, fuente, proceso, responsable) arriba y rangos de recepción, verificación y plazo abajo, con Buscar, Limpiar, Exportar y Carga masiva al extremo derecho. Eficacia en botones. La columna **Proceso** (`proceso_id`) es ordenable y entra en la búsqueda global.
 - Export `BaseExport`: hoja Casos y hoja Observaciones, con los filtros activos. Tope `servicio_cliente.export.max_rows` (10000).
+
+### Carga masiva (solo altas)
+
+`ServicioClienteImportService` + `ServicioClienteImportTemplateExport`. Rutas `fo-gi-22.plantilla` (GET), `fo-gi-22.import` (POST) y `fo-gi-22.import-report` (GET, token del reporte). Permiso: `servicio_cliente.fo_gi_22.edit`.
+
+- Plantilla Excel (fila 1 = claves, fila 2 = etiquetas, datos desde la fila 3): `fecha_recepcion`, `tipo_cliente`, `tipologia`, `fuente`, `cliente`, `ciudad`, `descripcion`, `categoria`, `correccion`, `accion_realizar`, `responsable`, `proceso`, `eficacia`, `fecha_verificacion`, `observaciones`.
+- Catálogos y cliente externo se resuelven **por nombre** (sin distinguir mayúsculas); solo se aceptan ítems activos.
+- **Consecutivo automático**: el Excel no lo trae; se asigna el siguiente global al crear.
+- **Observaciones**: varias en una celda separadas con `|`; se guardan en mayúsculas con el usuario que importó.
+- **Eficacia Cerrado**: se importa aunque el caso quede sin evidencia (la carga masiva no sube archivos). El formulario sí sigue exigiendo adjunto para cerrar.
+- El plazo se calcula igual que en el formulario (10 días hábiles).
+- Filas con error no se guardan; el resultado abre `<x-import-result-modal>` con conteos y reporte `.xlsx` descargable. Tope `servicio_cliente.import.max_rows` (2000).
 - Dashboard con el chrome de Gestión Humana (`gh-area-dashboard-page`): filtros en panel, seis KPI en una fila y gráficos en filas de 3 y 2. JS: `resources/js/servicio-cliente-dashboard-charts.js`.
 - Los KPI Abiertos, En proceso, Cerrados y Vencidos abren FO-GI-22 con ese recorte y conservan tipo, tipología, fuente, proceso, responsable y rangos de fecha del dashboard. Vencido es plazo ya cumplido y caso no cerrado (`vencidos=1`).
 - Recurrencia: clientes con 2 o más casos, agrupados por mes, trimestre, semestre o año.
@@ -62,4 +74,5 @@ La columna `proceso_id` enlaza cada caso con el catálogo `servicio_cliente_proc
 `tests/Unit/Calidad/ServicioClienteBusinessDaysServiceTest.php`  
 `tests/Feature/Calidad/ServicioClienteBoardAccessTest.php`  
 `tests/Feature/Calidad/ServicioClienteFoGi22Test.php`  
-`tests/Feature/Calidad/ServicioClienteDashboardTest.php`
+`tests/Feature/Calidad/ServicioClienteDashboardTest.php`  
+`tests/Feature/Calidad/ServicioClienteImportTest.php`

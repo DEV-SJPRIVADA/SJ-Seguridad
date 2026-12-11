@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Calidad;
 
 use App\Exports\ServicioClienteFoGi22Export;
+use App\Exports\ServicioClienteImportTemplateExport;
+use App\Http\Controllers\Concerns\HandlesImportFailureReports;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Calidad\ServicioCliente\ImportServicioClienteCasosRequest;
 use App\Http\Requests\Calidad\ServicioCliente\StoreServicioClienteAdjuntosRequest;
 use App\Http\Requests\Calidad\ServicioCliente\StoreServicioClienteCasoRequest;
 use App\Http\Requests\Calidad\ServicioCliente\StoreServicioClienteCatalogItemRequest;
@@ -27,6 +30,7 @@ use App\Services\Calidad\ServicioClienteCasoService;
 use App\Services\Calidad\ServicioClienteCatalogService;
 use App\Services\Calidad\ServicioClienteDashboardService;
 use App\Services\Calidad\ServicioClienteDatatableService;
+use App\Services\Calidad\ServicioClienteImportService;
 use App\Support\ExportRowLimit;
 use App\Traits\HasServicioClienteTabs;
 use Illuminate\Contracts\View\View;
@@ -40,6 +44,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ServicioClienteController extends Controller
 {
+    use HandlesImportFailureReports;
     use HasServicioClienteTabs;
 
     public function __construct(
@@ -51,6 +56,7 @@ class ServicioClienteController extends Controller
         private readonly ServicioClienteAdjuntoService $adjuntos,
         private readonly ServicioClienteAuditLogService $audit,
         private readonly ServicioClienteFoGi22Export $export,
+        private readonly ServicioClienteImportService $importService,
     ) {}
 
     public function index(Request $request): RedirectResponse
@@ -103,6 +109,8 @@ class ServicioClienteController extends Controller
             'datatableUrl' => route('calidad.servicio-cliente.fo-gi-22.datatable', $activeQuery),
             'exportUrl' => route('calidad.servicio-cliente.fo-gi-22.export', $activeQuery),
             'historialUrl' => route('calidad.servicio-cliente.fo-gi-22.historial'),
+            'importTemplateUrl' => route('calidad.servicio-cliente.fo-gi-22.plantilla'),
+            'importUrl' => route('calidad.servicio-cliente.fo-gi-22.import'),
         ]);
     }
 
@@ -164,6 +172,79 @@ class ServicioClienteController extends Controller
         );
 
         return $this->export->download($casos, $observaciones);
+    }
+
+    /**
+     * Descarga la plantilla Excel de la carga masiva (solo altas).
+     */
+    public function importTemplate(): StreamedResponse
+    {
+        abort_unless($this->access->canEditFoGi22(auth()->user()), 403);
+
+        return (new ServicioClienteImportTemplateExport)->download();
+    }
+
+    /**
+     * Carga masiva de casos FO-GI-22: importa altas y reporta las filas con error.
+     */
+    public function import(ImportServicioClienteCasosRequest $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user !== null, 403);
+
+        $path = $request->file('import_file')?->getRealPath();
+
+        if ($path === false || $path === null) {
+            return back()->withErrors(['import_file' => 'No se pudo leer el archivo subido.']);
+        }
+
+        try {
+            $stats = $this->importService->import($path, $user);
+        } catch (\Throwable $exception) {
+            return back()->withErrors(['import_file' => $exception->getMessage()]);
+        }
+
+        $this->audit->logEvent(
+            eventType: 'import',
+            action: 'fo_gi_22_import',
+            metadata: [
+                'imported' => $stats['imported'],
+                'skipped' => $stats['skipped'],
+            ],
+            userId: (int) $user->id,
+        );
+
+        $importResult = $this->buildImportResultPayload(
+            $user,
+            $stats,
+            'servicio_cliente',
+            'FO-GI-22 Servicio al cliente',
+            [
+                'Casos nuevos' => $stats['imported'],
+                'Filas con error' => $stats['skipped'],
+                'Filas vacías' => $stats['empty_rows'],
+            ],
+            array_keys(ServicioClienteImportTemplateExport::columns()),
+            'reporte_importacion_fo_gi_22',
+            true,
+        );
+
+        return redirect()
+            ->route('calidad.servicio-cliente.fo-gi-22.index')
+            ->with('status', "Carga masiva finalizada: {$stats['imported']} casos creados, {$stats['skipped']} con error.")
+            ->with('import_done', true)
+            ->with('import_result', $importResult);
+    }
+
+    /**
+     * Descarga el reporte Excel de la última carga masiva (resumen y filas con error).
+     */
+    public function downloadImportReport(Request $request, string $token): StreamedResponse
+    {
+        $user = $request->user();
+        abort_unless($user !== null && $this->access->canEditFoGi22($user), 403);
+
+        return $this->downloadImportFailureReport($user, $token, 'servicio_cliente');
     }
 
     public function create(): View

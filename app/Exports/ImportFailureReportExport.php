@@ -109,6 +109,7 @@ class ImportFailureReportExport
         return match ($severity) {
             'error' => 'Error',
             'skipped' => 'Omitida',
+            'duplicate' => 'Duplicada',
             'empty' => 'Vacia',
             default => $severity,
         };

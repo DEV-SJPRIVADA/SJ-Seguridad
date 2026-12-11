@@ -71,6 +71,18 @@ En cada pestana puede filtrar, exportar a Excel y consultar el **historial** de 
 9. Sobre la tabla tiene un **buscador** ("Buscar"). Escriba la cédula o el nombre y el listado se acota en el acto a ese término en todas las hojas. Puede combinarlo con los filtros del panel (mes, quincena o rango de fechas, y Extemporánea en Incapacidades): el resultado cumple ambos criterios. Para el export a Excel aplique el filtro del panel, no el buscador de la tabla.
 10. **Novedades que se cruzan.** Al guardar una novedad nueva en **Vacaciones**, **Incapacidades** o **Permisos**, el sistema revisa si esa cédula ya tiene otras novedades en las mismas fechas (se avisa si comparten al menos un día). Si las hay, aparece una ventana con el detalle —por ejemplo *Vacaciones: 01/12/26 → 05/12/26*— y el botón de guardar queda bloqueado hasta que marque **«Registro la novedad de todos modos pese al cruce»**. Revise el caso con Gestión Humana y Nómina antes de continuar: la aprobación queda registrada en el historial con su usuario. Si no hay cruce, el alta se guarda directo. **Retiros no muestra esta ventana**, porque ese caso ya se valida al desvincular al empleado.
 
+### Carga masiva de Permisos (Excel)
+
+Con permiso **Editar** en Permisos puede cargar varios permisos de una vez:
+
+1. En la pestaña **Permisos**, pulse el icono de **carga masiva** (flecha hacia arriba) en la barra de la tabla.
+2. Descargue la **plantilla** (icono de Excel dentro de la ventana). La primera hoja trae las columnas —CÉDULA, NOMBRE, TIPO, CARGO, NOVEDAD, DÍAS, FECHA INICIO, FECHA FIN, MARCA GH— y la segunda las instrucciones. Las columnas con `*` son obligatorias: **CÉDULA**, **NOVEDAD** (debe ser una del catálogo) y **FECHA INICIO**. Puede escribir las fechas como `AAAA-MM-DD` o como fecha de Excel.
+3. Elija el archivo `.xlsx` y pulse **cargar**. Máximo 1 000 filas por archivo.
+4. Si alguna fila se cruza con Vacaciones, Incapacidades o Retiros, la ventana muestra el detalle y **no guarda nada** hasta que marque **«Registro las novedades de todos modos pese a los cruces»** y pulse **Confirmar y cargar**. Si no hay cruces, la carga se hace de una vez.
+5. Al terminar aparece el **resultado**: cuántos registros se agregaron, cuántos se omitieron por estar **duplicados** (misma cédula, misma fecha inicio y misma novedad) y cuántas filas tenían error. Desde ahí puede **descargar el reporte** en Excel con el detalle por fila.
+
+La carga solo **agrega** registros: nunca borra ni modifica los que ya existen. Si deja **NOMBRE** en blanco se toma de Ficha empleados; si deja **FECHA FIN** vacía se usa la fecha inicio; si deja **DÍAS** vacío se calculan los días entre inicio y fin.
+
 ### Retiros automaticos
 
 Cuando se desvincula un empleado (desde Ficha o desde Desvinculaciones masivas), aparece una fila en **Retiros**. Si se revierte la desvinculacion, esa fila deja de mostrarse. Nómina completa despues su observacion.
@@ -79,6 +91,7 @@ Cuando se desvincula un empleado (desde Ficha o desde Desvinculaciones masivas),
 
 | Version | Fecha | Autor | Descripcion del cambio |
 | --- | --- | --- | --- |
+| 1.21 | 2026-12-11 | Agent | **Permisos: carga masiva desde Excel.** Botón de carga en la barra de la tabla, plantilla `.xlsx` con instrucciones y ventana de resultado con reporte descargable. Solo agrega registros; los duplicados (misma cédula, fecha inicio y novedad) se omiten y se reportan, y si hay cruces con otras novedades se pide confirmación antes de guardar. |
 | 1.20 | 2026-12-09 | Agent | Vacaciones, Incapacidades y Permisos: al registrar una novedad nueva se avisa si la cédula ya tiene otra novedad en las mismas fechas; hay que confirmar para continuar y la aprobación queda en el historial. Retiros no pide confirmación. |
 | 1.19 | 2026-12-04 | Agent | Incapacidades: en el modal de alta y edición, **Cargo** y **Centro de trabajo** ahora son listas desplegables con búsqueda, tomadas de los catálogos de Ficha empleados (Cargo y Centro de trabajo). Al buscar la cédula se precargan solos; si el registro trae un valor que ya no está en el catálogo, se conserva y se muestra igual. |
 | 1.19.1 | 2026-12-04 | Agent | Corrección: el desplegable de **Cargo** mostraba un solo valor porque el catálogo tiene nombres repetidos (GUARDA / GUARDA SJ). Ahora se muestra cada cargo una sola vez. |

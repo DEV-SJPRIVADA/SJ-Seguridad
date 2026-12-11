@@ -14,12 +14,15 @@ Tablero **Servicio al cliente** en el área **Calidad**, con tres pestañas:
 
 **En esta versión:**
 
+- Arriba de **Filtros** aparece el título del informe: **CONSOLIDADO DE PETICIONES, QUEJAS, RECLAMOS, SUGERENCIAS Y FELICITACIONES — Diciembre 2026 — Versión 4**.
+- Los filtros van en **dos líneas**: los selectores (tipo de cliente, tipología, fuente, proceso, responsable) arriba, y las fechas (recepción, verificación y plazo) abajo. Al extremo derecho de esa segunda línea quedan **Buscar**, **Limpiar filtros**, **Exportar** y **Carga masiva**.
+- **Carga masiva** (solo crear casos): descargue la plantilla, llene una fila por caso y súbala. Los catálogos se escriben por nombre y las observaciones se separan con `|`. El consecutivo lo asigna el sistema. Las filas con error no se guardan y se pueden descargar en un reporte.
 - El **consecutivo** lo asigna el sistema (1, 2, 3…).
 - Si el cliente es **interno**, el nombre queda **SJSEGURIDAD**. Si es **externo**, se elige de los clientes de Comercial.
 - La **fecha de ejecución** es la misma de recepción.
 - El **plazo de respuesta** son 10 días hábiles después de la recepción (sin contar ese día y sin festivos).
 - Los **días** son los hábiles de lunes a viernes entre la recepción y la verificación, contando ambos días si son hábiles. Sin verificación, la casilla queda vacía.
-- No se puede dejar el caso en **Cerrado** sin un archivo PDF, JPG o PNG.
+- No se puede dejar el caso en **Cerrado** sin un archivo PDF, JPG o PNG al usar el formulario. La carga masiva sí puede crear casos cerrados, pero quedan sin evidencia hasta que suba el archivo.
 - Las **observaciones** se agregan, corrigen o eliminan. Cada cambio queda en el log.
 - En FO-GI-22, el icono de historial abre los cambios registrados del tablero.
 - Eliminar un caso lo borra de verdad, pide confirmación y queda registrado en la auditoría.
@@ -54,7 +57,8 @@ Tablero **Servicio al cliente** en el área **Calidad**, con tres pestañas:
 4. Para cerrar, adjunte la evidencia en el mismo formulario o después, en la sección Adjuntos, y pase la eficacia a **Cerrado**.
 5. Agregue observaciones cada vez que haya seguimiento.
 6. Filtre el listado y exporte a Excel si necesita el archivo. Al entrar, el listado muestra los casos **Abiertos**. Los botones de eficacia están debajo de los demás filtros.
-7. En el dashboard, elija el grano de **Recurrencia** (mes, trimestre, semestre o año) y el rango de recepción. **Abiertos**, **En proceso**, **Cerrados** y **Vencidos** abren el listado FO-GI-22 ya filtrado.
+7. Para cargar varios casos, pulse el icono de **Carga masiva** en los filtros, descargue la **plantilla**, complétela y use **Importar**. Al terminar se abre el resumen con los casos creados y las filas con error; el reporte se descarga desde ese mismo aviso.
+8. En el dashboard, elija el grano de **Recurrencia** (mes, trimestre, semestre o año) y el rango de recepción. **Abiertos**, **En proceso**, **Cerrados** y **Vencidos** abren el listado FO-GI-22 ya filtrado.
 
 ## Control de cambios
 
@@ -68,3 +72,4 @@ Tablero **Servicio al cliente** en el área **Calidad**, con tres pestañas:
 | 2026-11-06 | El dashboard sigue el informe de Gestión Humana. Esos cuatro indicadores abren FO-GI-22 filtrado. |
 | 2026-11-23 | La columna «Resp. seguimiento» pasa a llamarse **Proceso** en el listado, el formulario y el Excel. |
 | 2026-11-23 | **Proceso** deja de ser texto libre: ahora es un selector del catálogo de Procesos, con filtro en el listado y en el dashboard. El catálogo nace con los procesos del sistema. |
+| 2026-12-11 | Título del consolidado (Diciembre 2026, Versión 4) arriba de Filtros. Filtros en dos líneas con las acciones al extremo derecho. Nueva **Carga masiva** de casos (solo altas) con plantilla, observaciones por `|` y reporte de errores. |

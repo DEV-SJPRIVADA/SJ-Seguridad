@@ -15,6 +15,7 @@ Tablero de area **Gestion Humana** para registrar y exportar las cuatro hojas de
 - Permisos por hoja: `.view` / `.edit` / `.review` + board `view.board.gestion_humana.reportes_novedades`.
 - CRUD GH (columnas GH) + review Nómina (columnas Nómina) + export Excel por hoja + historial audit por pestana (modal; sin pestana Auditoria global).
 - Lookup cedula → Ficha (nombre, cargo, destino, fecha ingreso / tipo segun aplique).
+- **Carga masiva de Permisos** desde Excel `.xlsx` (append, duplicados omitidos y confirmación de cruces): ver regla 20.
 - Catalogos fijos en `config/reportes_novedades.php` (sin pantallas de administracion V1).
 - DataTables `serverSide: true`; `<x-searchable-select>`; `BaseExport` + `<x-export-excel>` (sin Select2 / sin `excelHtml5`).
 - Hook Desvinculaciones: alta Retiros en `ensureForClosedPeriod`; soft-delete en `revert`. El **cruce** de Vacaciones / Incapacidades / Permisos con un retiro ya no bloquea la desvinculación individual (Ficha): exige aprobación con motivo y se audita; en **Masivos** sigue bloqueando la fila. Detalle: [`desvinculaciones.md`](desvinculaciones.md).
@@ -40,6 +41,10 @@ Middleware grupo area: `password.changed` (mas `auth` / `active` del grupo `web.
 | PATCH | `/{hoja}/{row}` | `{hoja}.update` | update GH. edit (no persiste cols Nómina) |
 | PATCH | `/{hoja}/{row}/review` | `{hoja}.review` | cols Nómina. review |
 | PATCH | `/permisos/{permiso}/marca-gh` | `permisos.marca-gh` | Toggle **Marca GH** desde el listado. **edit** (JSON) |
+| GET | `/permisos/plantilla-importacion` | `permisos.import-template` | Plantilla `.xlsx` de la carga masiva (hojas Plantilla + Instrucciones). **edit** |
+| POST | `/permisos/importar` | `permisos.import` | **Paso 1**: valida el Excel sin persistir; si hay cruces sin confirmar deja el lote en caché y muestra el aviso. **edit** |
+| POST | `/permisos/importar/confirmar` | `permisos.import-confirm` | **Paso 2**: confirma los cruces e inserta el lote en caché (`token`, un solo uso). **edit** |
+| GET | `/permisos/importar/reporte/{token}` | `permisos.import-report` | Reporte `.xlsx` de filas con error/omitidas de la última carga. **edit** |
 | DELETE | `/{hoja}/{row}` | `{hoja}.destroy` | edit (Retiros: soft-delete) |
 | GET | `/vacaciones/{vacacion}/carta-word` | `vacaciones.carta-word` | Descarga .docx carta vacaciones (plantilla `cartas_vacaciones`). **edit** vacaciones |
 | GET | `/incapacidades/{incapacidad}/adjuntos` | `incapacidades.attachments.index` | JSON de adjuntos. view∨edit∨review |
@@ -101,9 +106,10 @@ Config: `config/access.php` (`system_permissions`, `boards`, `board_canonical_ar
 | `ReportesNovedadesVacacionesController` | Vista / DT / CRUD / review / export / historial Vacaciones; pasa `holidayDates` para sugerir fecha fin |
 | `ReportesNovedadesIncapacidadesController` | Idem Incapacidades |
 | `ReportesNovedadesRetirosController` | Idem Retiros (destroy soft) |
-| `ReportesNovedadesPermisosController` | Idem Permisos |
+| `ReportesNovedadesPermisosController` | Idem Permisos + **carga masiva** (`importTemplate` / `import` / `importConfirm` / `importReport`) |
 | `LookupFichaRequest` | Auth edit any sheet; `document_number` |
 | `Store*Request` / `Update*Request` | Validacion cols GH + catalogos `Rule::in` |
+| `ImportPermisosRequest` | Carga masiva Permisos: `import_file` (.xlsx) + `novedad_conflict_ack` opcional; autoriza con `edit` de permisos |
 | `Review*Request` | Solo cols Nómina por hoja |
 | `CheckNovedadOverlapRequest` | Chequeo de cruce: `sheet` ∈ {vacaciones, incapacidades, permisos} + `edit` de esa hoja; `document_number`, `fecha_inicio`, `fecha_fin?` |
 
@@ -123,6 +129,7 @@ Namespace requests: `App\Http\Requests\GestionHumana\ReportesNovedades\`.
 | `.../partials/period-filters.blade.php` | Filtros compartidos: mes (`type=month` YYYY-MM) + quincena + rango fechas + limpiar. Incapacidades pasa `showExtemporaneaFilter` para el select Sí/No |
 | `.../partials/historial-modal.blade.php` | Modal Historial compartido (timeline de auditoría) |
 | `.../partials/overlap-confirm-modal.blade.php` | Aviso de cruce entre novedades (`rn-{hoja}-cruce`): lista el detalle y exige la casilla antes de **Registrar de todos modos**. Solo Vacaciones / Incapacidades / Permisos |
+| `.../partials/permisos-import-modal.blade.php` | Carga masiva de Permisos (`rn-permisos-import`): estado 1 subida del `.xlsx` + plantilla; estado 2 confirmación de cruces del lote en caché |
 
 ## Modelos y tablas
 
@@ -155,9 +162,11 @@ Convenciones: `created_by` / `updated_by` (FK users `nullOnDelete`), timestamps,
 | `ReportesNovedadesPeriodFilter` | Resuelve mes/quincena (default actuales) vs `fecha_desde`/`fecha_hasta` (priman si hay al menos uno); aplica a `fecha_inicio` o `fecha_retiro` |
 | `ReportesNovedadesSearch` | Une el `q` del panel y `search[value]` del DataTable en una búsqueda AND sobre `document_number` / `employee_name` (las cuatro hojas) |
 | `ReportesNovedadesRetiroSyncService` | `ensureFromFollowup` / `annulFromFollowup` |
-| `NovedadesOverlapService` | Cruce entre hojas al dar de alta: solape inclusivo de rangos, excluye la hoja de origen y usa `fecha_retiro` para Retiros (sin contar anulados). `assertAcknowledged` exige `novedad_conflict_ack` |
+| `NovedadesOverlapService` | Cruce entre hojas al dar de alta: solape inclusivo de rangos, excluye la hoja de origen y usa `fecha_retiro` para Retiros (sin contar anulados). `assertAcknowledged` exige `novedad_conflict_ack`. `findOverlapsForBatch` resuelve varias filas con una consulta por hoja (carga masiva) |
+| `ReportesNovedadesPermisosImportService` | Carga masiva Permisos: `preview()` valida el Excel (cédula, novedad de catálogo, fechas, días, nombre desde Ficha si falta) y detecta duplicados; `commit()` inserta solo las filas válidas y descarta duplicados aparecidos tras la previsualización |
+| `ReportesNovedadesPermisosImportTemplateExport` | Plantilla `.xlsx` (hoja **Permisos** con obligatorias marcadas + hoja **Instrucciones**) |
 
-Config: `config/reportes_novedades.php` (catalogos + `retiros_novedad_default` = `RETIRO`). Audit: `config/audit.php` → modulo `reportes_novedades`.
+Config: `config/reportes_novedades.php` (catalogos + `retiros_novedad_default` = `RETIRO` + `permisos_import` con columnas, obligatorias, `max_rows` = 1000 y `max_kilobytes`). Audit: `config/audit.php` → modulo `reportes_novedades`.
 
 Nav: `NavigationResolver`, `SidebarVisibilityService`, `User::defaultReportesNovedadesBoardUrl()`.
 
@@ -178,6 +187,7 @@ Nav: `NavigationResolver`, `SidebarVisibilityService`, `User::defaultReportesNov
 | `incapacidades_adjunto` / `create`\|`delete` | Alta o borrado de adjuntos de una incapacidad |
 | `export` / `{sheet}_excel` | Export Excel |
 | `retiro_auto` / `create`\|`annul` | Hook desvinculacion |
+| `import` / `permisos_import` | Resumen de una carga masiva de Permisos (agregados, omitidas, duplicadas, vacías) |
 
 Historial UI: endpoint por pestana; lectura con view∨edit∨review de esa hoja. El modal de **historial de hoja** (toolbar) admite filtros `q` (cédula/usuario), `action` y `date_from`/`date_to`. El historial por fila no muestra filtros.
 
@@ -220,6 +230,15 @@ Historial UI: endpoint por pestana; lectura con view∨edit∨review de esa hoja
    - **Validación del campo:** `['sometimes', 'nullable', 'boolean']`. El formulario **siempre** envía el input oculto `novedad_conflict_ack`; sin marcar viaja con `value=""` y el middleware global `ConvertEmptyStringsToNull` lo entrega como `null`. Sin `nullable`, el rule `boolean` lo rechaza con `validation.boolean` (bug corregido 2026-12-09).
    - **Solo alta:** edición y revisión Nómina no avisan. El chequeo del front es UX; la autoridad es el backend.
 
+20. **Carga masiva de Permisos desde Excel (2026-12-11).** Disponible en la pestaña **Permisos** con `reportes_novedades.permisos.edit` (no crea claves nuevas). Botón icon-only de carga (`upload`) en la toolbar + modal `rn-permisos-import`.
+   - **Formato:** solo `.xlsx`, máximo 1 000 filas y 10 MB (`config('reportes_novedades.permisos_import')`). Columnas: CÉDULA, NOMBRE, TIPO, CARGO, NOVEDAD, DÍAS, FECHA INICIO, FECHA FIN, MARCA GH. Obligatorias: CÉDULA, NOVEDAD, FECHA INICIO. La comparación de encabezados ignora tildes, mayúsculas y el `*` de obligatoria.
+   - **Modo append:** solo inserta; nunca borra ni actualiza. Un registro con la misma **cédula + fecha inicio + novedad** (en BD o repetido en el archivo) se **omite** y se reporta como *Duplicada*.
+   - **Normalización:** si NOMBRE viene vacío se toma de Ficha empleados (sin ficha es obligatorio); `fecha_fin` vacía = `fecha_inicio`; `días` vacío se calcula como días inclusivos del rango; `MARCA GH` acepta Sí/No/1/0/X. Los textos libres se guardan en MAYÚSCULAS UTF-8 (`UppercaseFormText`).
+   - **Cruces (dos pasos):** al subir el archivo, `NovedadesOverlapService::findOverlapsForBatch` revisa Vacaciones / Incapacidades / Retiros con una consulta por hoja. Sin cruces se inserta de inmediato. Con cruces, el lote queda en caché una hora (clave `permisos_import_batch_{token}`, ligada al usuario) y el modal pasa al estado de confirmación; `POST /permisos/importar/confirmar` exige `novedad_conflict_ack=1`, consume el token y recién ahí inserta.
+   - **Auditoría:** cada fila creada emite `permisos_novedad / create` con `metadata.source = import`, `import_row` y —si hubo cruce aprobado— los campos `novedad_conflict_*` de `approvalAuditMetadata()`. Al final se registra `import / permisos_import` con el resumen.
+   - **Resultado:** modal reutilizable `<x-import-result-modal>` (agregados, omitidas, duplicadas, vacías) + reporte `.xlsx` descargable de filas con error (`/permisos/importar/reporte/{token}`).
+   - **Alcance:** únicamente la hoja Permisos; Vacaciones / Incapacidades / Retiros siguen con captura manual.
+
 ## JavaScript / assets
 
 - Alpine + DataTables server-side embebidos en vistas Blade (patron GH).
@@ -227,6 +246,7 @@ Historial UI: endpoint por pestana; lectura con view∨edit∨review de esa hoja
 - Incapacidades: `calcFechaFin()` (Alpine) recalcula `form.fecha_fin` = `fecha_inicio` + (días − 1) días corridos al cambiar `form.dias` o `form.fecha_inicio` (`x-on:input`). Adjuntos: `openPreview()` abre overlay JPG (`img`) o PDF (`iframe`) con `Content-Disposition: inline`.
 - Selectores catalogo: `<x-searchable-select>`.
 - Cruce entre novedades (Vacaciones / Incapacidades / Permisos): `submitCreate()` valida con `reportValidity()`, limpia `novedad_conflict_ack`, consulta `overlapsUrl` y —si hay cruce— abre `rn-{hoja}-cruce`. `confirmCreateWithOverlap()` escribe el `ack` con `setOverlapAck()` antes de `requestSubmit()`, y `submitCreateForm()` usa `bypassOverlapCheck` para no repetir la consulta.
+- Carga masiva Permisos (`permisos.blade.php`): habilita el submit solo con archivo elegido, muestra el nombre y bloquea la pantalla con el overlay de carga; en el estado de confirmación de cruces el botón **Confirmar y cargar** depende de la casilla `[data-rn-import-ack]`.
 - Botones icon-only: `.req-manage-filters__icon-btn` / `.cursos-catalogo-page__icon-btn`.
 - Subnav: `.module-tab` / branding GH.
 

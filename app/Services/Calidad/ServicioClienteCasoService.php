@@ -27,11 +27,16 @@ class ServicioClienteCasoService
     /**
      * @param  array<string, mixed>  $data
      * @param  list<UploadedFile>  $files
+     * @param  bool  $requireEvidence  La carga masiva no adjunta archivos: con `false`
+     *                                 se permite importar un caso cerrado sin evidencia.
      */
-    public function create(array $data, array $files, int $userId): ServicioClienteCaso
+    public function create(array $data, array $files, int $userId, bool $requireEvidence = true): ServicioClienteCaso
     {
         $this->assertCatalogsActive($data);
-        $this->assertEvidence($data['eficacia'], 0, $files);
+
+        if ($requireEvidence) {
+            $this->assertEvidence($data['eficacia'], 0, $files);
+        }
 
         return DB::transaction(function () use ($data, $files, $userId): ServicioClienteCaso {
             $next = ((int) ServicioClienteCaso::query()->lockForUpdate()->max('consecutivo')) + 1;

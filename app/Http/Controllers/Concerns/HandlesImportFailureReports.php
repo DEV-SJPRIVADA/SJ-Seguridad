@@ -49,6 +49,7 @@ trait HandlesImportFailureReports
             fn (array $failure): bool => in_array($failure['severity'] ?? '', [
                 ImportFailureRow::SEVERITY_ERROR,
                 ImportFailureRow::SEVERITY_SKIPPED,
+                ImportFailureRow::SEVERITY_DUPLICATE,
             ], true),
         ));
 
@@ -57,10 +58,16 @@ trait HandlesImportFailureReports
             $displayFailures,
         );
 
+        // Los duplicados se listan en el detalle, pero no cuentan como error de digitación.
+        $errorCount = count(array_filter(
+            $displayFailures,
+            static fn (array $failure): bool => ($failure['severity'] ?? '') !== ImportFailureRow::SEVERITY_DUPLICATE,
+        ));
+
         return [
             ...$stats,
             'errors' => $errors,
-            'failures_count' => count($displayFailures),
+            'failures_count' => $errorCount,
             'empty_rows' => (int) ($stats['empty_rows'] ?? 0),
             'report_token' => $reportToken,
             'errors_total' => count($errors),

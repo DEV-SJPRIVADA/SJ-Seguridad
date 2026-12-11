@@ -43,6 +43,32 @@ return [
     'retiros_novedad_default' => 'RETIRO',
 
     /*
+    | Carga masiva de la hoja Permisos (Excel).
+    |
+    | Modo append: solo inserta filas nuevas. Un duplicado (cédula + fecha inicio +
+    | novedad ya registrados) se omite y se reporta; nunca actualiza ni borra.
+    | Los cruces con otras hojas exigen confirmación explícita antes de guardar.
+    */
+    'permisos_import' => [
+        // Etiqueta visible (fila 1). La comparación ignora tildes y mayúsculas.
+        'columns' => [
+            'document_number' => 'CÉDULA',
+            'employee_name' => 'NOMBRE',
+            'tipo' => 'TIPO',
+            'cargo' => 'CARGO',
+            'novedad' => 'NOVEDAD',
+            'dias_novedad' => 'DÍAS',
+            'fecha_inicio' => 'FECHA INICIO',
+            'fecha_fin' => 'FECHA FIN',
+            'marca_gh' => 'MARCA GH',
+        ],
+        'required_columns' => ['document_number', 'novedad', 'fecha_inicio'],
+        // Tope de filas por archivo: cada fila se audita individualmente.
+        'max_rows' => 1000,
+        'max_kilobytes' => 10240,
+    ],
+
+    /*
     | Adjuntos de la hoja Incapacidades (disco privado; consulta vía ruta autenticada).
     | Se pueden ir sumando lotes; el tope es por envío, no un máximo histórico.
     */

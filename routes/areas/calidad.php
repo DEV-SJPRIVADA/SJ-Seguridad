@@ -16,6 +16,9 @@ Route::middleware(['password.changed'])
         Route::get('/fo-gi-22', [ServicioClienteController::class, 'foGi22'])->name('fo-gi-22.index');
         Route::get('/fo-gi-22/datatable', [ServicioClienteController::class, 'datatable'])->name('fo-gi-22.datatable');
         Route::get('/fo-gi-22/exportar', [ServicioClienteController::class, 'export'])->name('fo-gi-22.export');
+        Route::get('/fo-gi-22/plantilla', [ServicioClienteController::class, 'importTemplate'])->name('fo-gi-22.plantilla');
+        Route::post('/fo-gi-22/importar', [ServicioClienteController::class, 'import'])->name('fo-gi-22.import');
+        Route::get('/fo-gi-22/importar/reporte/{token}', [ServicioClienteController::class, 'downloadImportReport'])->name('fo-gi-22.import-report');
         Route::get('/fo-gi-22/historial', [ServicioClienteController::class, 'historial'])->name('fo-gi-22.historial');
         Route::get('/fo-gi-22/crear', [ServicioClienteController::class, 'create'])->name('fo-gi-22.create');
         Route::post('/fo-gi-22', [ServicioClienteController::class, 'store'])->name('fo-gi-22.store');
