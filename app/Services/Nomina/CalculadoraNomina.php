@@ -32,6 +32,8 @@ use App\Support\Nomina\Horas;
  *  - Un turno que cruza medianoche pertenece al bloque de su fecha de inicio,
  *    pero cada minuto clasifica festivo y nocturno con su fecha y hora reales.
  *  - Festivo = domingo o fecha registrada en `nomina_festivos`.
+ *  - Una novedad con `afecta_base_horas` excluye su día del cómputo y libera
+ *    su parte de la base para que no se convierta en hora extra.
  */
 final class CalculadoraNomina
 {
@@ -69,6 +71,7 @@ final class CalculadoraNomina
 
         $turnosPorFecha = $this->agruparTurnos($input->turnos);
         $novedadesPorFecha = $this->agruparNovedades($input);
+        $efectosNovedad = $this->efectosNovedad($novedadesPorFecha, $turnosPorFecha);
 
         /** @var array<string, array{base:int, cats:array<string,int>, segments:list<SegmentoDia>}> $buckets */
         $buckets = [];
@@ -83,7 +86,17 @@ final class CalculadoraNomina
 
         $objetivoPar = $this->objetivoAjusteMinutos();
 
-        $this->procesarBloques($buckets, $turnosPorFecha, $objetivoPar);
+        foreach ($efectosNovedad['base'] as $fecha => $minutos) {
+            $bloque = $this->calendario->bloqueDeFecha($fecha);
+
+            if ($bloque instanceof BloqueCalendario && $bloque->esSemana) {
+                $objetivoPar -= $minutos;
+            }
+        }
+
+        $objetivoPar = max(0, $objetivoPar);
+
+        $this->procesarBloques($buckets, $turnosPorFecha, $objetivoPar, $efectosNovedad);
 
         $dias = [];
         $sumatoria = new ResumenCategorias($this->modo);
@@ -110,7 +123,9 @@ final class CalculadoraNomina
             );
 
             $dia->sumarBase(Horas::unidadesDesdeMinutos($bucket['base'], $this->modo));
-            $dia->minutosTrabajados = $this->minutosTrabajados($turnosPorFecha[$fecha] ?? []);
+            $dia->minutosTrabajados = isset($efectosNovedad['excluidas'][$fecha])
+                ? 0
+                : $this->minutosTrabajados($turnosPorFecha[$fecha] ?? []);
 
             foreach ($this->categoriasCategoria() as $categoria) {
                 $dia->sumarCategoria(
@@ -129,7 +144,8 @@ final class CalculadoraNomina
             $dias[] = $dia;
         }
 
-        $diasNovedad = $this->contarDiasNovedad($input, $novedadesPorFecha);
+        $diasNovedad = $efectosNovedad['diasAuxilio'];
+        $diasNovedadSalario = $efectosNovedad['diasSalario'];
 
         $bloques = $this->construirBloques($dias);
 
@@ -142,6 +158,7 @@ final class CalculadoraNomina
             modo: $this->modo,
             tvf: $input->tvf,
             diasNovedad: $diasNovedad,
+            diasNovedadSalario: $diasNovedadSalario,
             quincena: $input->quincena,
         );
 
@@ -173,34 +190,43 @@ final class CalculadoraNomina
     /**
      * @param  array<string, array{base:int, cats:array<string,int>, segments:list<SegmentoDia>}>  $buckets
      * @param  array<string, list<TurnoNomina>>  $turnosPorFecha
+     * @param  array{base:array<string,int>, excluidas:array<string,true>, diasAuxilio:int, diasSalario:int}  $efectosNovedad
      */
-    private function procesarBloques(array &$buckets, array $turnosPorFecha, int $objetivoPar): void
+    private function procesarBloques(array &$buckets, array $turnosPorFecha, int $objetivoPar, array $efectosNovedad): void
     {
         $remaining = $objetivoPar;
 
         foreach ($this->calendario->bloques() as $bloque) {
             if ($bloque->esSemana) {
-                $this->procesarBloque($buckets, $bloque, $turnosPorFecha, $remaining);
+                $this->procesarBloque($buckets, $bloque, $turnosPorFecha, $remaining, $efectosNovedad);
 
                 continue;
             }
 
             $remainingDia = $this->parametrosPara($bloque->primerDia())->horasBaseDiaSuelto * 60;
-            $this->procesarBloque($buckets, $bloque, $turnosPorFecha, $remainingDia);
+            $this->procesarBloque($buckets, $bloque, $turnosPorFecha, $remainingDia, $efectosNovedad);
         }
     }
 
     /**
      * @param  array<string, array{base:int, cats:array<string,int>, segments:list<SegmentoDia>}>  $buckets
      * @param  array<string, list<TurnoNomina>>  $turnosPorFecha
+     * @param  array{base:array<string,int>, excluidas:array<string,true>, diasAuxilio:int, diasSalario:int}  $efectosNovedad
      */
     private function procesarBloque(
         array &$buckets,
         BloqueCalendario $bloque,
         array $turnosPorFecha,
         int &$remaining,
+        array $efectosNovedad,
     ): void {
         foreach ($bloque->dias as $fecha) {
+            // Día cubierto por una novedad que afecta la base: no se trabajan
+            // horas ni se generan recargos/extras ese día.
+            if (isset($efectosNovedad['excluidas'][$fecha])) {
+                continue;
+            }
+
             foreach ($turnosPorFecha[$fecha] ?? [] as $turno) {
                 $this->procesarTurno($buckets[$fecha], $turno, $remaining);
             }
@@ -391,23 +417,86 @@ final class CalculadoraNomina
     }
 
     /**
+     * Efectos de las novedades sobre la base, el auxilio y el salario.
+     *
+     * Reglas (una novedad por día manda, sin importar cuántas tenga la fecha):
+     *  - `descuentaAuxilio`: el día no paga auxilio de transporte.
+     *  - `afectaBaseHoras`: el día no se trabaja. Sus turnos se excluyen del
+     *    cálculo y su parte de la base semanal se descuenta del objetivo, para
+     *    que ese tiempo lo pague la novedad y no se convierta en hora extra.
+     *  - `afectaSalario`: el día no se paga como salario base de la quincena.
+     *
      * @param  array<string, list<NovedadNomina>>  $novedadesPorFecha
+     * @param  array<string, list<TurnoNomina>>  $turnosPorFecha
+     * @return array{base:array<string,int>, excluidas:array<string,true>, diasAuxilio:int, diasSalario:int}
      */
-    private function contarDiasNovedad(LiquidacionInput $input, array $novedadesPorFecha): int
+    private function efectosNovedad(array $novedadesPorFecha, array $turnosPorFecha): array
     {
-        $dias = [];
+        $base = [];
+        $excluidas = [];
+        $diasAuxilio = [];
+        $diasSalario = [];
 
         foreach ($novedadesPorFecha as $fecha => $novedades) {
-            foreach ($novedades as $novedad) {
-                if ($novedad->descuentaAuxilio) {
-                    $dias[$fecha] = true;
+            $afectaBase = false;
+            $afectaSalario = false;
 
-                    break;
+            foreach ($novedades as $novedad) {
+                $afectaBase = $afectaBase || $novedad->afectaBaseHoras;
+                $afectaSalario = $afectaSalario || $novedad->afectaSalario;
+
+                if ($novedad->descuentaAuxilio) {
+                    $diasAuxilio[$fecha] = true;
                 }
             }
+
+            if ($afectaSalario) {
+                $diasSalario[$fecha] = true;
+            }
+
+            if (! $afectaBase) {
+                continue;
+            }
+
+            $excluidas[$fecha] = true;
+            $base[$fecha] = $this->baseDiariaMinutos($fecha);
         }
 
-        return count($dias);
+        return [
+            'base' => $base,
+            'excluidas' => $excluidas,
+            'diasAuxilio' => count($diasAuxilio),
+            'diasSalario' => count($diasSalario),
+        ];
+    }
+
+    /**
+     * Parte de la base semanal que corresponde a una fecha.
+     *
+     * En bloques de semana se reparte el objetivo del bloque entre sus días;
+     * los días sueltos (15, 30 y 31) usan la base diaria configurada.
+     */
+    private function baseDiariaMinutos(string $fecha): int
+    {
+        $bloque = $this->calendario->bloqueDeFecha($fecha);
+
+        if (! $bloque instanceof BloqueCalendario) {
+            return 0;
+        }
+
+        $parametros = $this->parametrosPara($fecha);
+
+        if (! $bloque->esSemana) {
+            return $parametros->horasBaseDiaSuelto * 60;
+        }
+
+        $diasBloque = count($bloque->dias);
+
+        if ($diasBloque === 0) {
+            return 0;
+        }
+
+        return intdiv($parametros->horasBaseSemana((int) $bloque->numeroSemana) * 60, $diasBloque);
     }
 
     /**

@@ -11,5 +11,7 @@ final class NovedadNomina
         public readonly string $fecha,
         public readonly string $tipoCodigo,
         public readonly bool $descuentaAuxilio,
+        public readonly bool $afectaSalario = false,
+        public readonly bool $afectaBaseHoras = false,
     ) {}
 }

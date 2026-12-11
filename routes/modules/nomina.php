@@ -40,6 +40,16 @@ Route::middleware(['auth', 'active', 'password.changed'])
             ->middleware('can:nomina.calcular')
             ->name('turnos.store');
 
+        // Vaciar la programación de un día concreto desde el modal de la grilla.
+        Route::post('/turnos/dia/vaciar', [TurnoNominaController::class, 'vaciarDia'])
+            ->middleware('can:nomina.calcular')
+            ->name('turnos.dia.vaciar');
+
+        // Eliminar varios días (empleado + fecha) desde el modo eliminación.
+        Route::post('/turnos/eliminar', [TurnoNominaController::class, 'destroySeleccion'])
+            ->middleware('can:nomina.calcular')
+            ->name('turnos.eliminar');
+
         Route::delete('/turnos/{turno}', [TurnoNominaController::class, 'destroy'])
             ->middleware('can:nomina.calcular')
             ->name('turnos.destroy');
@@ -51,6 +61,16 @@ Route::middleware(['auth', 'active', 'password.changed'])
         Route::post('/turnos/importar', [TurnoNominaController::class, 'importar'])
             ->middleware('can:nomina.calcular')
             ->name('turnos.importar');
+
+        // Agregar a la programación del mes empleados que ya existen en el catálogo.
+        Route::post('/turnos/programar', [TurnoNominaController::class, 'programar'])
+            ->middleware('can:nomina.calcular')
+            ->name('turnos.programar');
+
+        // Quitar un empleado de la programación del mes (no borra sus turnos).
+        Route::post('/turnos/quitar/{empleado}', [TurnoNominaController::class, 'quitar'])
+            ->middleware('can:nomina.calcular')
+            ->name('turnos.quitar');
 
         Route::get('/novedades', [NovedadNominaController::class, 'index'])
             ->middleware('can:nomina.access')
@@ -79,6 +99,15 @@ Route::middleware(['auth', 'active', 'password.changed'])
         Route::delete('/parametros/festivos/{festivo}', [ParametroNominaController::class, 'destroyFestivo'])
             ->middleware('can:nomina.parametros')
             ->name('parametros.festivos.destroy');
+
+        // Tipos de novedad: las banderas definen su efecto en el cálculo.
+        Route::post('/parametros/tipos', [ParametroNominaController::class, 'storeTipo'])
+            ->middleware('can:nomina.parametros')
+            ->name('parametros.tipos.store');
+
+        Route::put('/parametros/tipos/{tipo}', [ParametroNominaController::class, 'updateTipo'])
+            ->middleware('can:nomina.parametros')
+            ->name('parametros.tipos.update');
 
         Route::get('/liquidaciones', [LiquidacionNominaController::class, 'index'])
             ->middleware('can:nomina.access')

@@ -100,6 +100,69 @@ class CalculadoraNominaTest extends TestCase
     }
 
     #[Test]
+    public function una_novedad_que_afecta_base_horas_excluye_el_dia_y_libera_su_parte_de_la_base(): void
+    {
+        // Cinco días laborables de 8 h en la semana A (5-9 de enero de 2026).
+        // El 6 de enero tiene incapacidad que afecta la base: no se trabajan
+        // sus 8 h y ese tiempo no debe convertirse en hora extra.
+        $dias = ['2026-01-05', '2026-01-07', '2026-01-08', '2026-01-09'];
+
+        $turnos = array_map(
+            static fn (string $dia): TurnoNomina => new TurnoNomina($dia, '06:00', '14:00'),
+            $dias,
+        );
+
+        // Turno que quedaría si el día no estuviera cubierto por la novedad.
+        $turnos[] = new TurnoNomina('2026-01-06', '06:00', '14:00');
+
+        $resultado = $this->calcular(
+            turnos: $turnos,
+            novedades: [
+                new NovedadNomina('2026-01-06', 'INCAPACIDAD', true, afectaBaseHoras: true),
+            ],
+        );
+
+        // 32 h base de los cuatro días trabajados; ninguna hora extra.
+        $this->assertSame(32 * 60, $resultado->sumatoria->unidadesBasicas);
+        $this->assertSame(0, $resultado->sumatoria->categoria(CategoriaHora::Hed));
+
+        $dia = collect($resultado->dias)->firstWhere('fecha', '2026-01-06');
+        $this->assertNotNull($dia);
+        $this->assertSame(0, $dia->minutosTrabajados);
+    }
+
+    #[Test]
+    public function una_novedad_que_afecta_salario_descuenta_dias_de_la_base_fija(): void
+    {
+        // Salario 2.300.000 / 30 días * 15 días = 1.150.000 sin novedades.
+        // Con 2 días que afectan salario: 2.300.000 / 30 * 13 = 996.667.
+        $resultado = $this->calcular(
+            turnos: [],
+            novedades: [
+                new NovedadNomina('2026-01-05', 'AUSENCIA', true, afectaSalario: true),
+                new NovedadNomina('2026-01-06', 'AUSENCIA', true, afectaSalario: true),
+            ],
+        );
+
+        $this->assertSame(996667, $resultado->valores->salarioQuincena);
+    }
+
+    #[Test]
+    public function una_novedad_sin_banderas_no_altera_la_base_ni_el_salario(): void
+    {
+        $resultado = $this->calcular(
+            turnos: [new TurnoNomina('2026-01-05', '06:00', '14:00')],
+            novedades: [
+                new NovedadNomina('2026-01-06', 'COMISION', false),
+            ],
+        );
+
+        $this->assertSame(8 * 60, $resultado->sumatoria->unidadesBasicas);
+        $this->assertSame(1_150_000, $resultado->valores->salarioQuincena);
+        $this->assertSame(0, $resultado->diasNovedad);
+    }
+
+    #[Test]
     public function el_modo_compatible_convierte_a_decimas_de_hora_con_redondeo_bancario(): void
     {
         // 20 minutos = 3.33 décimas -> 3; 33 minutos = 5.5 -> 6 (mitad al par).
@@ -114,6 +177,19 @@ class CalculadoraNominaTest extends TestCase
         $this->assertSame(3 + 6, $resultado->sumatoria->unidadesBasicas);
     }
 
+    #[Test]
+    public function el_tvf_no_entra_al_ibc_aunque_constituya_salario(): void
+    {
+        $sinTvf = $this->calcular(turnos: [], tvf: 0);
+        $conTvf = $this->calcular(turnos: [], tvf: 200_000);
+
+        // El IBC solo toma salario, recargos y extras.
+        $this->assertSame($sinTvf->valores->ibc, $conTvf->valores->ibc);
+        // El TVF constitutivo sí suma al devengado y al neto.
+        $this->assertSame($sinTvf->valores->tDev + 200_000, $conTvf->valores->tDev);
+        $this->assertSame($sinTvf->valores->neto + 200_000, $conTvf->valores->neto);
+    }
+
     /**
      * @param  list<TurnoNomina>  $turnos
      * @param  array<string, string>  $festivos
@@ -124,6 +200,7 @@ class CalculadoraNominaTest extends TestCase
         array $festivos = [],
         array $novedades = [],
         ModoCalculo $modo = ModoCalculo::Exacto,
+        int $tvf = 0,
     ): LiquidacionResultado {
         return (new CalculadoraNomina)->calcular(new LiquidacionInput(
             anio: 2026,
@@ -141,6 +218,7 @@ class CalculadoraNominaTest extends TestCase
             festivos: $festivos,
             turnos: $turnos,
             novedades: $novedades,
+            tvf: $tvf,
         ));
     }
 

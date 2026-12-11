@@ -45,7 +45,7 @@ class NominaAccessService
     }
 
     /**
-     * Administrar parámetros, festivos y empleados del módulo.
+     * Administrar parámetros, festivos, tipos de novedad y empleados del módulo.
      */
     public function canEditParameters(User $user): bool
     {

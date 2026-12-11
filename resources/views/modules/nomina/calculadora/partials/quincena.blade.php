@@ -76,6 +76,13 @@
                 <p class="text-xs text-muted">Días de novedad</p>
                 <p class="font-semibold">{{ $valores->diasNovedad }}</p>
             </div>
+            {{-- Días que además redujeron el salario base de la quincena. --}}
+            @if ($valores->diasNovedadSalario > 0)
+                <div class="rounded-lg border border-slate-200 p-3">
+                    <p class="text-xs text-muted">Días sin salario</p>
+                    <p class="font-semibold">{{ $valores->diasNovedadSalario }}</p>
+                </div>
+            @endif
             <div class="rounded-lg border border-slate-200 p-3">
                 <p class="text-xs text-muted">Horas trabajadas</p>
                 <p class="font-semibold">{{ $quincena->sumatoria->toArray()['horas_total'] }} h</p>

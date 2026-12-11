@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Nomina;
 
+use App\Http\Requests\Concerns\UppercasesValidatedText;
 use App\Services\Nomina\Dto\TurnoNomina;
 use App\Services\Nomina\ValidadorTurnos;
 use Illuminate\Foundation\Http\FormRequest;
@@ -10,6 +11,8 @@ use Illuminate\Validation\Validator;
 
 class StoreTurnoNominaRequest extends FormRequest
 {
+    use UppercasesValidatedText;
+
     public function authorize(): bool
     {
         return $this->user()?->can('nomina.calcular') ?? false;
@@ -40,6 +43,43 @@ class StoreTurnoNominaRequest extends FormRequest
             'entrada1.required' => 'Indique la hora de entrada del primer turno.',
             'salida1.required' => 'Indique la hora de salida del primer turno.',
         ];
+    }
+
+    /**
+     * Normaliza las horas a formato militar `HH:MM` antes de validar.
+     *
+     * La vista captura en 24 h, pero se tolera `6:00`, `6` o `06:00:00` para
+     * no rechazar una captura manual rápida. Los valores con AM/PM se dejan
+     * intactos para que la validación los marque como error.
+     */
+    protected function prepareForValidation(): void
+    {
+        $normalizadas = [];
+
+        foreach (['entrada1', 'salida1', 'entrada2', 'salida2'] as $campo) {
+            if (! $this->has($campo)) {
+                continue;
+            }
+
+            $normalizadas[$campo] = $this->horaMilitar($this->input($campo));
+        }
+
+        $this->merge($normalizadas);
+    }
+
+    private function horaMilitar(mixed $valor): mixed
+    {
+        $texto = trim((string) $valor);
+
+        if ($texto === '' || preg_match('/[ap]\.?\s?m\.?/i', $texto) === 1) {
+            return $valor;
+        }
+
+        if (preg_match('/^(\d{1,2})(?::(\d{1,2}))?(?::\d{1,2})?$/', $texto, $partes) !== 1) {
+            return $valor;
+        }
+
+        return sprintf('%02d:%02d', (int) $partes[1], (int) ($partes[2] ?? 0));
     }
 
     public function withValidator(Validator $validator): void

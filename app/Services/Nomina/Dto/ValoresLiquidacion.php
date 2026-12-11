@@ -32,6 +32,8 @@ final class ValoresLiquidacion
         public readonly int $pension,
         public readonly int $otrasDeducciones,
         public readonly int $neto,
+        // Días con novedad que afectó el salario base (los descuenta de dias_base).
+        public readonly int $diasNovedadSalario = 0,
         public readonly array $exactos = [],
     ) {}
 
@@ -57,6 +59,7 @@ final class ValoresLiquidacion
             'auxilio' => $this->auxilio,
             'tvf' => $this->tvf,
             'dias_novedad' => $this->diasNovedad,
+            'dias_novedad_salario' => $this->diasNovedadSalario,
             'ibc' => $this->ibc,
             'salud' => $this->salud,
             'pension' => $this->pension,

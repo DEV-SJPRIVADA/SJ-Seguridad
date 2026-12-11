@@ -68,6 +68,8 @@ class NovedadNominaController extends Controller
                     ],
                     [
                         'descuenta_auxilio' => $tipo->descuenta_auxilio,
+                        'afecta_salario' => $tipo->afecta_salario,
+                        'afecta_base_horas' => $tipo->afecta_base_horas,
                         'notas' => $datos['notas'] ?? null,
                         'created_by' => $request->user()?->id,
                     ],

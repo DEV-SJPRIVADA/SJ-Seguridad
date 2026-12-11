@@ -16,6 +16,8 @@ class Novedad extends Model
         'fecha',
         'tipo_novedad_id',
         'descuenta_auxilio',
+        'afecta_salario',
+        'afecta_base_horas',
         'notas',
         'created_by',
     ];
@@ -25,6 +27,8 @@ class Novedad extends Model
         return [
             'fecha' => 'date',
             'descuenta_auxilio' => 'boolean',
+            'afecta_salario' => 'boolean',
+            'afecta_base_horas' => 'boolean',
         ];
     }
 

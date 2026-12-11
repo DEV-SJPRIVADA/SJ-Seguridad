@@ -138,7 +138,7 @@
                             <div class="form-field md:col-span-4 flex items-end">
                                 <label class="flex items-center gap-2 text-sm">
                                     <input type="checkbox" name="tvf_constitutivo_salario" value="1" @checked($valor('tvf_constitutivo_salario', true))>
-                                    TVF constituye salario (entra al IBC)
+                                    TVF constituye salario (suma al devengado; no entra al IBC)
                                 </label>
                             </div>
 
@@ -208,31 +208,131 @@
 
             <div class="panel mt-4">
                 <div class="panel__header panel__header--compact">
-                    <h3 class="panel-title">Tipos de novedad</h3>
+                    <div>
+                        <h3 class="panel-title">Tipos de novedad</h3>
+                        <p class="panel-text">
+                            Las banderas definen el efecto del tipo en la liquidación. Los cambios solo
+                            aplican a novedades nuevas: las ya registradas conservan las banderas del
+                            momento en que se crearon.
+                        </p>
+                    </div>
                 </div>
                 <div class="panel__body">
-                    <div class="data-table-wrap">
+                    @if ($puedeEditar)
+                        <form method="POST" action="{{ route('nomina.parametros.tipos.store') }}" class="grid grid-cols-1 gap-3 md:grid-cols-12">
+                            @csrf
+
+                            <div class="form-field md:col-span-2">
+                                <label class="form-label" for="tipo_codigo">Código</label>
+                                <input class="form-input" id="tipo_codigo" name="codigo" value="{{ old('codigo') }}" maxlength="40" placeholder="EJEMPLO" required>
+                            </div>
+                            <div class="form-field md:col-span-3">
+                                <label class="form-label" for="tipo_nombre">Nombre</label>
+                                <input class="form-input" id="tipo_nombre" name="nombre" value="{{ old('nombre') }}" maxlength="120" required>
+                            </div>
+                            <div class="form-field md:col-span-1">
+                                <label class="form-label" for="tipo_orden">Orden</label>
+                                <input class="form-input" type="number" id="tipo_orden" name="orden" value="{{ old('orden', 0) }}" min="0" max="9999">
+                            </div>
+
+                            <div class="form-field md:col-span-2 flex items-end">
+                                <label class="flex items-center gap-2 text-sm">
+                                    <input type="checkbox" name="descuenta_auxilio" value="1" @checked(old('descuenta_auxilio'))>
+                                    Descuenta auxilio
+                                </label>
+                            </div>
+                            <div class="form-field md:col-span-2 flex items-end">
+                                <label class="flex items-center gap-2 text-sm">
+                                    <input type="checkbox" name="afecta_salario" value="1" @checked(old('afecta_salario'))>
+                                    Afecta salario
+                                </label>
+                            </div>
+                            <div class="form-field md:col-span-2 flex items-end">
+                                <label class="flex items-center gap-2 text-sm">
+                                    <input type="checkbox" name="afecta_base_horas" value="1" @checked(old('afecta_base_horas'))>
+                                    Afecta base de horas
+                                </label>
+                            </div>
+
+                            <div class="form-field md:col-span-2 flex items-end">
+                                <label class="flex items-center gap-2 text-sm">
+                                    <input type="checkbox" name="activo" value="1" @checked(old('activo', true))>
+                                    Activo
+                                </label>
+                            </div>
+                            <div class="md:col-span-12 flex justify-end">
+                                <button type="submit" class="btn btn--primary btn--sm">Agregar tipo</button>
+                            </div>
+                        </form>
+                    @endif
+
+                    <div class="data-table-wrap mt-4">
                         <table class="supply-table">
                             <thead>
                                 <tr>
                                     <th>Código</th>
                                     <th>Nombre</th>
-                                    <th>Descuenta auxilio</th>
-                                    <th>Activo</th>
+                                    <th class="text-center">Descuenta auxilio</th>
+                                    <th class="text-center">Afecta salario</th>
+                                    <th class="text-center">Afecta base horas</th>
+                                    <th class="text-center">Activo</th>
+                                    <th class="text-center">Orden</th>
+                                    @if ($puedeEditar)<th>Acciones</th>@endif
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach ($tiposNovedad as $tipo)
+                                    @php $formTipo = 'tipo-novedad-'.$tipo->id; @endphp
                                     <tr>
-                                        <td>{{ $tipo->codigo }}</td>
-                                        <td>{{ $tipo->nombre }}</td>
-                                        <td>{{ $tipo->descuenta_auxilio ? 'Sí' : 'No' }}</td>
-                                        <td>{{ $tipo->activo ? 'Sí' : 'No' }}</td>
+                                        @if ($puedeEditar)
+                                            <td>
+                                                <input class="form-input" form="{{ $formTipo }}" name="codigo" value="{{ $tipo->codigo }}" maxlength="40" aria-label="Código" required>
+                                            </td>
+                                            <td>
+                                                <input class="form-input" form="{{ $formTipo }}" name="nombre" value="{{ $tipo->nombre }}" maxlength="120" aria-label="Nombre" required>
+                                            </td>
+                                            <td class="text-center">
+                                                <input type="checkbox" form="{{ $formTipo }}" name="descuenta_auxilio" value="1" aria-label="Descuenta auxilio" @checked($tipo->descuenta_auxilio)>
+                                            </td>
+                                            <td class="text-center">
+                                                <input type="checkbox" form="{{ $formTipo }}" name="afecta_salario" value="1" aria-label="Afecta salario" @checked($tipo->afecta_salario)>
+                                            </td>
+                                            <td class="text-center">
+                                                <input type="checkbox" form="{{ $formTipo }}" name="afecta_base_horas" value="1" aria-label="Afecta base de horas" @checked($tipo->afecta_base_horas)>
+                                            </td>
+                                            <td class="text-center">
+                                                <input type="checkbox" form="{{ $formTipo }}" name="activo" value="1" aria-label="Activo" @checked($tipo->activo)>
+                                            </td>
+                                            <td class="text-center">
+                                                <input class="form-input" form="{{ $formTipo }}" type="number" name="orden" value="{{ $tipo->orden }}" min="0" max="9999" style="max-width: 5rem; margin: 0 auto;" aria-label="Orden">
+                                            </td>
+                                            <td>
+                                                <button type="submit" form="{{ $formTipo }}" class="btn btn--secondary btn--sm">Guardar</button>
+                                            </td>
+                                        @else
+                                            <td>{{ $tipo->codigo }}</td>
+                                            <td>{{ $tipo->nombre }}</td>
+                                            <td class="text-center">{{ $tipo->descuenta_auxilio ? 'Sí' : 'No' }}</td>
+                                            <td class="text-center">{{ $tipo->afecta_salario ? 'Sí' : 'No' }}</td>
+                                            <td class="text-center">{{ $tipo->afecta_base_horas ? 'Sí' : 'No' }}</td>
+                                            <td class="text-center">{{ $tipo->activo ? 'Sí' : 'No' }}</td>
+                                            <td class="text-center">{{ $tipo->orden }}</td>
+                                        @endif
                                     </tr>
                                 @endforeach
                             </tbody>
                         </table>
                     </div>
+
+                    {{-- Formularios de edición por tipo: la tabla solo referencia su id con el atributo form. --}}
+                    @if ($puedeEditar)
+                        @foreach ($tiposNovedad as $tipo)
+                            <form id="tipo-novedad-{{ $tipo->id }}" method="POST" action="{{ route('nomina.parametros.tipos.update', $tipo) }}">
+                                @csrf
+                                @method('PUT')
+                            </form>
+                        @endforeach
+                    @endif
                 </div>
             </div>
         </div>

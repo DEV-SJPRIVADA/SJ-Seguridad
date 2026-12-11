@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Nomina;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Nomina\StoreFestivoNominaRequest;
 use App\Http\Requests\Nomina\StoreParametroNominaRequest;
+use App\Http\Requests\Nomina\TipoNovedadNominaRequest;
 use App\Models\Nomina\Festivo;
 use App\Models\Nomina\Parametro;
 use App\Models\Nomina\TipoNovedad;
@@ -108,5 +109,60 @@ class ParametroNominaController extends Controller
         return redirect()
             ->route('nomina.parametros.index')
             ->with('success', 'Festivo eliminado.');
+    }
+
+    /**
+     * Crea un tipo de novedad con sus banderas de efecto.
+     */
+    public function storeTipo(TipoNovedadNominaRequest $request, NominaAuditService $audit): RedirectResponse
+    {
+        $datos = $request->validated();
+        $datos['orden'] = (int) ($datos['orden'] ?? 0);
+
+        $tipo = TipoNovedad::query()->create($datos);
+
+        $audit->parametros('tipo_crear', [
+            'tipo_novedad_id' => $tipo->id,
+            'codigo' => $tipo->codigo,
+            'descuenta_auxilio' => $tipo->descuenta_auxilio,
+            'afecta_salario' => $tipo->afecta_salario,
+            'afecta_base_horas' => $tipo->afecta_base_horas,
+            'activo' => $tipo->activo,
+        ], $request->user()?->id);
+
+        return redirect()
+            ->route('nomina.parametros.index')
+            ->with('success', 'Tipo de novedad creado.');
+    }
+
+    /**
+     * Actualiza un tipo de novedad.
+     *
+     * Las novedades ya registradas guardan una copia de las banderas, así que
+     * este cambio solo aplica a novedades nuevas.
+     */
+    public function updateTipo(
+        TipoNovedadNominaRequest $request,
+        TipoNovedad $tipo,
+        NominaAuditService $audit,
+    ): RedirectResponse {
+        $datos = $request->validated();
+        $datos['orden'] = (int) ($datos['orden'] ?? $tipo->orden);
+
+        $campos = ['codigo', 'nombre', 'descuenta_auxilio', 'afecta_salario', 'afecta_base_horas', 'activo', 'orden'];
+        $antes = $tipo->only($campos);
+
+        $tipo->update($datos);
+
+        $audit->parametros('tipo_actualizar', [
+            'tipo_novedad_id' => $tipo->id,
+            'codigo' => $tipo->codigo,
+            'antes' => $antes,
+            'despues' => $tipo->only($campos),
+        ], $request->user()?->id);
+
+        return redirect()
+            ->route('nomina.parametros.index')
+            ->with('success', 'Tipo de novedad actualizado. Las novedades ya registradas conservan sus banderas.');
     }
 }

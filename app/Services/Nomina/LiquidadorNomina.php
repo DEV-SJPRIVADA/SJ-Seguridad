@@ -310,6 +310,8 @@ final class LiquidadorNomina
                 fecha: $novedad->fecha->toDateString(),
                 tipoCodigo: $novedad->tipoNovedad->codigo,
                 descuentaAuxilio: $novedad->descuenta_auxilio,
+                afectaSalario: $novedad->afecta_salario,
+                afectaBaseHoras: $novedad->afecta_base_horas,
             ))
             ->all();
     }

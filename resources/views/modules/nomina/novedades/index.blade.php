@@ -20,8 +20,10 @@
                     <div>
                         <h3 class="panel-title">Novedades del empleado</h3>
                         <p class="panel-text">
-                            Cada novedad se expande a una fila por día. Solo los tipos marcados como
-                            «descuenta auxilio» reducen el auxilio de transporte del periodo.
+                            Cada novedad se expande a una fila por día. El tipo define su efecto: puede
+                            descontar auxilio de transporte, días de salario base y la base de horas del
+                            día. Las banderas se copian al registrar la novedad, así que editarlas después
+                            en el tipo no altera lo ya registrado.
                         </p>
                     </div>
                     <a href="{{ route('nomina.calculadora.index', ['empleado_id' => $empleadoId, 'anio' => $anio, 'mes' => $mes]) }}" class="btn btn--secondary btn--sm">Ir a la calculadora</a>
@@ -62,6 +64,7 @@
                                     <th>Fecha</th>
                                     <th>Tipo</th>
                                     <th>Descuenta auxilio</th>
+                                    <th>Efectos</th>
                                     <th>Notas</th>
                                     @if ($puedeEditar)<th>Acciones</th>@endif
                                 </tr>
@@ -72,6 +75,18 @@
                                         <td>{{ $novedad->fecha->toDateString() }}</td>
                                         <td>{{ $novedad->tipoNovedad?->nombre }}</td>
                                         <td>{{ $novedad->descuenta_auxilio ? 'Sí' : 'No' }}</td>
+                                        {{-- Banderas de impacto copiadas del tipo al registrar la novedad. --}}
+                                        <td>
+                                            @if ($novedad->afecta_salario)
+                                                <span class="inline-block rounded bg-slate-100 px-2 py-1 text-xs">Salario</span>
+                                            @endif
+                                            @if ($novedad->afecta_base_horas)
+                                                <span class="inline-block rounded bg-slate-100 px-2 py-1 text-xs">Base de horas</span>
+                                            @endif
+                                            @if (! $novedad->afecta_salario && ! $novedad->afecta_base_horas)
+                                                —
+                                            @endif
+                                        </td>
                                         <td>{{ $novedad->notas ?: '—' }}</td>
                                         @if ($puedeEditar)
                                             <td>
@@ -85,7 +100,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="{{ $puedeEditar ? 5 : 4 }}" class="text-muted">No hay novedades registradas para el periodo.</td>
+                                        <td colspan="{{ $puedeEditar ? 6 : 5 }}" class="text-muted">No hay novedades registradas para el periodo.</td>
                                     </tr>
                                 @endforelse
                             </tbody>
@@ -109,7 +124,7 @@
                                 <select class="form-input" id="tipo_novedad_id" name="tipo_novedad_id" required>
                                     @foreach ($tiposNovedad as $tipo)
                                         <option value="{{ $tipo->id }}" @selected((int) old('tipo_novedad_id') === $tipo->id)>
-                                            {{ $tipo->nombre }}{{ $tipo->descuenta_auxilio ? ' (descuenta auxilio)' : '' }}
+                                            {{ $tipo->nombre }}{{ $tipo->descuenta_auxilio ? ' (descuenta auxilio)' : '' }}{{ $tipo->afecta_salario ? ' (afecta salario)' : '' }}{{ $tipo->afecta_base_horas ? ' (afecta base de horas)' : '' }}
                                         </option>
                                     @endforeach
                                 </select>

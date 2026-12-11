@@ -30,6 +30,7 @@ final class ValoradorHoras
         int $tvf,
         int $diasNovedad,
         Quincena $quincena,
+        int $diasNovedadSalario = 0,
     ): ValoresLiquidacion {
         $valorHora = Decimal::div((string) $empleado->salario, (string) $parametros->divisorHoras);
 
@@ -52,9 +53,12 @@ final class ValoradorHoras
             + $valores[CategoriaHora::Hefd->value]
             + $valores[CategoriaHora::Hefn->value];
 
+        // Los días con novedad que afecta salario no se pagan como base fija.
+        $diasSalarioPagados = max(0, $parametros->diasBaseQuincena - $diasNovedadSalario);
+
         $salarioQuincena = Decimal::toIntHalfUp(
             Decimal::div(
-                Decimal::mul((string) $empleado->salario, (string) $parametros->diasBaseQuincena),
+                Decimal::mul((string) $empleado->salario, (string) $diasSalarioPagados),
                 (string) $parametros->divisorDias,
             ),
         );
@@ -67,7 +71,10 @@ final class ValoradorHoras
         $auxilio = $this->auxilioTransporte($empleado, $parametros, $diasNovedad);
         $otrasDeducciones = $this->otrasDeducciones($empleado, $modo, $quincena);
 
-        $ibc = $this->ibc($tDev, $parametros);
+        // El IBC incluye salario, recargos y horas extras; excluye siempre el
+        // TVF, aunque el parámetro lo marque como constitutivo de salario.
+        $baseIbc = $salarioQuincena + $totalRecargos + $totalExtras;
+        $ibc = $this->ibc($baseIbc, $parametros);
 
         $salud = Decimal::toIntHalfUp(Decimal::percent((string) $ibc, $parametros->pctSalud));
         $pension = Decimal::toIntHalfUp(Decimal::percent((string) $ibc, $parametros->pctPension));
@@ -75,7 +82,7 @@ final class ValoradorHoras
         $neto = $tDev + $tvfNoConstitutivo + $auxilio - $salud - $pension - $otrasDeducciones;
 
         $exactos['salario_quincena'] = Decimal::div(
-            Decimal::mul((string) $empleado->salario, (string) $parametros->diasBaseQuincena),
+            Decimal::mul((string) $empleado->salario, (string) $diasSalarioPagados),
             (string) $parametros->divisorDias,
         );
         $exactos['auxilio'] = Decimal::div(
@@ -107,6 +114,7 @@ final class ValoradorHoras
             pension: $pension,
             otrasDeducciones: $otrasDeducciones,
             neto: $neto,
+            diasNovedadSalario: $diasNovedadSalario,
             exactos: $exactos,
         );
     }

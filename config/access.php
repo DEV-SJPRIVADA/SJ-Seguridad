@@ -114,8 +114,8 @@ return [
 
         // Nómina (módulo transversal de validación de costos)
         'nomina.view' => 'Nómina: Ver el módulo y consultar liquidaciones',
-        'nomina.validar' => 'Nómina: Calcular y guardar validaciones de nómina',
-        'nomina.parametros.edit' => 'Nómina: Administrar parámetros, festivos y empleados del módulo',
+        'nomina.validar' => 'Nómina: Calcular, registrar turnos y novedades, y guardar validaciones',
+        'nomina.parametros.edit' => 'Nómina: Administrar parámetros, festivos, tipos de novedad y empleados del módulo',
         'nomina.exportar' => 'Nómina: Exportar resultados a Excel',
         'nomina.liquidar' => 'Nómina: Liquidación oficial (reservado para Admin y Financiero)',
     ],
