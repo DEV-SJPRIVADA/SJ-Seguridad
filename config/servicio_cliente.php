@@ -28,6 +28,14 @@ return [
     ],
 
     /*
+    | Secuencia del consecutivo FO-GI-22.
+    | `inicial` es el primer folio que asigna el sistema en una base sin casos.
+    */
+    'consecutivo' => [
+        'inicial' => 856,
+    ],
+
+    /*
     | Carga masiva FO-GI-22: solo altas de casos desde Excel/CSV.
     */
     'import' => [

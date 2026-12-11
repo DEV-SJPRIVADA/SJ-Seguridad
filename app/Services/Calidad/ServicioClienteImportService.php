@@ -226,6 +226,9 @@ final class ServicioClienteImportService
             throw new \InvalidArgumentException('La fecha de verificación es anterior a la fecha de recepción.');
         }
 
+        // Folio opcional: si el Excel lo trae se respeta; si viene vacío lo asigna la secuencia.
+        $consecutivo = $this->parseOptionalConsecutivo($row['consecutivo'] ?? '');
+
         $tipoCliente = $this->parseTipoCliente($row['tipo_cliente'] ?? '');
 
         $tipologiaId = $this->lookupId($lookups['tipologias'], $row['tipologia'] ?? '', 'Tipología');
@@ -273,7 +276,7 @@ final class ServicioClienteImportService
         ], ['tipo_cliente', 'eficacia']);
 
         // La carga masiva no adjunta archivos: se permite cerrado sin evidencia.
-        $caso = $this->casos->create($data, [], (int) $user->id, requireEvidence: false);
+        $caso = $this->casos->create($data, [], (int) $user->id, requireEvidence: false, consecutivo: $consecutivo);
 
         $this->storeObservaciones($caso, (string) ($row['observaciones'] ?? ''), (int) $user->id);
     }
@@ -291,6 +294,35 @@ final class ServicioClienteImportService
         foreach ($textos as $texto) {
             $this->casos->addObservacion($caso, $texto, $userId);
         }
+    }
+
+    /**
+     * Consecutivo opcional del Excel: vacío = se asigna por secuencia.
+     *
+     * @throws \InvalidArgumentException
+     */
+    private function parseOptionalConsecutivo(string $raw): ?int
+    {
+        $raw = trim($raw);
+
+        if ($raw === '') {
+            return null;
+        }
+
+        // Tolera el formato "856" y variantes con espacios o separadores de miles.
+        $limpio = preg_replace('/[\s.]/', '', $raw) ?? $raw;
+
+        if (preg_match('/^\d+$/', $limpio) !== 1) {
+            throw new \InvalidArgumentException("Consecutivo inválido: \"{$raw}\". Debe ser un número entero.");
+        }
+
+        $consecutivo = (int) $limpio;
+
+        if ($consecutivo < 1) {
+            throw new \InvalidArgumentException('El consecutivo debe ser un entero positivo.');
+        }
+
+        return $consecutivo;
     }
 
     /**

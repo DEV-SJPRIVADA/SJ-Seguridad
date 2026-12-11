@@ -134,12 +134,74 @@ class ServicioClienteImportTest extends TestCase
         $this->assertSame(0, $stats['skipped']);
 
         $caso = ServicioClienteCaso::query()->firstOrFail();
-        $this->assertSame(1, $caso->consecutivo);
+        $this->assertSame(856, $caso->consecutivo);
         $this->assertSame('SJSEGURIDAD', $caso->cliente_nombre);
         $this->assertSame('SITUACION REPORTADA POR EL CLIENTE', $caso->descripcion);
         $this->assertSame('CORRECCION INMEDIATA APLICADA', $caso->correccion);
         $this->assertSame('2026-11-10', $caso->fecha_recepcion->toDateString());
         $this->assertSame($this->editor->id, $caso->created_by);
+    }
+
+    public function test_import_respects_consecutivo_from_excel_and_rejects_duplicates(): void
+    {
+        $path = $this->makeFile([
+            $this->baseRow(['consecutivo' => '900']),
+            $this->baseRow(['consecutivo' => '901']),
+            $this->baseRow(['consecutivo' => '901', 'descripcion' => 'repetido']),
+        ]);
+
+        try {
+            $stats = app(ServicioClienteImportService::class)->import($path, $this->editor);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(2, $stats['imported']);
+        $this->assertSame(1, $stats['skipped']);
+        $this->assertSame([900, 901], ServicioClienteCaso::query()->orderBy('consecutivo')->pluck('consecutivo')->all());
+        $this->assertStringContainsString('ya existe en la base', $stats['errors'][0]);
+    }
+
+    public function test_consecutive_does_not_restart_after_deleting_the_last_case(): void
+    {
+        $this->actingAs($this->editor)
+            ->post(route('calidad.servicio-cliente.fo-gi-22.store'), $this->payload())
+            ->assertRedirect();
+
+        $primero = ServicioClienteCaso::query()->firstOrFail();
+        $this->assertSame(856, $primero->consecutivo);
+
+        $this->actingAs($this->editor)
+            ->delete(route('calidad.servicio-cliente.fo-gi-22.destroy', $primero))
+            ->assertRedirect();
+
+        // Borrar el último caso no devuelve el folio: la secuencia sigue avanzando.
+        $this->actingAs($this->editor)
+            ->post(route('calidad.servicio-cliente.fo-gi-22.store'), $this->payload())
+            ->assertRedirect();
+
+        $this->assertSame(857, ServicioClienteCaso::query()->firstOrFail()->consecutivo);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function payload(array $overrides = []): array
+    {
+        return array_merge([
+            'fecha_recepcion' => '2026-11-10',
+            'tipo_cliente' => 'interno',
+            'tipologia_id' => ServicioClienteTipologia::query()->where('code', 'QUEJA')->value('id'),
+            'fuente_id' => ServicioClienteFuente::query()->where('code', 'WHATSAPP')->value('id'),
+            'city_id' => $this->city->id,
+            'descripcion' => 'descripcion del caso',
+            'categoria_id' => ServicioClienteCategoria::query()->value('id'),
+            'correccion' => 'correccion inmediata',
+            'accion_realizar' => 'accion a realizar',
+            'responsable_id' => ServicioClienteResponsable::query()->value('id'),
+            'eficacia' => 'abierto',
+        ], $overrides);
     }
 
     public function test_import_resolves_external_client_by_name(): void

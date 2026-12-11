@@ -22,6 +22,7 @@ class ServicioClienteCasoService
         private readonly ServicioClienteBusinessDaysService $businessDays,
         private readonly ServicioClienteAdjuntoService $adjuntos,
         private readonly ServicioClienteAuditLogService $audit,
+        private readonly ServicioClienteConsecutivoService $consecutivos,
     ) {}
 
     /**
@@ -29,17 +30,34 @@ class ServicioClienteCasoService
      * @param  list<UploadedFile>  $files
      * @param  bool  $requireEvidence  La carga masiva no adjunta archivos: con `false`
      *                                 se permite importar un caso cerrado sin evidencia.
+     * @param  int|null  $consecutivo  Folio explícito (carga masiva). Sin valor, lo asigna la secuencia.
      */
-    public function create(array $data, array $files, int $userId, bool $requireEvidence = true): ServicioClienteCaso
-    {
+    public function create(
+        array $data,
+        array $files,
+        int $userId,
+        bool $requireEvidence = true,
+        ?int $consecutivo = null,
+    ): ServicioClienteCaso {
         $this->assertCatalogsActive($data);
 
         if ($requireEvidence) {
             $this->assertEvidence($data['eficacia'], 0, $files);
         }
 
-        return DB::transaction(function () use ($data, $files, $userId): ServicioClienteCaso {
-            $next = ((int) ServicioClienteCaso::query()->lockForUpdate()->max('consecutivo')) + 1;
+        if ($consecutivo !== null) {
+            $this->assertConsecutivoDisponible($consecutivo);
+        }
+
+        return DB::transaction(function () use ($data, $files, $userId, $consecutivo): ServicioClienteCaso {
+            // Folio explícito (Excel) o el siguiente de la secuencia interna.
+            if ($consecutivo !== null) {
+                $this->consecutivos->reserve($consecutivo);
+                $next = $consecutivo;
+            } else {
+                $next = $this->consecutivos->next();
+            }
+
             $attributes = $this->attributesFrom($data);
             $attributes['consecutivo'] = $next;
             $attributes['created_by'] = $userId;
@@ -188,6 +206,23 @@ class ServicioClienteCasoService
             throw ValidationException::withMessages([
                 'attachments' => 'Un caso cerrado debe conservar al menos un archivo de evidencia.',
             ]);
+        }
+    }
+
+    /**
+     * La carga masiva trae el folio del Excel: no puede chocar con uno existente.
+     * Solo se invoca cuando llega un consecutivo explícito (import), nunca desde el formulario.
+     *
+     * @throws \InvalidArgumentException
+     */
+    private function assertConsecutivoDisponible(int $consecutivo): void
+    {
+        if ($consecutivo < 1) {
+            throw new \InvalidArgumentException('El consecutivo debe ser un entero positivo.');
+        }
+
+        if (ServicioClienteCaso::query()->where('consecutivo', $consecutivo)->exists()) {
+            throw new \InvalidArgumentException("El consecutivo {$consecutivo} ya existe en la base.");
         }
     }
 

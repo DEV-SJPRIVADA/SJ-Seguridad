@@ -99,7 +99,7 @@ class ServicioClienteFoGi22Test extends TestCase
 
         $caso = ServicioClienteCaso::query()->firstOrFail();
 
-        $this->assertSame(1, $caso->consecutivo);
+        $this->assertSame(856, $caso->consecutivo);
         $this->assertSame('SJSEGURIDAD', $caso->cliente_nombre);
         $this->assertNull($caso->commercial_client_id);
         $this->assertSame('2026-11-06', $caso->fecha_recepcion->toDateString());
@@ -116,7 +116,7 @@ class ServicioClienteFoGi22Test extends TestCase
             ]))
             ->assertRedirect();
 
-        $this->assertSame(2, ServicioClienteCaso::query()->max('consecutivo'));
+        $this->assertSame(857, ServicioClienteCaso::query()->max('consecutivo'));
     }
 
     public function test_proceso_is_a_catalog_select_with_filter_and_column(): void

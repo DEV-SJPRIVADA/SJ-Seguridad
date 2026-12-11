@@ -126,25 +126,6 @@
                                         <a href="{{ route('calidad.servicio-cliente.fo-gi-22.index') }}" class="req-manage-filters__icon-btn req-manage-filters__icon-btn--ghost" title="Limpiar filtros" aria-label="Limpiar filtros">
                                             <x-lucide-x width="18" height="18" aria-hidden="true" />
                                         </a>
-                                        <x-export-excel
-                                            route="{{ $exportUrl }}"
-                                            label=""
-                                            class="req-manage-filters__icon-btn req-manage-filters__icon-btn--ghost"
-                                            title="Exportar a Excel (respeta filtros)"
-                                            aria-label="Exportar a Excel"
-                                        />
-                                        @if ($canEdit)
-                                            {{-- Carga masiva: plantilla e importación solo para quienes pueden editar. --}}
-                                            <button
-                                                type="button"
-                                                class="req-manage-filters__icon-btn req-manage-filters__icon-btn--ghost"
-                                                title="Carga masiva (plantilla e importar)"
-                                                aria-label="Carga masiva"
-                                                x-on:click.prevent="$dispatch('open-modal', 'fo-gi-22-masivos')"
-                                            >
-                                                <x-lucide-upload width="18" height="18" aria-hidden="true" />
-                                            </button>
-                                        @endif
                                     </div>
                                 </div>
                             </form>
@@ -173,7 +154,24 @@
                             >
                                 <x-lucide-history width="18" height="18" aria-hidden="true" />
                             </button>
+                            <x-export-excel
+                                route="{{ $exportUrl }}"
+                                label=""
+                                class="req-manage-filters__icon-btn req-manage-filters__icon-btn--ghost"
+                                title="Exportar a Excel (respeta filtros)"
+                                aria-label="Exportar a Excel"
+                            />
                             @if ($canEdit)
+                                {{-- Carga masiva: plantilla e importación solo para quienes pueden editar. --}}
+                                <button
+                                    type="button"
+                                    class="req-manage-filters__icon-btn req-manage-filters__icon-btn--ghost"
+                                    title="Carga masiva (plantilla e importar)"
+                                    aria-label="Carga masiva"
+                                    x-on:click.prevent="$dispatch('open-modal', 'fo-gi-22-masivos')"
+                                >
+                                    <x-lucide-upload width="18" height="18" aria-hidden="true" />
+                                </button>
                                 <a href="{{ route('calidad.servicio-cliente.fo-gi-22.create') }}" class="req-manage-filters__icon-btn req-manage-filters__icon-btn--primary" title="Nuevo caso" aria-label="Nuevo caso">
                                     <x-lucide-plus width="18" height="18" aria-hidden="true" />
                                 </a>
@@ -245,7 +243,7 @@
                                 </span>
                                 <div>
                                     <h4 class="ficha-empleados-masivos-modal__card-title">Importar casos</h4>
-                                    <p class="ficha-empleados-masivos-modal__card-note">Los catálogos se escriben por nombre. Las observaciones se separan con « | ». Un caso cerrado importado queda sin evidencia adjunta.</p>
+                                    <p class="ficha-empleados-masivos-modal__card-note">Los catálogos se escriben por nombre. Las observaciones se separan con « | ». El N° consecutivo es opcional: si lo deja vacío lo asigna el sistema.</p>
                                 </div>
                             </div>
                             <div class="ficha-empleados-masivos-modal__import">

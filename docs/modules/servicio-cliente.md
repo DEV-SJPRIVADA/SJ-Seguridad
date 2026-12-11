@@ -30,6 +30,7 @@ El tablero en el menú usa `view.board.calidad.servicio_cliente`. `manage.users`
 | `servicio_cliente_responsables` | Vacío al instalar |
 | `servicio_cliente_categorias` | Vacío al instalar |
 | `servicio_cliente_casos` | Caso. Consecutivo global. Ciudad = `requisition_cities`. Cliente externo = `commercial_clients` |
+| `servicio_cliente_consecutivos` | Secuencia del folio (una fila, `id = 1`). Arranca en `config('servicio_cliente.consecutivo.inicial') - 1` = 855, así el primer caso es 856 |
 | `servicio_cliente_caso_observaciones` | Historial de seguimiento. Alta, edición y eliminación quedan en el log. |
 | `servicio_cliente_caso_adjuntos` | PDF, JPG y PNG en disco `local` |
 
@@ -37,6 +38,7 @@ La columna `proceso_id` enlaza cada caso con el catálogo `servicio_cliente_proc
 
 ## Reglas de cálculo
 
+- **Consecutivo**: monotónico desde `servicio_cliente_consecutivos` (primer folio 856 vía `servicio_cliente.consecutivo.inicial`). Borrar un caso no devuelve el número; la carga masiva puede traerlo en el Excel.
 - **Fecha de ejecución** = fecha de recepción. No es editable.
 - **Plazo** = 10 días hábiles posteriores a la recepción (ese día no cuenta). Lunes a viernes, sin festivos.
 - **Días** = días hábiles inclusivos desde la recepción hasta la verificación (`DIAS.LAB.INTL`, fin de semana sáb-dom). Sin verificación, o si la verificación es anterior, queda vacío.
@@ -47,16 +49,16 @@ La columna `proceso_id` enlaza cada caso con el catálogo `servicio_cliente_proc
 
 ## UI
 
-- Listado DataTables `serverSide`. Encabezado del informe consolidado sobre los filtros (`CONSOLIDADO DE PETICIONES, QUEJAS, RECLAMOS, SUGERENCIAS Y FELICITACIONES — Diciembre 2026 — Versión 4`; texto en la vista `fo-gi-22.blade.php`, se actualiza cada versión del formato). Los filtros van en dos líneas: catálogos (tipo, tipología, fuente, proceso, responsable) arriba y rangos de recepción, verificación y plazo abajo, con Buscar, Limpiar, Exportar y Carga masiva al extremo derecho. Eficacia en botones. La columna **Proceso** (`proceso_id`) es ordenable y entra en la búsqueda global.
+- Listado DataTables `serverSide`. Encabezado del informe consolidado sobre los filtros (`CONSOLIDADO DE PETICIONES, QUEJAS, RECLAMOS, SUGERENCIAS Y FELICITACIONES — Diciembre 2026 — Versión 4`; texto en la vista `fo-gi-22.blade.php`, se actualiza cada versión del formato). Los filtros van en dos líneas: catálogos (tipo, tipología, fuente, proceso, responsable) arriba y rangos de recepción, verificación y plazo abajo, con Buscar y Limpiar al extremo derecho. La toolbar de la tabla concentra, de izquierda a derecha, Historial de cambios, Exportar, Carga masiva y Nuevo caso. Eficacia en botones. La columna **Proceso** (`proceso_id`) es ordenable y entra en la búsqueda global.
 - Export `BaseExport`: hoja Casos y hoja Observaciones, con los filtros activos. Tope `servicio_cliente.export.max_rows` (10000).
 
 ### Carga masiva (solo altas)
 
 `ServicioClienteImportService` + `ServicioClienteImportTemplateExport`. Rutas `fo-gi-22.plantilla` (GET), `fo-gi-22.import` (POST) y `fo-gi-22.import-report` (GET, token del reporte). Permiso: `servicio_cliente.fo_gi_22.edit`.
 
-- Plantilla Excel (fila 1 = claves, fila 2 = etiquetas, datos desde la fila 3): `fecha_recepcion`, `tipo_cliente`, `tipologia`, `fuente`, `cliente`, `ciudad`, `descripcion`, `categoria`, `correccion`, `accion_realizar`, `responsable`, `proceso`, `eficacia`, `fecha_verificacion`, `observaciones`.
+- Plantilla Excel (fila 1 = claves, fila 2 = etiquetas, datos desde la fila 3): `consecutivo`, `fecha_recepcion`, `tipo_cliente`, `tipologia`, `fuente`, `cliente`, `ciudad`, `descripcion`, `categoria`, `correccion`, `accion_realizar`, `responsable`, `proceso`, `eficacia`, `fecha_verificacion`, `observaciones`.
 - Catálogos y cliente externo se resuelven **por nombre** (sin distinguir mayúsculas); solo se aceptan ítems activos.
-- **Consecutivo automático**: el Excel no lo trae; se asigna el siguiente global al crear.
+- **Consecutivo**: lo asigna la secuencia `servicio_cliente_consecutivos` (arranque `servicio_cliente.consecutivo.inicial` = 856), no `max(consecutivo)`. Si el Excel trae la columna `consecutivo`, se respeta ese folio y la secuencia avanza si el número es mayor; un número repetido se reporta como fila con error. Borrar el último caso **no** recicla el folio.
 - **Observaciones**: varias en una celda separadas con `|`; se guardan en mayúsculas con el usuario que importó.
 - **Eficacia Cerrado**: se importa aunque el caso quede sin evidencia (la carga masiva no sube archivos). El formulario sí sigue exigiendo adjunto para cerrar.
 - El plazo se calcula igual que en el formulario (10 días hábiles).

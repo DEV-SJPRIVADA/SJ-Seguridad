@@ -26,6 +26,7 @@ class ServicioClienteImportTemplateExport
     public static function columns(): array
     {
         return [
+            'consecutivo' => 'N° consecutivo (opcional: si viene se respeta; vacío = lo asigna el sistema)',
             'fecha_recepcion' => 'Fecha de recepción (AAAA-MM-DD, vacío = hoy)',
             'tipo_cliente' => 'Tipo de cliente (Interno / Externo)',
             'tipologia' => 'Tipología',

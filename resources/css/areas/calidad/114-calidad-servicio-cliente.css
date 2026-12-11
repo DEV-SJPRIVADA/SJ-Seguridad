@@ -51,7 +51,7 @@
     font-size: 0.95rem;
     font-weight: 800;
     line-height: 1.35;
-    text-align: center;
+    text-align: left;
     color: var(--brand-navy, #003366);
 }
 
@@ -72,8 +72,11 @@
     min-width: 0;
 }
 
-.servicio-cliente-page__filter-actions {
+/* Los botones de filtro van en fila horizontal; `.form-field` base es columna. */
+.servicio-cliente-page__filter-row--dates > .servicio-cliente-page__filter-actions {
     display: inline-flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
     flex: 0 0 auto;
     gap: 0.5rem;
     align-items: center;
