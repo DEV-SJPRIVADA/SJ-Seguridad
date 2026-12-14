@@ -50,6 +50,7 @@ class NominaLiquidacionesExport extends BaseExport
             ['key' => fn (Liquidacion $l): string => 'Q'.$l->quincena, 'label' => 'Quincena'],
             ['key' => fn (Liquidacion $l): string => (string) $l->modo_calculo, 'label' => 'Modo'],
             ['key' => fn (Liquidacion $l): string => (string) ($l->area_key ?? ''), 'label' => 'Área'],
+            ['key' => fn (Liquidacion $l): string => (string) ($l->programacion_nombre ?? ''), 'label' => 'Programación'],
             ['key' => fn (Liquidacion $l): int => $l->salario_base, 'label' => 'Salario base'],
             ['key' => fn (Liquidacion $l): int => $l->salario_quincena, 'label' => 'Salario quincena'],
             ['key' => fn (Liquidacion $l): int => $l->total_recargos, 'label' => 'Recargos'],

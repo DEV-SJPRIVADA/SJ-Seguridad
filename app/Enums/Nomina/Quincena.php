@@ -33,6 +33,14 @@ enum Quincena: int
     }
 
     /**
+     * Indica si un día del mes pertenece a esta quincena.
+     */
+    public function contieneDia(int $dia): bool
+    {
+        return $dia >= $this->diaInicio() && $dia <= $this->diaFin();
+    }
+
+    /**
      * @return array<int, string>
      */
     public static function options(): array

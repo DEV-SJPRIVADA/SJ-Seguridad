@@ -13,15 +13,15 @@ use Illuminate\Http\Request;
 class NominaDatatableService
 {
     /**
-     * @param  array{empleado_id?: int|string|null, anio?: int|string|null, mes?: int|string|null}  $filters
+     * @param  array{empleado_id?: int|string|null, anio?: int|string|null, mes?: int|string|null, programacion?: string|null}  $filters
      */
-    public function liquidaciones(Request $request, array $filters): JsonResponse
+    public function liquidaciones(Request $request, array $filters, ?NominaVisibility $visibilidad = null): JsonResponse
     {
         $draw = (int) $request->input('draw', 1);
         $start = max(0, (int) $request->input('start', 0));
         $length = (int) $request->input('length', 10);
 
-        $base = $this->filteredQuery($filters);
+        $base = $this->filteredQuery($filters, $visibilidad);
         $recordsTotal = (clone $base)->count();
 
         $query = clone $base;
@@ -44,6 +44,7 @@ class NominaDatatableService
                 'quincena' => 'Q'.$liquidacion->quincena,
                 'modo' => (string) $liquidacion->modo_calculo,
                 'area' => (string) ($liquidacion->area_key ?? '—'),
+                'programacion' => (string) ($liquidacion->programacion_nombre ?? '—'),
                 't_dev' => (int) $liquidacion->t_dev,
                 'neto' => (int) $liquidacion->neto,
                 'calculado' => $liquidacion->calculado_at?->format('Y-m-d H:i') ?? '—',
@@ -59,14 +60,19 @@ class NominaDatatableService
     }
 
     /**
-     * @param  array{empleado_id?: int|string|null, anio?: int|string|null, mes?: int|string|null}  $filters
+     * @param  array{empleado_id?: int|string|null, anio?: int|string|null, mes?: int|string|null, programacion?: string|null}  $filters
      * @return Builder<Liquidacion>
      */
-    public function filteredQuery(array $filters): Builder
+    public function filteredQuery(array $filters, ?NominaVisibility $visibilidad = null): Builder
     {
         $query = Liquidacion::query()
             ->validaciones()
             ->with('empleado');
+
+        // El histórico hereda el aislamiento por área del usuario.
+        if ($visibilidad instanceof NominaVisibility) {
+            $visibilidad->liquidaciones($query);
+        }
 
         if (filled($filters['empleado_id'] ?? null)) {
             $query->where('empleado_id', (int) $filters['empleado_id']);
@@ -78,6 +84,10 @@ class NominaDatatableService
 
         if (filled($filters['mes'] ?? null)) {
             $query->where('mes', (int) $filters['mes']);
+        }
+
+        if (filled($filters['programacion'] ?? null)) {
+            $query->where('programacion_nombre', $filters['programacion']);
         }
 
         return $query;
@@ -100,7 +110,8 @@ class NominaDatatableService
             $nested->whereHas('empleado', function (Builder $empleado) use ($like): void {
                 $empleado->where('nombre', 'like', $like)
                     ->orWhere('cedula', 'like', $like);
-            })->orWhere('area_key', 'like', $like);
+            })->orWhere('area_key', 'like', $like)
+                ->orWhere('programacion_nombre', 'like', $like);
         });
     }
 
@@ -116,12 +127,13 @@ class NominaDatatableService
             3 => 'nomina_liquidaciones.quincena',
             4 => 'nomina_liquidaciones.modo_calculo',
             5 => 'nomina_liquidaciones.area_key',
-            6 => 'nomina_liquidaciones.t_dev',
-            7 => 'nomina_liquidaciones.neto',
-            8 => 'nomina_liquidaciones.calculado_at',
+            6 => 'nomina_liquidaciones.programacion_nombre',
+            7 => 'nomina_liquidaciones.t_dev',
+            8 => 'nomina_liquidaciones.neto',
+            9 => 'nomina_liquidaciones.calculado_at',
         ];
 
-        $orderColumn = (int) $request->input('order.0.column', 8);
+        $orderColumn = (int) $request->input('order.0.column', 9);
         $direction = strtolower((string) $request->input('order.0.dir', 'desc')) === 'asc' ? 'asc' : 'desc';
         $column = $columns[$orderColumn] ?? 'nomina_liquidaciones.calculado_at';
 

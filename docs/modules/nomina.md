@@ -46,11 +46,14 @@ Regla de oro: **el motor no conoce HTTP ni la base de datos**. `CalculadoraNomin
 | --- | --- |
 | `nomina_parametros` | Vigencia de parámetros legales y porcentajes |
 | `nomina_festivos` | Festivos nacionales editables |
-| `nomina_empleados` | Catálogo del módulo (cédula, nombre, activo) |
+| `nomina_empleados` | Catálogo del módulo (cédula, nombre, activo, `area_key`) |
 | `nomina_empleado_salarios` | Salario y deducción fija por vigencia |
 | `nomina_tipos_novedad` | Tipos de novedad y si descuentan auxilio |
 | `nomina_turnos` | Turnos por empleado, fecha y orden |
-| `nomina_turnos_programacion` | Empleados incluidos en la programación de un mes (`empleado_id`, `anio`, `mes`, `orden`) |
+| `nomina_turnos_programacion` | Empleados incluidos en la programación de un mes (`empleado_id`, `anio`, `mes`, `programacion_id`, `orden`) |
+| `nomina_programaciones` | Programaciones **con nombre** por periodo (`nombre`, `anio`, `mes`, `notas`, `area_key`; unique `area_key+anio+mes+nombre`) |
+| `nomina_series_turnos` | Series reutilizables de turnos (nombre único, descripción, auditoría) |
+| `nomina_series_turnos_dias` | Días del ciclo de una serie (`orden`, `descanso`, hasta dos turnos y notas) |
 | `nomina_novedades` | Una fila por empleado y día |
 | `nomina_tvf_quincena` | TVF por empleado, año, mes y quincena |
 | `nomina_liquidaciones` | Resultado por quincena, con `tipo_uso`, snapshot de parámetros y `detalle_json` |
@@ -70,6 +73,27 @@ Definidos en `config/access.system_permissions`:
 | `nomina.liquidar` | Reservado para la liquidación oficial futura (Admin y Financiero) |
 
 Los gates `nomina.access`, `nomina.calcular`, `nomina.parametros` y `nomina.exportar` se definen en `AppServiceProvider` y delegan en `NominaAccessService`. `super-admin` pasa todos por `Gate::before`. `nomina.exportar` es el único gate que se llama igual que el permiso: dentro de `canExport()` se consulta `hasPermissionTo()` para no reentrar en el gate (bucle de memoria).
+
+## Aislamiento por área
+
+El módulo es **multiárea**: cada usuario opera solo los datos de su área (`users.area_key`). La regla vive en un único punto, `App\Services\Nomina\NominaVisibility`.
+
+| Concepto | Regla |
+| --- | --- |
+| Alcance | `NominaVisibility::forUser($user)` resuelve área propia o «sin restricción» |
+| Administrador | Un usuario con `manage.users` no recibe filtro: ve y edita todas las áreas |
+| Usuario sin área | No ve registros y no puede crear (falla cerrado); las pantallas muestran un aviso |
+| Empleados | `nomina_empleados.area_key` se hereda del usuario que lo crea. La cédula sigue siendo única **global** porque identifica a la misma persona en la empresa |
+| Turnos, novedades, programados | Se filtran de forma transitiva por `empleado_id` (`porEmpleado()`) |
+| Programaciones | `nomina_programaciones.area_key`; la unicidad de nombre pasa a `area_key+anio+mes+nombre` para que cada área tenga su propia `GENERAL` del mes |
+| Liquidaciones | Se filtran por su propia columna `area_key` |
+| Catálogos legales | Parámetros, festivos y tipos de novedad siguen **globales**: son valores de empresa, no de área |
+
+En escritura, los controladores validan el alcance antes de mutar (`puedeOperarEmpleado()` / `asegurarEmpleadoEnAlcance()`), así que un enlace manipulado no permite operar sobre otra área. La importación de turnos también resuelve cédulas solo dentro del área y reporta las demás como no registradas.
+
+### Conflicto entre áreas al guardar
+
+`LiquidadorNomina::guardarQuincena()` compara el `area_key` del registro existente con el del cálculo. Si la liquidación del periodo ya la registró **otra área**, lanza `RuntimeException` con el área y el autor y no sobrescribe; la calculadora muestra el mensaje como error de cálculo. Dentro de la misma área el registro se actualiza con `updateOrCreate` como antes.
 
 ## Navegación
 
@@ -99,6 +123,16 @@ Cada minuto se clasifica en: `RN` (recargo nocturno), `RFD` (recargo festivo diu
 - `IBC = salario_quincena + recargos + extras` (sin TVF), acotado entre piso y tope proporcionales a la quincena; salud y pensión se calculan sobre el IBC.
 - Deducciones fijas: en modo exacto aplican en las dos quincenas; en modo compatible solo en Q1 (igual que el Excel).
 - `neto = T-DEV + TVF no constitutivo + auxilio - salud - pensión - deducciones fijas`.
+
+### Salario con vigencia parcial
+
+`LiquidadorNomina::salarioDelPeriodo()` busca el salario que **solape** el mes, no solo el vigente el día 1. Así, quien ingresó a mitad de mes (o cambió de salario) liquida sin rechazo.
+
+`fechasSinSalario()` calcula los días del periodo anteriores a `vigente_desde`; `CalculadoraMes` los reparte por quincena con `Quincena::contieneDia()` y `CalculadoraNomina` los suma a `diasNovedadSalario`, por lo que reducen el salario base y el auxilio de esa quincena. También agrega una advertencia visible en el resultado:
+
+> El salario no estaba vigente los primeros N días del periodo (fecha): no se paga salario base en esos días.
+
+Solo se rechaza al empleado cuando **no tiene ningún** salario que cubra el periodo.
 
 ### Novedades y su efecto en el cálculo
 
@@ -139,6 +173,17 @@ Se captura por quincena. Si `tvf_constitutivo_salario` está activo entra al T-D
 
 `NominaDatatableService` responde el histórico con búsqueda por empleado/cédula/área, filtros por empleado, año y mes, y orden por columna. La vista usa DataTables `serverSide: true`.
 
+## Interfaz de las pantallas operativas
+
+Las cuatro pantallas de trabajo —**Calculadora**, **Empleados**, **Parámetros** e **Histórico**— comparten la familia visual de Turnos y se apoyan en `resources/css/modules/nomina/127-nomina-pages.css` (capa 127, última en `app.css`). Todo el estilo vive bajo el prefijo `.nomina-page` y no reescribe chrome compartido; `.nomina-page .panel` libera el alto máximo del shell de listados para que estas pantallas crezcan con su contenido.
+
+- **Chrome:** cabecera con título, texto guía y acciones; filtros dentro de `<details class="req-manage-filters__panel">`; toolbar con icon-buttons canónicos (`req-manage-filters__icon-btn` en chrome y filtros, `cursos-catalogo-page__icon-btn` en acciones de fila); tablas `.data-table` dentro de `.data-table-wrap`.
+- **Controles:** todos los selectores usan `<x-searchable-select>` (sin `<select>` nativo ni Select2); las fechas de tabla usan `<x-date-table>` (`d/m/y`); la exportación usa `<x-export-excel>`.
+- **Calculadora:** formulario en dos bloques («Empleado y periodo» y «Validación y conceptos adicionales»), cuatro tarjetas KPI del resultado (neto del mes, T-DEV, recargos + extras, deducciones) y una tarjeta por quincena con los grupos **Devengos** y **Deducciones y bases**, más un desplegable con el detalle por día (festivo/descanso marcados con badge).
+- **Empleados:** filtro local por texto y estado (sin recargar la página) con contador de visibles; tabla con badges Activo/Inactivo y acción de fila para activar o inactivar; el formulario de registro se abre con el botón `+` de la barra (arranca abierto si no hay empleados o si hay errores de validación).
+- **Parámetros:** pestañas Alpine (Vigencias / Festivos / Tipos de novedad) con contadores; las vigencias muestran KPIs del parámetro actual; la tabla de tipos conserva la edición en línea con `form="tipo-novedad-{id}"` y el botón de guardar por fila, patrón que valida `TiposNovedadConfigTest`.
+- **Histórico:** filtros plegables con empleado y mes por buscador y año numérico, resumen del periodo activo, DataTable server-side intacto (`data-dt-url`) y exportación en la barra de herramientas.
+
 ## Programación mensual de turnos (grilla)
 
 `TurnoNominaController@index` renderiza el mes completo en una grilla: una fila por **empleado programado** en el mes y una columna por día (`1..31`), más la columna fija `HRS` con el total.
@@ -151,7 +196,7 @@ La lista de filas es curada y vive en `nomina_turnos_programacion` (empleado + a
 - **Captura:** doble clic (o Enter con foco) en una celda abre el modal `nomina-turno-dia`, que precarga los turnos del día, calcula la duración en vivo y guarda con el mismo `StoreTurnoNominaRequest` (reemplaza los turnos del día). Si la validación falla, el modal se reabre con lo enviado vía `old input`. Guardar un turno también asegura la fila en `nomina_turnos_programacion` (`asegurarProgramacion()`).
 - **Hora militar en selectores:** cada turno se captura con dos `<x-searchable-select>` (hora `00–23` y minuto `00–59`), sin texto libre; un input oculto por turno (`entrada1`, `salida1`, `entrada2`, `salida2`) envía el `HH:MM` resultante. El controlador entrega `horasOpciones` (24) y `minutosOpciones` (60). Además hay chips de jornadas frecuentes (D 06–14, T 14–22, N 18–06, N 22–06, L 06–18) y un botón para quitar el segundo turno. Al abrir un día ya programado, `sincronizarSelectores()` empuja las partes al componente. El backend normaliza `6`, `6:00` y `06:00:00` a `HH:MM` en `prepareForValidation()` y rechaza AM/PM.
 - **Vaciar día:** `POST nomina/turnos/dia/vaciar` elimina los turnos del empleado en esa fecha y audita `nomina_turnos / vaciar_dia`.
-- **Modo eliminación:** el ícono de papelera de la barra activa un modo en el que cada celda con turnos representa el **día completo del empleado** (todos sus turnos de esa fecha). Se seleccionan varios días con clic, «Seleccionar todo el mes» o se limpia la selección, y un único botón «Borrar seleccionados (n)» envía `POST nomina/turnos/eliminar` con `dias[]` en formato `empleado_id|YYYY-MM-DD`. El formulario usa el modal corporativo `.js-confirm-delete` (confirmación única) y audita `nomina_turnos / eliminar_seleccion` con empleados, fechas, días y turnos borrados.
+- **Modo eliminación:** el ícono de papelera de la barra activa un modo en el que cada celda con turnos representa el **día completo del empleado** (todos sus turnos de esa fecha). Se seleccionan varios días con clic, con clic sostenido y arrastre (selección rectangular sobre las celdas con turnos), con «Seleccionar todo el mes» o se limpia la selección, y un único botón «Borrar seleccionados (n)» envía `POST nomina/turnos/eliminar` con `dias[]` en formato `empleado_id|YYYY-MM-DD`. El arrastre funciona con ratón y con pantalla táctil, se apoya en `elementFromPoint` para no depender del `mouseenter` de cada celda y desplaza la grilla automáticamente al acercar el puntero a los bordes para alcanzar días fuera de la vista. Guarda una copia de la selección previa: si empieza en un día marcado desmarca, si empieza en uno libre marca, y encoger el rectángulo restaura lo anterior. El formulario usa el modal corporativo `.js-confirm-delete` (confirmación única) y audita `nomina_turnos / eliminar_seleccion` con empleados, fechas, días y turnos borrados.
 - **Programar empleados:** `POST nomina/turnos/programar` (`empleado_ids[]`, `anio`, `mes`) incorpora al periodo empleados **existentes**; usa `firstOrCreate`, así que repetir la acción no duplica filas. El modal `nomina-turno-empleado` lista solo a los activos que aún no están programados, con búsqueda local por cédula/nombre, casillas, «Marcar todos» y «Limpiar». El payload llega en la clave `disponibles`.
 - **Quitar de la programación:** cada fila trae un botón (`.js-confirm-delete` con `data-confirm-title/message`) que hace `POST nomina/turnos/quitar/{empleado}`. Solo elimina la fila del mes: **los turnos guardados se conservan** y la persona vuelve a aparecer como disponible.
 - **Importación:** el ícono de subida envía el archivo al importador existente manteniendo año y mes del periodo visible.
@@ -160,6 +205,83 @@ La migración `2026_12_10_101000_create_nomina_turnos_programacion_table` crea l
 
 Front: `resources/js/components/nomina-turnos-grid.js` (Alpine `nominaTurnosGrid`) y `resources/css/modules/nomina/126-nomina-turnos.css` (capa 126 en `app.css`). La columna de identificación y la de horas son `sticky` para conservar el contexto al recorrer los 31 días.
 
+## Programaciones con nombre y liquidación en bloque
+
+Un periodo puede tener **varias programaciones con nombre** (por ejemplo «GRUPO NORTE» y «GRUPO SUR»), cada una con su propia lista de empleados.
+
+### Modelo
+
+- `nomina_programaciones`: `nombre` (80), `anio`, `mes`, `notas`. Unique `anio + mes + nombre`, así que el nombre es único dentro del mes.
+- `nomina_turnos_programacion.programacion_id` referencia la programación del empleado. La unicidad `empleado + anio + mes` se mantiene: **un empleado solo pertenece a una programación por mes**; si se agrega a otra, se mueve.
+- `Nomina\ProgramacionTurno` expone la relación `empleados()` ordenada por `orden`/`id`.
+- La migración `2026_12_14_090000_...` crea la tabla y hace backfill: cada periodo con empleados ya programados recibe una programación **GENERAL**.
+
+### Administración desde Turnos
+
+- El filtro **Programación** de la barra limita la grilla a una programación o muestra todas (`''`).
+- La barra trae crear, renombrar/editar notas y eliminar la programación activa.
+- `POST nomina/programaciones` (store), `PUT nomina/programaciones/{programacion}` (update) y `DELETE` (destroy), todos con `nomina.calcular` y auditoría `programaciones` (`crear`, `actualizar`, `eliminar`).
+- `ProgramacionTurnoService` centraliza el CRUD: `listar()`, `crear()`, `actualizar()`, `eliminar()`, `asegurarGeneral()` e `incluirEmpleado()` (devuelve `creado`, `movido` o `sin_cambios`).
+- Eliminar una programación borra **sus** turnos del mes y sus filas de programación; no toca otros meses ni otras programaciones.
+
+### Liquidación en bloque (Calculadora)
+
+El selector **Liquidar** acepta `empleado` (una persona) o `programacion` (todos los empleados de una programación).
+
+- `CalcularNominaRequest` exige `programacion_id` cuando `tipo_liquidacion = programacion` y valida que exista.
+- `CalculadoraController::calcularProgramacion()` verifica que la programación pertenezca al año/mes elegido, recorre sus empleados en orden y llama a `LiquidadorNomina` con `programacionId` / `programacionNombre`.
+- Los empleados **inactivos** o sin salario vigente / parámetros se **omiten**: se listan con su motivo en un aviso y el resto se liquida. Un fallo individual no cancela el lote.
+- El resultado usa el partial `calculadora/partials/programacion.blade.php`: KPIs del grupo (neto, empleados liquidados, T-DEV, deducciones), aviso de omitidos y un desplegable por empleado con sus dos quincenas.
+- Con «Guardar resultado en el histórico» se persiste una fila por empleado y quincena con `programacion_id` y `programacion_nombre` (snapshot del nombre, para que renombrar o borrar la programación no altere el histórico). El Histórico permite filtrar por ese nombre.
+- Al elegir una programación, el formulario ajusta automáticamente **año y mes** a los del periodo de la programación (`periodosProgramaciones`), evitando el error de «no pertenece al periodo seleccionado».
+
+### Validación del formulario
+
+- `lang/es/validation.php` traduce las reglas al español (antes, con `APP_LOCALE=es` sin diccionario, se mostraba la clave cruda tipo `validation.required`) y define `attributes` legibles por campo.
+- Cada campo con error muestra el mensaje debajo (`.nomina-page__field-error`), además del resumen superior «Revise los datos del formulario».
+- `CalculadoraController::entradaDesdeRequest()` reconstruye el formulario con `old()`: conserva `tipo_liquidacion`, así tras un error el campo visible es el que falló y no se vuelve silenciosamente a «Un empleado».
+- Regresión cubierta por `tests/Feature/Nomina/CalculadoraFormularioTest.php`.
+
+## Series de turnos reutilizables
+
+Una **serie** es un ciclo con nombre que se repite desde un día concreto sobre un empleado. Se administra y se aplica desde el botón de capas de la barra de Turnos, sin salir de la vista.
+
+### Modelo y administración
+
+- `nomina_series_turnos`: `nombre` único (máximo 80), `descripcion`, `created_by` / `updated_by` y timestamps.
+- `nomina_series_turnos_dias`: `serie_id`, `orden` único por serie, `descanso`, `entrada1/salida1`, `entrada2/salida2` (nullable) y `notas`.
+- Cada día del ciclo puede ser de **descanso** o tener **hasta dos turnos**, con las mismas reglas de hora militar y solapes que un turno real. Se exige al menos un día con turnos y un máximo de **60 días** por serie.
+- El editor es un modal con dos vistas: lista (búsqueda, usar, editar, eliminar con confirmación en línea) y editor (nombre, descripción y días). Los días se agregan, editan, quitan y reordenan con flechas.
+- Nombre, descripción y notas se guardan en MAYÚSCULAS. Editar o eliminar una serie **no altera** los turnos ya aplicados.
+
+`SerieTurnoService` concentra el CRUD y la serialización; `SerieTurnoRequest` normaliza horas (`6` → `06:00`) y reutiliza `ValidadorTurnos` para solapes y turnos iguales.
+
+### Aplicación
+
+`AplicadorSerieTurnos` construye el plan y lo aplica:
+
+1. Se elige una serie (modo serie activo) y se hace clic en un día del empleado.
+2. El modal pregunta el alcance: **Mes** (hasta el último día visible) o **Año** (hasta el 31 de diciembre).
+3. Se muestra un resumen (`POST nomina/series/{serie}/preview`): días del rango, días con turnos, descansos, turnos a registrar, meses de programación y días/turnos existentes que se reemplazan.
+4. Al confirmar (`POST nomina/series/{serie}/aplicar`) se eliminan todos los turnos del empleado en el rango y se insertan los generados en bloques de 100. Un día de descanso de la serie deja ese día **sin turnos**.
+5. Se garantiza la fila en `nomina_turnos_programacion` para **cada mes alcanzado**, de modo que el empleado aparece en la grilla de esos meses.
+
+El ciclo se repite sobre **todos los días calendario**, incluidos domingos y festivos, y siempre comienza por el primer día de la serie.
+
+### Rutas y permisos
+
+| Ruta | Método | Permiso |
+| --- | --- | --- |
+| `nomina/series` | POST | `nomina.parametros.edit` |
+| `nomina/series/{serie}` | PUT | `nomina.parametros.edit` |
+| `nomina/series/{serie}` | DELETE | `nomina.parametros.edit` |
+| `nomina/series/{serie}/preview` | POST | `nomina.validar` |
+| `nomina/series/{serie}/aplicar` | POST | `nomina.validar` |
+
+Las respuestas de CRUD y preview son JSON; la aplicación redirige a la grilla del mes de inicio con un mensaje de resultado.
+
+Front: la lógica Alpine vive en `resources/js/components/nomina-series-turnos.js` y se mezcla con `nominaTurnosGrid` conservando getters reactivos (`Object.defineProperties`).
+
 ## Auditoría
 
 `NominaAuditService` envuelve `SystemAuditService` con `module = nomina` y un `event_type` por familia:
@@ -167,10 +289,11 @@ Front: `resources/js/components/nomina-turnos-grid.js` (Alpine `nominaTurnosGrid
 | Evento | Acciones |
 | --- | --- |
 | `nomina` | `calcular` (incluye modo, quincenas guardadas y neto total) |
-| `nomina_turnos` | `guardar`, `eliminar`, `vaciar_dia`, `eliminar_seleccion`, `importar`, `programar`, `quitar_empleado` |
+| `nomina_turnos` | `guardar`, `eliminar`, `vaciar_dia`, `eliminar_seleccion`, `importar`, `programar`, `quitar_empleado`, `aplicar_serie` |
+| `nomina_programaciones` | `crear`, `actualizar`, `eliminar` |
 | `nomina_novedades` | `crear`, `eliminar` |
 | `nomina_empleados` | `crear`, `activar`, `inactivar` |
-| `nomina_parametros` | `crear`, `festivo_crear`, `festivo_eliminar`, `tipo_crear`, `tipo_actualizar` |
+| `nomina_parametros` | `crear`, `festivo_crear`, `festivo_eliminar`, `tipo_crear`, `tipo_actualizar`, `serie_crear`, `serie_actualizar`, `serie_eliminar` |
 
 El módulo está registrado en `config/audit.php` con `area = null` porque es transversal.
 
@@ -186,7 +309,7 @@ Los cuatro se ejecutan desde `DatabaseSeeder`.
 ## Pruebas
 
 - `tests/Unit/Nomina`: motor puro (`CalculadoraNominaTest`, incluye efectos de novedad en base/salario y exclusión del TVF del IBC), validaciones (`ValidadorTurnosTest`) y aritmética (`DecimalNominaTest`).
-- `tests/Feature/Nomina`: acceso por permisos, cálculo y guardado de dos quincenas, turno de año nuevo (RN/RFD/RFN), importación CSV, plantilla, DataTable, export, grilla mensual de turnos con borrado múltiple (`TurnosGridTest`), copia de banderas de novedad (`NovedadAfectaFlagsTest`) y configuración de tipos de novedad (`TiposNovedadConfigTest`).
+- `tests/Feature/Nomina`: acceso por permisos, cálculo y guardado de dos quincenas, turno de año nuevo (RN/RFD/RFN), importación CSV, plantilla, DataTable, export, grilla mensual de turnos con borrado múltiple (`TurnosGridTest`), series de turnos (`SeriesTurnosTest`: CRUD, validación, previsualización y aplicación mes/año), copia de banderas de novedad (`NovedadAfectaFlagsTest`), configuración de tipos de novedad (`TiposNovedadConfigTest`) y aislamiento por área (`NominaAislamientoTest`: visibilidad, escritura cruzada, conflicto de liquidación, usuario sin área y bypass de administrador).
 
 ## Decisiones abiertas
 
@@ -194,7 +317,7 @@ Los cuatro se ejecutan desde `DatabaseSeeder`.
 2. ~~¿Quién puede cambiar los tipos de novedad?~~ Resuelto: `nomina.parametros.edit` (tipos, parámetros, festivos y empleados).
 3. ~~¿El IBC incluye TVF y recargos/extras en todos los casos?~~ Resuelto: incluye salario, recargos y extras; excluye siempre el TVF.
 4. ¿El validador guarda histórico o solo calcula/exporta? Hoy guarda por defecto y el usuario puede desmarcarlo.
-5. Visibilidad entre áreas y acceso al salario base para validadores.
+5. ~~Visibilidad entre áreas y acceso al salario base para validadores.~~ Resuelto: aislamiento por área con `NominaVisibility`; los catálogos legales siguen globales y el conflicto entre áreas no sobrescribe. Falta decidir si un validador debe ver el salario base de su propia área.
 6. Cambios de parámetro o salario a mitad de quincena (hoy se toma el vigente al inicio del periodo).
 
 ## Control de cambios
@@ -208,5 +331,8 @@ Los cuatro se ejecutan desde `DatabaseSeeder`.
 | 2026-12-10 | `efectosNovedad()`: las novedades ahora impactan auxilio, base de horas (excluye el día y libera su base) y salario (`diasNovedadSalario`). Bandera copiada del tipo al registrar la novedad. |
 | 2026-12-10 | Programación de turnos pasa a lista curada por mes (`nomina_turnos_programacion`): se agregan empleados existentes (no se crean) y cada fila se puede quitar sin borrar sus turnos. Horas capturadas con selectores de hora/minuto en formato militar. |
 | 2026-12-11 | Tipos de novedad editables desde Parámetros (código, nombre, `descuenta_auxilio`, `afecta_salario`, `afecta_base_horas`, activo y orden) con alta de tipos nuevos y auditoría `tipo_crear` / `tipo_actualizar`. |
-| 2026-12-11 | Modo eliminación en la grilla de turnos: selección por día completo del empleado, «Seleccionar todo el mes», un único botón con confirmación corporativa y auditoría `eliminar_seleccion`. |
+| 2026-12-11 | Modo eliminación en la grilla de turnos: selección por día completo del empleado con clic o arrastre (ratón y táctil, con autodesplazamiento de la grilla), «Seleccionar todo el mes», un único botón con confirmación corporativa y auditoría `eliminar_seleccion`. |
 | 2026-12-11 | El IBC excluye siempre el TVF (aun constitutivo): toma solo salario de la quincena, recargos y extras. Se ajustó la etiqueta del parámetro y se agregó prueba unitaria. |
+| 2026-12-11 | Series de turnos reutilizables: CRUD con nombre único y ciclo de hasta 60 días (turnos o descanso), previsualización y aplicación desde un día hasta fin de mes o de año con reemplazo del rango, programación de todos los meses alcanzados y auditoría `serie_*` / `aplicar_serie`. |
+| 2026-12-11 | Rediseño de las cuatro pantallas operativas (Calculadora, Empleados, Parámetros e Histórico) con la familia visual de Turnos: filtros plegables, icon-buttons canónicos, tarjetas KPI, pestañas internas, tablas corporativas y buscadores `<x-searchable-select>`; nueva capa `127-nomina-pages.css`. Sin cambios de rutas, permisos ni contrato de datos. |
+| 2026-12-14 | Aislamiento por área del simulador: `nomina_empleados.area_key` y `nomina_programaciones.area_key` (migración aditiva), regla central en `NominaVisibility`, filtros en calculadora, turnos, novedades, empleados, programaciones e histórico, validación de alcance en cada escritura, importación acotada al área y bloqueo de sobrescritura de liquidaciones entre áreas. Catálogos legales (parámetros, festivos, tipos de novedad) siguen globales. |

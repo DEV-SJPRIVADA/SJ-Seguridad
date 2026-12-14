@@ -13,6 +13,7 @@ class Empleado extends Model
     protected $table = 'nomina_empleados';
 
     protected $fillable = [
+        'area_key',
         'cedula',
         'nombre',
         'activo',

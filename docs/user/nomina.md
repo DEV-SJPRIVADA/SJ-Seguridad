@@ -8,7 +8,7 @@ Validar el costo de nómina por quincena (turnos, recargos, horas extras, noveda
 
 ## Alcance
 
-Aplica al módulo **Nómina** del menú lateral. Es transversal: un usuario de Programación, Planeación o Comercial puede recibirlo con permisos, sin pertenecer a una sola área. La liquidación oficial de Administración y Financieros será un permiso y una pantalla aparte.
+Aplica al módulo **Nómina** del menú lateral. Es transversal: un usuario de Programación, Planeación o Comercial puede recibirlo con permisos. Cada usuario opera **los datos de su propia área** (ver más abajo). La liquidación oficial de Administración y Financieros será un permiso y una pantalla aparte.
 
 Pestañas disponibles según permisos:
 
@@ -18,6 +18,16 @@ Pestañas disponibles según permisos:
 - **Empleados** — catálogo del módulo con cédula, nombre, salario y deducción fija.
 - **Parámetros** — vigencias de SMMLV, auxilio, porcentajes, divisores y festivos.
 - **Histórico** — liquidaciones guardadas, con filtros, búsqueda y export a Excel.
+
+### Aislamiento por área
+
+El módulo respeta el área del usuario (`area_key` del usuario). Cada persona ve y edita **solo** los empleados, turnos, novedades, programaciones y liquidaciones de **su área**; un administrador ve todas. Como consecuencia:
+
+- Los empleados que usted registra quedan en su área y no aparecen a otras áreas.
+- Si un enlace apunta a un empleado de otra área, la acción se rechaza.
+- **Parámetros**, **Festivos** y **Tipos de novedad** son de toda la empresa: los ve y los comparte todo el mundo, sin importar el área.
+- Si su usuario no tiene área asignada, las pantallas muestran un aviso y no listan registros: solicite el ajuste a un administrador.
+- Si la liquidación de un empleado y quincena ya la guardó **otra área**, el sistema no la sobrescribe: muestra el área y el autor que la validó antes.
 
 ## Definiciones
 
@@ -58,10 +68,34 @@ En **Turnos** la pantalla muestra la programación completa del mes: una fila po
 - **Vaciar un día:** dentro del mismo modal use **Vaciar día** para dejar la fecha sin programación.
 - **Programar empleados:** el botón de la barra superior abre un modal con las personas que ya existen en el catálogo de nómina y aún no están en el mes. Busque por cédula o nombre, marque una o varias casillas (o **Marcar todos**) y pulse **Agregar a la programación**. Aquí no se crean empleados: si la persona no existe, regístrela primero en la pestaña **Empleados**.
 - **Quitar de la programación:** cada fila tiene un botón para retirar a la persona del mes; el sistema pide confirmación. Sus turnos guardados se conservan y la persona vuelve a quedar disponible para programarla después.
-- **Eliminar turnos de varios días:** pulse el ícono de papelera de la barra. La grilla entra en modo eliminación: haga clic en cada día que quiera borrar (se eliminan todos los turnos de ese empleado en esa fecha), use **Seleccionar todo el mes** o **Limpiar selección**. El botón **Borrar seleccionados (n)** pide una sola confirmación antes de eliminar.
+- **Eliminar turnos de varios días:** pulse el ícono de papelera de la barra. La grilla entra en modo eliminación: haga clic en cada día que quiera borrar o mantenga presionado y arrastre para marcar varios días de una vez (con ratón o pantalla táctil; al llegar al borde la grilla se desplaza sola). Se eliminan todos los turnos de ese empleado en esas fechas. También puede usar **Seleccionar todo el mes** o **Limpiar selección**. El botón **Borrar seleccionados (n)** pide una sola confirmación antes de eliminar.
 - **Cambiar de periodo:** use el filtro **Periodo** para elegir mes y año; el resumen superior indica cuántos empleados tienen programación y cuántas horas suma el mes.
 - **Domingos y festivos** se resaltan en la grilla para ubicar los turnos con recargo.
 - **Masivo:** descargue la **plantilla**, llene `FECHA`, `CEDULA`, `ENTRADA1`, `SALIDA1` y, cuando aplique, `ENTRADA2` y `SALIDA2`, y suba el archivo con el ícono de carga. Cada fila reemplaza los turnos de ese día para ese empleado.
+
+#### Programaciones con nombre
+
+Un mes puede tener **varias programaciones con nombre** (por ejemplo «GRUPO NORTE» y «GRUPO SUR»), cada una con su lista de empleados. Sirven para organizar el trabajo y para liquidar un grupo completo de una sola vez.
+
+1. En la barra de Turnos pulse el botón de **Nueva programación** y escriba un nombre (obligatorio) y notas (opcionales). El nombre es único dentro del mes.
+2. Con la programación activa, use **Programar empleados** para agregarle personas del catálogo.
+3. El filtro **Programación** limita la grilla a una programación o muestra **Todas**.
+4. Con una programación activa puede **renombrarla** o **eliminarla**. Al eliminarla se borran también los turnos de sus empleados en ese mes; otros meses y otras programaciones no se tocan.
+
+Un empleado pertenece a **una sola programación por mes**: si lo agrega a otra, se mueve.
+
+#### Series de turnos (ciclos reutilizables)
+
+Una **serie** es un ciclo con nombre que se repite desde un día del empleado. Sirve para rotaciones (por ejemplo, 4 días de trabajo y 4 de descanso) sin capturar día por día.
+
+1. Pulse el **ícono de capas** en la barra de Turnos para abrir **Series de turnos**.
+2. Con **Nueva serie** escriba un nombre, una descripción opcional y agregue los días del ciclo. Cada día puede ser **de descanso** o tener hasta dos turnos; se guardan con selectores de hora y minuto. Use las flechas para cambiar el orden y el lápiz para editar un día.
+3. Guarde la serie. En la lista puede **Usar** la serie, **Editar** sus días o **Eliminarla** (los turnos ya aplicados no se borran).
+4. Al pulsar **Usar**, la grilla entra en **modo serie**: haga clic en el día del empleado desde el que desea empezar.
+5. Elija el alcance: **Hasta fin de mes** o **Hasta fin de año**. El sistema repite el ciclo en todos los días calendario (incluidos domingos y festivos).
+6. Revise el resumen (fechas, días con turnos, descansos, turnos a registrar y turnos existentes que se reemplazan) y pulse **Confirmar y aplicar**. Los turnos del rango se reemplazan y, si elige año, el empleado queda programado en todos los meses hasta diciembre.
+
+Para salir del modo serie use **Salir del modo serie** o cambie de serie con **Cambiar serie**.
 
 ### 3. Registrar novedades
 
@@ -75,14 +109,29 @@ Las banderas se copian del tipo al registrar la novedad, así que un cambio post
 
 ### 4. Calcular
 
-En **Calculadora**:
+En **Calculadora** elija primero qué desea liquidar en el campo **Liquidar**:
 
-1. Elija empleado, año, mes y modo de cálculo (exacto para operación, compatible para conciliar con el Excel).
+**Un empleado**
+
+1. Seleccione el empleado, año, mes y modo de cálculo (exacto para operación, compatible para conciliar con el Excel).
 2. Opcionalmente registre el área que valida y el TVF de cada quincena.
 3. Deje marcado **Guardar resultado en el histórico** si quiere conservar la validación.
 4. Pulse **Calcular quincenas**.
 
 El resultado muestra el neto del mes, recargos + extras, deducciones y, para cada quincena, salario, valor hora, recargos, extras, auxilio, TVF, IBC, salud + pensión, otras deducciones, T-DEV y el detalle por día (básica, recargos, extras y total trabajado).
+
+**Programación completa**
+
+1. En **Liquidar** elija **Programación completa**.
+2. Seleccione la programación. El año y el mes se ajustan solos al periodo de esa programación.
+3. Elija el modo de cálculo, el área que valida y si desea guardar el resultado.
+4. Pulse **Calcular quincenas**.
+
+El resultado muestra las tarjetas del grupo (neto, empleados liquidados, T-DEV y deducciones) y un desplegable por empleado con sus dos quincenas. Si alguien no se pudo liquidar (por ejemplo, está inactivo o no tiene ningún salario registrado), aparece en un aviso con el motivo y el resto se liquida igual. Al guardar, cada empleado queda en el histórico con el nombre de la programación.
+
+**Ingresos a mitad de mes:** si la persona tiene salario registrado pero su vigencia empieza después del día 1, el sistema sí la liquida: paga salario base solo por los días cubiertos y muestra una advertencia con los días sin salario. No es necesario que el salario exista desde el inicio del mes.
+
+Si falta un dato obligatorio, el mensaje aparece en rojo arriba y también debajo del campo correspondiente.
 
 ### 5. Consultar y exportar
 
@@ -94,6 +143,14 @@ En **Parámetros** registre una nueva vigencia cuando cambie el SMMLV, el auxili
 
 En la sección **Tipos de novedad** puede crear tipos nuevos y editar sus banderas (descuenta auxilio, afecta salario, afecta base de horas, activo y orden). Los cambios aplican solo a novedades nuevas: las ya registradas conservan las banderas con las que se crearon.
 
+### 7. Cómo moverse por las pantallas
+
+- **Filtros:** se abren con la franja **Filtros** sobre la tabla. Los desplegables (empleado, mes) traen buscador; el botón de la lupa aplica y la **X** limpia.
+- **Empleados:** la barra superior permite buscar por cédula o nombre y filtrar por estado (Todos / Activos / Inactivos) sin recargar; el botón `+` abre el formulario de registro y la **X** lo cierra.
+- **Parámetros:** use las pestañas **Vigencias**, **Festivos** y **Tipos de novedad**; cada pestaña muestra su contador.
+- **Calculadora:** el resultado aparece como tarjetas de resumen (neto, T-DEV, recargos + extras, deducciones) y, por quincena, un bloque de devengos y otro de deducciones con el detalle por día en «Ver detalle por día».
+- **Acciones de fila:** el ícono de usuario activa o inactiva un empleado; la papelera elimina un festivo; el disquete guarda los cambios de un tipo de novedad.
+
 ## Control de cambios
 
 | Fecha | Cambio |
@@ -102,6 +159,9 @@ En la sección **Tipos de novedad** puede crear tipos nuevos y editar sus bander
 | 2026-12-10 | Turnos pasa a programación mensual en grilla: cédula, nombre y turnos de todo el mes con total de horas, modal por día (doble clic), vaciar día y opción de agregar empleados. |
 | 2026-12-10 | Las novedades indican su impacto (auxilio, salario o base de horas) y se guarda una copia al registrarlas, para que cambios posteriores del tipo no alteren lo ya registrado. |
 | 2026-12-10 | Turnos permite programar el mes con empleados que ya existen (sin crearlos) y quitar a cada persona de la programación sin borrar sus turnos. Las horas se eligen con selectores de hora y minuto en formato militar. |
-| 2026-12-11 | Turnos incorpora el modo eliminación: seleccione varios días con el ícono de papelera y bórrelos con una sola confirmación. |
+| 2026-12-11 | Turnos incorpora el modo eliminación: seleccione varios días con el ícono de papelera (clic o arrastre, también táctil) y bórrelos con una sola confirmación. |
+| 2026-12-11 | Turnos incorpora **series de turnos**: cree ciclos con nombre (días de turno o descanso), úselos sobre un empleado y elíjalos hasta fin de mes o de año con resumen y confirmación previos. |
 | 2026-12-11 | En Parámetros puede crear y editar los tipos de novedad y sus banderas (auxilio, salario y base de horas). |
 | 2026-12-11 | El IBC ya no incluye el TVF: se calcula solo con salario de la quincena, recargos y horas extras. |
+| 2026-12-11 | Las pantallas de Calculadora, Empleados, Parámetros e Histórico estrenan el mismo diseño de Turnos: filtros plegables, pestañas, tarjetas de resumen y tablas con acciones por fila. |
+| 2026-12-14 | El simulador queda aislado por **área**: cada usuario ve y edita solo los empleados, turnos, novedades, programaciones y liquidaciones de su área; un administrador ve todas. Parámetros, festivos y tipos de novedad siguen siendo de toda la empresa. Si el usuario no tiene área, la pantalla lo avisa y no lista registros. Una liquidación ya validada por otra área no se sobrescribe. |

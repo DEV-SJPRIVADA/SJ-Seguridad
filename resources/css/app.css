@@ -261,3 +261,6 @@
 
 /* 126 Nómina / Turnos — programación mensual en grilla y modal por día */
 @import './modules/nomina/126-nomina-turnos.css';
+
+/* 127 Nómina / Calculadora, Empleados, Parámetros y Liquidaciones */
+@import './modules/nomina/127-nomina-pages.css';

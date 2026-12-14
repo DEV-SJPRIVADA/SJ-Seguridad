@@ -31,6 +31,7 @@ class StoreTurnoNominaRequest extends FormRequest
             'entrada2' => ['nullable', 'string', 'max:5'],
             'salida2' => ['nullable', 'string', 'max:5'],
             'notas' => ['nullable', 'string', 'max:255'],
+            'programacion_id' => ['nullable', 'integer', Rule::exists('nomina_programaciones', 'id')],
         ];
     }
 

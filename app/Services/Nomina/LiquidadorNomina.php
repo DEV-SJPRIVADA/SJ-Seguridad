@@ -43,17 +43,23 @@ final class LiquidadorNomina
         ?string $areaKey = null,
         bool $guardar = false,
         ?int $userId = null,
+        ?int $programacionId = null,
+        ?string $programacionNombre = null,
     ): ResultadoMes {
         $empleado = Empleado::query()->findOrFail($empleadoId);
 
         $inicio = CarbonImmutable::create($anio, $mes, 1, 0, 0, 0, 'America/Bogota');
         $fin = $inicio->endOfMonth();
 
-        $salario = $this->salarioVigente($empleado, $inicio->toDateString());
+        // Salario que rige en el periodo: un ingreso a mitad de mes ya no se rechaza.
+        $salario = $this->salarioDelPeriodo($empleado, $inicio, $fin);
 
         if (! $salario instanceof EmpleadoSalario) {
             throw new \RuntimeException("El empleado {$empleado->cedula} no tiene salario vigente para el periodo.");
         }
+
+        // Días anteriores a la vigencia: no pagan salario base en su quincena.
+        $fechasSinSalario = $this->fechasSinSalario($salario, $inicio, $fin);
 
         $parametrosPorFecha = $this->parametrosPorFecha($inicio, $fin);
 
@@ -85,12 +91,13 @@ final class LiquidadorNomina
             tvfSegunda: $tvf[Quincena::Segunda->value] ?? 0,
             areaKey: $areaKey,
             tipoUso: $tipoUso,
+            fechasSinSalario: $fechasSinSalario,
         );
 
         if ($guardar) {
-            DB::transaction(function () use ($resultado, $modo, $tipoUso, $areaKey, $userId): void {
-                $this->guardarQuincena($resultado->primera, $modo, $tipoUso, $areaKey, $userId);
-                $this->guardarQuincena($resultado->segunda, $modo, $tipoUso, $areaKey, $userId);
+            DB::transaction(function () use ($resultado, $modo, $tipoUso, $areaKey, $userId, $programacionId, $programacionNombre): void {
+                $this->guardarQuincena($resultado->primera, $modo, $tipoUso, $areaKey, $userId, $programacionId, $programacionNombre);
+                $this->guardarQuincena($resultado->segunda, $modo, $tipoUso, $areaKey, $userId, $programacionId, $programacionNombre);
             });
         }
 
@@ -103,9 +110,40 @@ final class LiquidadorNomina
         TipoUso $tipoUso,
         ?string $areaKey,
         ?int $userId,
+        ?int $programacionId = null,
+        ?string $programacionNombre = null,
     ): void {
         $valores = $resultado->valores;
         $minutos = $this->minutosPorCategoria($resultado);
+
+        // Conflicto entre áreas: si la liquidación del periodo ya la registró
+        // otra área, no se sobrescribe. Dentro de la misma área se actualiza.
+        $existente = Liquidacion::query()
+            ->where('empleado_id', $resultado->empleado->id)
+            ->where('anio', $resultado->anio)
+            ->where('mes', $resultado->mes)
+            ->where('quincena', $resultado->quincena->value)
+            ->where('tipo_uso', $tipoUso->value)
+            ->first();
+
+        if ($existente instanceof Liquidacion) {
+            $areaExistente = (string) ($existente->area_key ?? '');
+            $areaNueva = (string) ($areaKey ?? '');
+
+            if ($areaExistente !== '' && $areaNueva !== '' && $areaExistente !== $areaNueva) {
+                $autor = $existente->createdBy?->name ?? 'otro usuario';
+
+                throw new \RuntimeException(sprintf(
+                    'La liquidación de %s para %d-Q%d ya fue validada por el área %s (%s). '
+                    .'No se sobrescribe entre áreas.',
+                    $resultado->empleado->nombre,
+                    $resultado->anio,
+                    $resultado->quincena->value,
+                    (string) (config("access.areas.{$areaExistente}") ?? $areaExistente),
+                    $autor,
+                ));
+            }
+        }
 
         Liquidacion::query()->updateOrCreate(
             [
@@ -117,6 +155,8 @@ final class LiquidadorNomina
             ],
             [
                 'area_key' => $areaKey,
+                'programacion_id' => $programacionId,
+                'programacion_nombre' => $programacionNombre,
                 'modo_calculo' => $modo->value,
                 'salario_base' => $valores->salarioBase,
                 'salario_quincena' => $valores->salarioQuincena,
@@ -330,12 +370,51 @@ final class LiquidadorNomina
             ->all();
     }
 
-    private function salarioVigente(Empleado $empleado, string $fecha): ?EmpleadoSalario
+    /**
+     * Salario que rige en algún momento del periodo.
+     *
+     * Un ingreso a mitad de mes (o un cambio de salario) deja días sin salario
+     * vigente al inicio del periodo. Antes se rechazaba al empleado completo;
+     * ahora se toma el salario más reciente que cubra el periodo y se prorratean
+     * los días no cubiertos.
+     */
+    private function salarioDelPeriodo(Empleado $empleado, CarbonImmutable $inicio, CarbonImmutable $fin): ?EmpleadoSalario
     {
         return EmpleadoSalario::query()
             ->where('empleado_id', $empleado->id)
-            ->vigenteEn($fecha)
+            ->whereDate('vigente_desde', '<=', $fin->toDateString())
+            ->where(function ($query) use ($inicio): void {
+                $query->whereNull('vigente_hasta')
+                    ->orWhereDate('vigente_hasta', '>=', $inicio->toDateString());
+            })
             ->orderByDesc('vigente_desde')
             ->first();
+    }
+
+    /**
+     * Días del periodo anteriores a la vigencia del salario.
+     *
+     * Se excluyen del salario base de la quincena correspondiente y se informan
+     * al usuario como advertencia.
+     *
+     * @return list<string>
+     */
+    private function fechasSinSalario(EmpleadoSalario $salario, CarbonImmutable $inicio, CarbonImmutable $fin): array
+    {
+        $desde = CarbonImmutable::parse($salario->vigente_desde->toDateString(), 'America/Bogota');
+
+        if ($desde->lessThanOrEqualTo($inicio)) {
+            return [];
+        }
+
+        $fechas = [];
+        $cursor = $inicio->copy();
+
+        while ($cursor->lessThan($desde) && $cursor->lessThanOrEqualTo($fin)) {
+            $fechas[] = $cursor->toDateString();
+            $cursor = $cursor->addDay();
+        }
+
+        return $fechas;
     }
 }

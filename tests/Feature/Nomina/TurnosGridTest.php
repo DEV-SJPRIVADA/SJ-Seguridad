@@ -83,6 +83,39 @@ class TurnosGridTest extends TestCase
     }
 
     #[Test]
+    public function el_modo_eliminacion_permite_seleccionar_dias_con_clic_sostenido(): void
+    {
+        $empleado = Empleado::query()->where('cedula', '1089000028-PRUEBA')->firstOrFail();
+
+        TurnoProgramacion::query()->create([
+            'empleado_id' => $empleado->id,
+            'anio' => 2026,
+            'mes' => 1,
+            'orden' => 1,
+        ]);
+
+        Turno::query()->create([
+            'empleado_id' => $empleado->id,
+            'fecha' => '2026-01-05',
+            'orden' => 1,
+            'entrada' => '06:00',
+            'salida' => '14:00',
+        ]);
+
+        $respuesta = $this->actingAs($this->admin())
+            ->get(route('nomina.turnos.index', ['anio' => 2026, 'mes' => 1]));
+
+        $respuesta->assertOk();
+        // El arrastre arranca al presionar la celda (ratón o toque) y se
+        // extiende con el movimiento del puntero sobre la grilla.
+        $respuesta->assertSee('x-on:mousedown="iniciarArrastre(', false);
+        $respuesta->assertSee('x-on:touchstart="iniciarToque(', false);
+        $respuesta->assertSee('x-on:mousemove="moverRaton($event)"', false);
+        $respuesta->assertSee('x-ref="gridWrap"', false);
+        $respuesta->assertSee('mantenga presionado y arrastre', false);
+    }
+
+    #[Test]
     public function guarda_turnos_con_hora_militar_de_24_horas(): void
     {
         $empleado = Empleado::query()->where('cedula', '1089000028-PRUEBA')->firstOrFail();
@@ -281,6 +314,9 @@ class TurnosGridTest extends TestCase
     public function un_usuario_sin_permiso_de_validacion_no_puede_capturar_turnos(): void
     {
         $empleado = Empleado::query()->where('cedula', '1089000028-PRUEBA')->firstOrFail();
+        // El empleado y el usuario comparten área: el aislamiento por área
+        // exige coincidencia para que la grilla lo muestre.
+        $empleado->update(['area_key' => 'gestion_humana']);
 
         TurnoProgramacion::query()->create([
             'empleado_id' => $empleado->id,
@@ -288,7 +324,7 @@ class TurnosGridTest extends TestCase
             'mes' => 1,
         ]);
 
-        $soloConsulta = User::factory()->create();
+        $soloConsulta = User::factory()->create(['area_key' => 'gestion_humana']);
         $soloConsulta->givePermissionTo('nomina.view');
 
         $this->actingAs($soloConsulta)

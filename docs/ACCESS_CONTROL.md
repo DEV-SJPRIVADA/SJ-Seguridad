@@ -539,6 +539,7 @@ En **Administracion de usuarios** (`manage.users`) cada usuario puede tener `sed
 - Las contrasenas temporales deben obligar cambio al primer ingreso
 - Una vez el usuario actualiza correctamente su contrasena, `must_change_password` debe pasar a `false`
 - `users.area_key` define el modulo de Solicitar y Mis requisiciones; no otorga permisos por si solo
+- `users.area_key` es tambien el alcance del **modulo Nomina**: cada usuario opera solo los datos de su area (`App\Services\Nomina\NominaVisibility`); un administrador con `manage.users` ve todas las areas y un usuario sin area no ve registros
 - `view.board.*` en alcance solo visualiza; las acciones requieren permisos funcionales explicitos
 
 ## Impacto de cambios

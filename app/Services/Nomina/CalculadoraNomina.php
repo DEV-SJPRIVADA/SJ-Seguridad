@@ -144,8 +144,15 @@ final class CalculadoraNomina
             $dias[] = $dia;
         }
 
-        $diasNovedad = $efectosNovedad['diasAuxilio'];
-        $diasNovedadSalario = $efectosNovedad['diasSalario'];
+        // Los días anteriores a la vigencia del salario tampoco pagan salario base
+        // ni auxilio, y se informan como advertencia para que el usuario los revise.
+        $sinSalario = array_values(array_filter(
+            $input->fechasSinSalario,
+            fn (string $fecha): bool => in_array($fecha, $this->calendario->dias(), true),
+        ));
+
+        $diasNovedad = $efectosNovedad['diasAuxilio'] + count($sinSalario);
+        $diasNovedadSalario = $efectosNovedad['diasSalario'] + count($sinSalario);
 
         $bloques = $this->construirBloques($dias);
 
@@ -162,7 +169,19 @@ final class CalculadoraNomina
             quincena: $input->quincena,
         );
 
-        $advertencias = [];
+        $advertencias = $input->advertencias;
+
+        if ($sinSalario !== []) {
+            $desde = $sinSalario[0];
+            $cantidad = count($sinSalario);
+
+            $advertencias[] = sprintf(
+                'El salario no estaba vigente %s (%s): no se paga salario base en %s.',
+                $cantidad === 1 ? 'el primer día del periodo' : "los primeros {$cantidad} días del periodo",
+                $desde,
+                $cantidad === 1 ? 'ese día' : 'esos días',
+            );
+        }
 
         foreach (array_keys($this->fechasSinParametros) as $fecha) {
             $advertencias[] = "Se usó el parámetro vigente más cercano para {$fecha}.";

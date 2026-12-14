@@ -42,6 +42,7 @@ final class CalculadoraMes
         int $tvfSegunda = 0,
         ?string $areaKey = null,
         TipoUso $tipoUso = TipoUso::Validacion,
+        array $fechasSinSalario = [],
     ): ResultadoMes {
         $primera = $this->calcularQuincena(
             anio: $anio,
@@ -56,6 +57,7 @@ final class CalculadoraMes
             tvf: $tvfPrimera,
             areaKey: $areaKey,
             tipoUso: $tipoUso,
+            fechasSinSalario: $fechasSinSalario,
         );
 
         $segunda = $this->calcularQuincena(
@@ -71,6 +73,7 @@ final class CalculadoraMes
             tvf: $tvfSegunda,
             areaKey: $areaKey,
             tipoUso: $tipoUso,
+            fechasSinSalario: $fechasSinSalario,
         );
 
         $deducciones = $primera->valores->salud + $primera->valores->pension + $primera->valores->otrasDeducciones
@@ -111,7 +114,14 @@ final class CalculadoraMes
         int $tvf,
         ?string $areaKey,
         TipoUso $tipoUso,
+        array $fechasSinSalario = [],
     ): LiquidacionResultado {
+        // Solo los días de esta quincena descuentan salario base.
+        $sinSalarioQuincena = array_values(array_filter(
+            $fechasSinSalario,
+            static fn (string $fecha): bool => $quincena->contieneDia((int) substr($fecha, 8, 2)),
+        ));
+
         return $this->calculadora->calcular(new LiquidacionInput(
             anio: $anio,
             mes: $mes,
@@ -125,6 +135,7 @@ final class CalculadoraMes
             tvf: $tvf,
             areaKey: $areaKey,
             tipoUso: $tipoUso,
+            fechasSinSalario: $sinSalarioQuincena,
         ));
     }
 

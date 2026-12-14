@@ -1,0 +1,811 @@
+/* Nómina / Calculadora, Empleados, Parámetros y Liquidaciones — capa 127
+   Misma familia visual que Turnos (capa 126): filtros en <details>, toolbar
+   con icon-buttons canónicos, tablas corporativas y tarjetas de resumen.
+   No redefine chrome compartido: todo vive bajo .nomina-page.
+*/
+
+/* ---------- Página ---------- */
+
+/* El shell de listados limita la altura de .panel; estas pantallas crecen con
+   su contenido y deben desplazarse con la página, no recortarse. */
+.nomina-page .panel {
+    max-height: none;
+}
+
+.nomina-page__panel-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.65rem;
+}
+
+.nomina-page__actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+/* ---------- Tarjetas de resumen (KPI) ---------- */
+
+.nomina-page__kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+    gap: 0.75rem;
+}
+
+.nomina-page__kpi {
+    --kpi-accent: var(--brand-blue);
+
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-width: 0;
+    padding: 0.75rem 0.85rem;
+    border: 1px solid var(--color-border);
+    border-left: 5px solid var(--kpi-accent);
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: var(--shadow-soft);
+}
+
+.nomina-page__kpi--primary {
+    --kpi-accent: var(--brand-blue);
+
+    background: linear-gradient(135deg, #fff 0%, var(--brand-blue-pale) 100%);
+}
+
+.nomina-page__kpi--info {
+    --kpi-accent: var(--brand-navy);
+}
+
+.nomina-page__kpi--success {
+    --kpi-accent: #15803d;
+}
+
+.nomina-page__kpi--warning {
+    --kpi-accent: #b45309;
+}
+
+.nomina-page__kpi--danger {
+    --kpi-accent: #b91c1c;
+}
+
+.nomina-page__kpi-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--kpi-accent) 12%, #fff);
+    color: var(--kpi-accent);
+}
+
+.nomina-page__kpi-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    min-width: 0;
+}
+
+.nomina-page__kpi-label {
+    margin: 0;
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-text-soft);
+}
+
+.nomina-page__kpi-value {
+    margin: 0;
+    font-size: 1.45rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.nomina-page__kpi-hint {
+    font-size: 0.68rem;
+    line-height: 1.25;
+    color: var(--color-text-soft);
+}
+
+/* ---------- Filtros y toolbar ---------- */
+
+.nomina-page__filters {
+    margin-bottom: 0.55rem;
+}
+
+.nomina-page__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.55rem;
+}
+
+.nomina-page__field {
+    flex: 0 1 14rem;
+    min-width: 10rem;
+}
+
+.nomina-page__field--wide {
+    flex: 1 1 20rem;
+    max-width: 26rem;
+}
+
+.nomina-page__field--mid {
+    flex: 0 1 11rem;
+    min-width: 9rem;
+}
+
+.nomina-page__field--tabs {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.nomina-page__field--anio {
+    flex: 0 0 6.5rem;
+    min-width: 6.5rem;
+}
+
+.nomina-page__toolbar-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-left: auto;
+}
+
+.nomina-page__toolbar-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.55rem;
+    margin-bottom: 0.55rem;
+}
+
+.nomina-page__resumen {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--color-text-soft);
+}
+
+.nomina-page__resumen strong {
+    color: var(--brand-blue);
+}
+
+/* ---------- Pestañas internas (misma pill que .module-tab) ---------- */
+
+.nomina-page__tabs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem;
+}
+
+/* ---------- Formularios por secciones ---------- */
+
+.nomina-page__form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.nomina-page__form-section {
+    padding: 0.8rem 0.85rem 0.9rem;
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    background: linear-gradient(180deg, #fff 0%, var(--color-surface-muted) 100%);
+}
+
+.nomina-page__form-section-title {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0 0 0.65rem;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--brand-blue);
+}
+
+.nomina-page__form-section-title svg {
+    flex-shrink: 0;
+}
+
+.nomina-page__form-section-text {
+    margin: -0.35rem 0 0.65rem;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: var(--color-text-soft);
+}
+
+.nomina-page__form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding-top: 0.15rem;
+}
+
+.nomina-page__form-actions-hint {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--color-text-soft);
+}
+
+.nomina-page__check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2rem;
+    padding: 0.35rem 0.7rem;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: #fff;
+    font-size: 0.8rem;
+    color: var(--color-text);
+    cursor: pointer;
+}
+
+.nomina-page__check input {
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--brand-blue);
+}
+
+/* ---------- Tablas ---------- */
+
+.nomina-page .data-table-wrap {
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    background: #fff;
+}
+
+.nomina-page .data-table-wrap table.data-table {
+    margin: 0;
+}
+
+.nomina-page .data-table td {
+    padding: 0.6rem 0.75rem;
+    font-size: 0.82rem;
+    vertical-align: middle;
+}
+
+.nomina-page .data-table td.nomina-page__cell-right .nomina-page__money {
+    display: block;
+    font-variant-numeric: tabular-nums;
+}
+
+.nomina-page__table-input {
+    width: 100%;
+    min-width: 5rem;
+}
+
+.nomina-page__table-input--short {
+    max-width: 5rem;
+    min-width: 3.5rem;
+    margin: 0 auto;
+}
+
+.nomina-page__table-center {
+    text-align: center;
+}
+
+/* ---------- Estados ---------- */
+
+.nomina-page__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.12rem 0.5rem;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.nomina-page__badge--active {
+    border-color: #bbf7d0;
+    background: #e8f7ee;
+    color: #15803d;
+}
+
+.nomina-page__badge--inactive {
+    border-color: #e2e8f0;
+    background: #f1f5f9;
+    color: #64748b;
+}
+
+.nomina-page__badge--info {
+    border-color: color-mix(in srgb, var(--brand-blue) 25%, #fff);
+    background: var(--brand-blue-soft);
+    color: var(--brand-blue);
+}
+
+.nomina-page__badge--warning {
+    border-color: #fde68a;
+    background: #fef3c7;
+    color: #92400e;
+}
+
+/* ---------- Estado vacío ---------- */
+
+.nomina-page__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 2rem 1rem;
+    border: 1px dashed var(--color-border-strong);
+    border-radius: 14px;
+    background: var(--color-surface-muted);
+    color: var(--color-text-soft);
+    text-align: center;
+}
+
+.nomina-page__empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 999px;
+    background: var(--brand-blue-soft);
+    color: var(--brand-blue);
+}
+
+.nomina-page__empty-title {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--color-text);
+}
+
+.nomina-page__empty-text {
+    margin: 0;
+    font-size: 0.78rem;
+    line-height: 1.45;
+}
+
+/* ---------- Desplegables de detalle (calculadora / históricos) ---------- */
+
+.nomina-page__details {
+    margin-top: 0.9rem;
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    background: #fff;
+}
+
+.nomina-page__details > summary {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.6rem 0.8rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--brand-blue);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.nomina-page__details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.nomina-page__details > summary::before {
+    content: '\25B8';
+    flex-shrink: 0;
+    font-size: 0.65rem;
+    transition: transform 0.15s ease;
+}
+
+.nomina-page__details[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+.nomina-page__details-meta {
+    margin-left: auto;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--color-text-soft);
+}
+
+.nomina-page__details-body {
+    padding: 0 0.65rem 0.65rem;
+}
+
+/* ---------- Resultado de quincena (calculadora) ---------- */
+
+.nomina-quincena__heading {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.nomina-quincena__badge {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: 12px;
+    background: var(--brand-blue);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+
+.nomina-quincena__neto {
+    text-align: right;
+}
+
+.nomina-quincena__neto-label {
+    margin: 0;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-text-soft);
+}
+
+.nomina-quincena__neto-value {
+    margin: 0.1rem 0 0;
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: var(--brand-navy);
+    font-variant-numeric: tabular-nums;
+}
+
+.nomina-quincena__grupos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.nomina-quincena__grupo {
+    padding: 0.65rem 0.7rem 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    background: linear-gradient(180deg, #fff 0%, var(--color-surface-muted) 100%);
+}
+
+.nomina-quincena__grupo-title {
+    margin: 0 0 0.5rem;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--brand-blue);
+}
+
+.nomina-quincena__stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+    gap: 0.4rem;
+    margin: 0;
+}
+
+.nomina-quincena__stat {
+    min-width: 0;
+    padding: 0.42rem 0.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: #fff;
+}
+
+.nomina-quincena__stat dt {
+    margin: 0;
+    overflow: hidden;
+    font-size: 0.64rem;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-soft);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nomina-quincena__stat dd {
+    margin: 0.15rem 0 0;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.nomina-quincena__stat--highlight {
+    border-color: color-mix(in srgb, var(--brand-blue) 30%, #fff);
+    background: var(--brand-blue-pale);
+}
+
+/* ---------- Helpers de layout (sin Tailwind compilado en el proyecto) ---------- */
+
+/* El atributo hidden debe ganar a los display flex/grid de estas pantallas. */
+.nomina-page [hidden] {
+    display: none !important;
+}
+
+.nomina-page .alert {
+    margin-bottom: 0.75rem;
+}
+
+.nomina-page .alert ul {
+    margin: 0.25rem 0 0;
+    padding-left: 1.1rem;
+}
+
+.nomina-page__block {
+    margin-top: 1rem;
+}
+
+.nomina-page__block--sm {
+    margin-top: 0.65rem;
+}
+
+.nomina-page__grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.nomina-page__col-1 { grid-column: span 1; }
+.nomina-page__col-2 { grid-column: span 2; }
+.nomina-page__col-3 { grid-column: span 3; }
+.nomina-page__col-4 { grid-column: span 4; }
+.nomina-page__col-5 { grid-column: span 5; }
+.nomina-page__col-6 { grid-column: span 6; }
+.nomina-page__col-8 { grid-column: span 8; }
+.nomina-page__col-9 { grid-column: span 9; }
+.nomina-page__col-12 { grid-column: 1 / -1; }
+
+.nomina-page__field--end {
+    justify-content: flex-end;
+}
+
+.nomina-page__check-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.nomina-page__row-end {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+}
+
+.nomina-page__actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.55rem;
+}
+
+.nomina-page__cell-right {
+    text-align: right;
+}
+
+.nomina-page__cell-center {
+    text-align: center;
+}
+
+.nomina-page .data-table th.nomina-page__cell-right {
+    text-align: right !important;
+}
+
+.nomina-page .data-table th.nomina-page__cell-center {
+    text-align: center !important;
+}
+
+.nomina-page__nowrap {
+    white-space: nowrap;
+}
+
+.nomina-page__strong {
+    font-weight: 700;
+}
+
+.nomina-page__inline-form {
+    display: inline-flex;
+    margin: 0;
+}
+
+.nomina-page__alert-title {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0 0 0.3rem;
+    font-weight: 700;
+}
+
+/* Errores de validación junto al campo, además del resumen superior. */
+.nomina-page__field-error {
+    margin: 0.25rem 0 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--color-danger);
+}
+
+.nomina-page__field-hint {
+    margin: 0.3rem 0 0;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--color-text-soft);
+}
+
+.nomina-page__field-hint a {
+    color: var(--brand-blue);
+    font-weight: 600;
+    text-decoration: underline;
+}
+
+.nomina-page__alert-line {
+    margin: 0;
+}
+
+.nomina-page__alert-line + .nomina-page__alert-line {
+    margin-top: 0.25rem;
+}
+
+.nomina-page__hint {
+    margin: 0;
+    font-size: 0.8rem;
+}
+
+.nomina-page__ml {
+    margin-left: 0.35rem;
+}
+
+.nomina-quincena__warning {
+    margin-bottom: 0.75rem;
+}
+
+.nomina-quincena__warning-title {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0 0 0.25rem;
+    font-weight: 700;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 900px) {
+    .nomina-page__col-1,
+    .nomina-page__col-2,
+    .nomina-page__col-3,
+    .nomina-page__col-4,
+    .nomina-page__col-5,
+    .nomina-page__col-6,
+    .nomina-page__col-8,
+    .nomina-page__col-9,
+    .nomina-page__col-12 {
+        grid-column: 1 / -1;
+    }
+
+    .nomina-quincena__grupos {
+        grid-template-columns: 1fr;
+    }
+
+    .nomina-page__field--wide,
+    .nomina-page__field {
+        flex-basis: 100%;
+        max-width: none;
+    }
+
+    .nomina-page__field--anio {
+        flex-basis: 6.5rem;
+    }
+
+    .nomina-page__toolbar-actions {
+        margin-left: 0;
+    }
+}
+
+/* ---------- Resultado de liquidación por programación ---------- */
+
+.nomina-programacion-result {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.nomina-programacion-result__omitidos-title {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0 0 0.3rem;
+    font-weight: 700;
+}
+
+.nomina-programacion-result__item {
+    border: 1px solid var(--color-border);
+    border-radius: 0.85rem;
+    background: #fff;
+    box-shadow: var(--shadow-soft);
+    overflow: hidden;
+}
+
+.nomina-programacion-result__summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+    padding: 0.7rem 0.9rem;
+    cursor: pointer;
+    list-style: none;
+    background: linear-gradient(180deg, #fff 0%, var(--color-surface-muted) 100%);
+}
+
+.nomina-programacion-result__summary::-webkit-details-marker {
+    display: none;
+}
+
+.nomina-programacion-result__summary::before {
+    content: '▸';
+    color: var(--brand-blue);
+    font-size: 0.85rem;
+    line-height: 1;
+    transition: transform 0.15s ease;
+}
+
+.nomina-programacion-result__item[open] > .nomina-programacion-result__summary::before {
+    transform: rotate(90deg);
+}
+
+.nomina-programacion-result__empleado {
+    display: flex;
+    flex-direction: column;
+    min-width: 12rem;
+    flex: 1 1 16rem;
+    color: var(--color-text);
+}
+
+.nomina-programacion-result__cedula {
+    font-size: 0.78rem;
+    color: var(--color-text-soft);
+}
+
+.nomina-programacion-result__meta {
+    font-size: 0.82rem;
+    color: var(--color-text-soft);
+    white-space: nowrap;
+}
+
+.nomina-programacion-result__neto {
+    font-weight: 700;
+    color: var(--brand-navy);
+    white-space: nowrap;
+}
+
+.nomina-programacion-result__body {
+    padding: 0.75rem;
+    background: var(--color-surface-muted);
+}
+
+.nomina-programacion-result__body .nomina-quincena {
+    margin-bottom: 0.65rem;
+}
+
+.nomina-programacion-result__body .nomina-quincena:last-child {
+    margin-bottom: 0;
+}

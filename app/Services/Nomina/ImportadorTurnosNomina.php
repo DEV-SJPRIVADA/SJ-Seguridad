@@ -30,8 +30,12 @@ class ImportadorTurnosNomina
     /**
      * @return array{dias: int, turnos: int, skipped: int, empty_rows: int, duplicates: int, failures: list<array{fila: int, mensaje: string}>}
      */
-    public function importar(string $path, ?int $userId = null, ?string $extension = null): array
-    {
+    public function importar(
+        string $path,
+        ?int $userId = null,
+        ?string $extension = null,
+        ?NominaVisibility $visibilidad = null,
+    ): array {
         if (! is_readable($path)) {
             throw new \InvalidArgumentException('No se puede leer el archivo subido.');
         }
@@ -155,7 +159,14 @@ class ImportadorTurnosNomina
         // Filas repetidas para la misma cédula y fecha: gana la última.
         $duplicadas = array_sum(array_map(static fn (int $total): int => $total - 1, $vistas));
 
-        $empleados = Empleado::query()
+        // La importación solo resuelve cédulas del área del usuario: las demás
+        // se reportan como no registradas en vez de exponerlas.
+        $consultaEmpleados = Empleado::query();
+        $consultaEmpleados = $visibilidad !== null
+            ? $visibilidad->empleados($consultaEmpleados)
+            : $consultaEmpleados;
+
+        $empleados = $consultaEmpleados
             ->whereIn('cedula', array_values(array_unique(array_column($filas, 'cedula'))))
             ->get()
             ->keyBy(fn (Empleado $empleado): string => (string) $empleado->cedula);
@@ -169,7 +180,7 @@ class ImportadorTurnosNomina
                 $empleado = $empleados->get($fila['cedula']);
 
                 if (! $empleado instanceof Empleado) {
-                    $failures[] = ['fila' => $fila['fila'], 'mensaje' => "La cédula {$fila['cedula']} no está registrada en el módulo."];
+                    $failures[] = ['fila' => $fila['fila'], 'mensaje' => "La cédula {$fila['cedula']} no está registrada en su área."];
                     $skipped++;
 
                     continue;

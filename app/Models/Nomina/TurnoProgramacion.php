@@ -19,6 +19,7 @@ class TurnoProgramacion extends Model
 
     protected $fillable = [
         'empleado_id',
+        'programacion_id',
         'anio',
         'mes',
         'orden',
@@ -28,6 +29,7 @@ class TurnoProgramacion extends Model
     protected function casts(): array
     {
         return [
+            'programacion_id' => 'integer',
             'anio' => 'integer',
             'mes' => 'integer',
             'orden' => 'integer',
@@ -37,6 +39,11 @@ class TurnoProgramacion extends Model
     public function empleado(): BelongsTo
     {
         return $this->belongsTo(Empleado::class, 'empleado_id');
+    }
+
+    public function programacion(): BelongsTo
+    {
+        return $this->belongsTo(ProgramacionTurno::class, 'programacion_id');
     }
 
     public function createdBy(): BelongsTo

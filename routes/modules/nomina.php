@@ -5,6 +5,8 @@ use App\Http\Controllers\Nomina\EmpleadoNominaController;
 use App\Http\Controllers\Nomina\LiquidacionNominaController;
 use App\Http\Controllers\Nomina\NovedadNominaController;
 use App\Http\Controllers\Nomina\ParametroNominaController;
+use App\Http\Controllers\Nomina\ProgramacionTurnoController;
+use App\Http\Controllers\Nomina\SerieTurnoController;
 use App\Http\Controllers\Nomina\TurnoNominaController;
 use Illuminate\Support\Facades\Route;
 
@@ -71,6 +73,40 @@ Route::middleware(['auth', 'active', 'password.changed'])
         Route::post('/turnos/quitar/{empleado}', [TurnoNominaController::class, 'quitar'])
             ->middleware('can:nomina.calcular')
             ->name('turnos.quitar');
+
+        // Programaciones con nombre por mes: mismas reglas que capturar turnos.
+        Route::post('/programaciones', [ProgramacionTurnoController::class, 'store'])
+            ->middleware('can:nomina.calcular')
+            ->name('programaciones.store');
+
+        Route::put('/programaciones/{programacion}', [ProgramacionTurnoController::class, 'update'])
+            ->middleware('can:nomina.calcular')
+            ->name('programaciones.update');
+
+        Route::delete('/programaciones/{programacion}', [ProgramacionTurnoController::class, 'destroy'])
+            ->middleware('can:nomina.calcular')
+            ->name('programaciones.destroy');
+
+        // Series reutilizables: administrarlas es configuración, aplicarlas es captura.
+        Route::post('/series', [SerieTurnoController::class, 'store'])
+            ->middleware('can:nomina.parametros')
+            ->name('series.store');
+
+        Route::put('/series/{serie}', [SerieTurnoController::class, 'update'])
+            ->middleware('can:nomina.parametros')
+            ->name('series.update');
+
+        Route::delete('/series/{serie}', [SerieTurnoController::class, 'destroy'])
+            ->middleware('can:nomina.parametros')
+            ->name('series.destroy');
+
+        Route::post('/series/{serie}/preview', [SerieTurnoController::class, 'preview'])
+            ->middleware('can:nomina.calcular')
+            ->name('series.preview');
+
+        Route::post('/series/{serie}/aplicar', [SerieTurnoController::class, 'aplicar'])
+            ->middleware('can:nomina.calcular')
+            ->name('series.aplicar');
 
         Route::get('/novedades', [NovedadNominaController::class, 'index'])
             ->middleware('can:nomina.access')

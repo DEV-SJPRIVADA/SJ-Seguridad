@@ -8,6 +8,7 @@ use App\Models\Nomina\Empleado;
 use App\Models\Nomina\Novedad;
 use App\Models\Nomina\TipoNovedad;
 use App\Services\Nomina\NominaAuditService;
+use App\Services\Nomina\NominaVisibility;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,7 +19,12 @@ class NovedadNominaController extends Controller
 {
     public function index(Request $request): View
     {
-        $empleados = Empleado::query()->where('activo', true)->orderBy('nombre')->get();
+        $visibilidad = NominaVisibility::forUser($request->user());
+
+        // Solo los empleados del área del usuario alimentan el selector.
+        $empleados = $visibilidad->empleados(
+            Empleado::query()->where('activo', true)->orderBy('nombre')
+        )->get();
 
         $empleadoId = (int) $request->integer('empleado_id');
         $empleadoId = $empleadoId ?: ($empleados->first()->id ?? 0);
@@ -44,12 +50,22 @@ class NovedadNominaController extends Controller
             'anio' => $anio,
             'mes' => $mes,
             'puedeEditar' => $request->user()?->can('nomina.calcular') ?? false,
+            // Sin área asignada el selector llega vacío y la vista lo explica.
+            'sinArea' => ! $visibilidad->tieneAlcance(),
         ]);
     }
 
     public function store(StoreNovedadNominaRequest $request, NominaAuditService $audit): RedirectResponse
     {
         $datos = $request->validated();
+
+        // La novedad solo puede registrarse sobre un empleado del área propia.
+        $empleado = Empleado::query()->findOrFail($datos['empleado_id']);
+        abort_unless(
+            NominaVisibility::forUser($request->user())->puedeOperarEmpleado($empleado),
+            403,
+            'El empleado no pertenece a su área.',
+        );
 
         $tipo = TipoNovedad::query()->findOrFail($datos['tipo_novedad_id']);
 
@@ -102,6 +118,13 @@ class NovedadNominaController extends Controller
     public function destroy(Request $request, Novedad $novedad, NominaAuditService $audit): RedirectResponse
     {
         abort_unless($request->user()?->can('nomina.calcular'), 403);
+
+        // No se eliminan novedades de empleados de otra área.
+        abort_unless(
+            NominaVisibility::forUser($request->user())->puedeOperarEmpleado($novedad->empleado),
+            403,
+            'La novedad pertenece a un empleado de otra área.',
+        );
 
         $empleadoId = $novedad->empleado_id;
         $fecha = $novedad->fecha;

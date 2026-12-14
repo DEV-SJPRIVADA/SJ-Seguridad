@@ -31,6 +31,18 @@
     min-width: 6.5rem;
 }
 
+.nomina-turnos-page__field--programacion {
+    flex: 1 1 18rem;
+    min-width: 14rem;
+}
+
+.nomina-turnos-page__programacion-campos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 0.6rem;
+}
+
 .nomina-turnos-page__filters-actions {
     display: inline-flex;
     align-items: center;
@@ -431,12 +443,19 @@
 }
 
 /* Solo los días con turnos son seleccionables. */
+.nomina-turnos-page--borrado .nomina-turnos-page__grid {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
 .nomina-turnos-page--borrado .nomina-turnos-page__celda:not(.nomina-turnos-page__celda--con-turno) {
     pointer-events: none;
 }
 
 .nomina-turnos-page--borrado .nomina-turnos-page__celda--con-turno {
     cursor: pointer;
+    /* El arrastre táctil selecciona días en vez de desplazar la grilla. */
+    touch-action: none;
 }
 
 .nomina-turnos-page--borrado .nomina-turnos-page__celda--con-turno:hover,
@@ -819,5 +838,466 @@
 
     .nomina-turnos-page__filters-actions {
         margin-left: 0;
+    }
+}
+
+/* ---------- Modo serie activa (clic en un día para aplicar) ---------- */
+
+.nomina-turnos-page__serie-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    margin: 0 0 0.55rem;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid color-mix(in srgb, var(--brand-blue) 32%, var(--color-border));
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--brand-blue) 7%, #fff);
+}
+
+.nomina-turnos-page__serie-texto {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--brand-navy);
+}
+
+.nomina-turnos-page__serie-texto strong {
+    color: var(--brand-blue);
+}
+
+.nomina-turnos-page__serie-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+/* Días elegibles con una serie activa: se resaltan para el clic. */
+.nomina-turnos-page__celda--serie {
+    cursor: pointer;
+    background: color-mix(in srgb, var(--brand-blue) 6%, #fff);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-blue) 22%, transparent);
+}
+
+.nomina-turnos-page__celda--serie:hover,
+.nomina-turnos-page__celda--serie:focus-visible {
+    background: color-mix(in srgb, var(--brand-blue) 14%, #fff);
+    box-shadow: inset 0 0 0 2px var(--brand-blue);
+    outline: none;
+}
+
+/* ---------- Modal de series ---------- */
+
+.nomina-series-modal__body {
+    gap: 0.65rem;
+}
+
+.nomina-series-modal__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.nomina-series-modal__buscador {
+    flex: 1 1 14rem;
+}
+
+.nomina-series-modal__lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.nomina-series-modal__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.85rem;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+}
+
+.nomina-series-modal__item-info {
+    flex: 1 1 16rem;
+    min-width: 0;
+}
+
+.nomina-series-modal__item-nombre {
+    margin: 0;
+    font-size: 0.86rem;
+    font-weight: 800;
+    color: var(--brand-navy);
+}
+
+.nomina-series-modal__item-desc {
+    margin: 0.1rem 0 0;
+    font-size: 0.74rem;
+    color: var(--color-text-soft);
+}
+
+.nomina-series-modal__item-meta {
+    margin: 0.18rem 0 0;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--brand-blue);
+}
+
+.nomina-series-modal__item-ciclo {
+    margin: 0.12rem 0 0;
+    font-size: 0.68rem;
+    color: var(--color-text-soft);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nomina-series-modal__item-acciones {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-left: auto;
+}
+
+.nomina-series-modal__borrado {
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.15rem;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid rgba(185, 28, 28, 0.28);
+    border-radius: 0.6rem;
+    background: #fef2f2;
+}
+
+.nomina-series-modal__borrado p {
+    margin: 0;
+    font-size: 0.74rem;
+    color: #7f1d1d;
+}
+
+.nomina-series-modal__borrado > div {
+    display: inline-flex;
+    gap: 0.35rem;
+}
+
+.nomina-series-modal__campos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+.nomina-series-modal__dias-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+}
+
+.nomina-series-modal__dias-titulo {
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--brand-blue);
+}
+
+.nomina-series-modal__dias-ayuda {
+    margin: 0.1rem 0 0;
+    font-size: 0.7rem;
+    color: var(--color-text-soft);
+}
+
+.nomina-series-modal__dias {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    max-height: 16rem;
+    overflow-y: auto;
+}
+
+.nomina-series-modal__dia {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.55rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.65rem;
+    background: #fff;
+}
+
+.nomina-series-modal__dia-orden {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.55rem;
+    height: 1.55rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--brand-blue) 12%, #fff);
+    color: var(--brand-blue);
+    font-size: 0.72rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.nomina-series-modal__dia-info {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.nomina-series-modal__dia-turno {
+    margin: 0;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--brand-navy);
+    font-variant-numeric: tabular-nums;
+}
+
+.nomina-series-modal__dia-meta {
+    margin: 0.08rem 0 0;
+    font-size: 0.68rem;
+    color: var(--color-text-soft);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nomina-series-modal__dia-acciones {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    margin-left: auto;
+}
+
+.nomina-series-modal__editor-dia {
+    margin-top: 0.3rem;
+    padding: 0.7rem 0.8rem 0.8rem;
+    border: 1px solid color-mix(in srgb, var(--brand-blue) 28%, var(--color-border));
+    border-radius: 0.85rem;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(15 23 42 / 5%);
+}
+
+.nomina-series-modal__editor-titulo {
+    margin: 0 0 0.5rem;
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--brand-blue);
+}
+
+.nomina-series-modal__descanso {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--brand-navy);
+    cursor: pointer;
+}
+
+.nomina-series-modal__descanso input {
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--brand-blue);
+}
+
+.nomina-series-modal__turnos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+    margin-top: 0.6rem;
+}
+
+.nomina-series-modal__turno {
+    margin: 0;
+    padding: 0.55rem 0.65rem 0.65rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.7rem;
+    background: #f8fafc;
+}
+
+.nomina-series-modal__turno legend {
+    padding: 0 0.3rem;
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-soft);
+}
+
+.nomina-series-modal__horas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.nomina-series-modal__notas {
+    margin-top: 0.6rem;
+}
+
+.nomina-series-modal__editor-acciones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.45rem;
+    margin-top: 0.6rem;
+}
+
+.nomina-series-modal__footer-acciones {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
+/* ---------- Modal de aplicación ---------- */
+
+.nomina-serie-aplicar-modal__texto {
+    margin: 0 0 0.7rem;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: #334155;
+}
+
+.nomina-serie-aplicar-modal__alcances {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+.nomina-serie-aplicar-modal__alcance {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.3rem;
+    padding: 0.75rem 0.85rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.85rem;
+    background: #fff;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.nomina-serie-aplicar-modal__alcance:hover,
+.nomina-serie-aplicar-modal__alcance:focus-visible {
+    border-color: var(--brand-blue);
+    background: color-mix(in srgb, var(--brand-blue) 6%, #fff);
+    box-shadow: 0 2px 8px rgb(15 23 42 / 8%);
+    outline: none;
+}
+
+.nomina-serie-aplicar-modal__alcance:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.nomina-serie-aplicar-modal__alcance svg {
+    color: var(--brand-blue);
+}
+
+.nomina-serie-aplicar-modal__alcance-titulo {
+    font-size: 0.8rem;
+    font-weight: 800;
+    color: var(--brand-navy);
+}
+
+.nomina-serie-aplicar-modal__alcance-texto {
+    font-size: 0.7rem;
+    line-height: 1.4;
+    color: var(--color-text-soft);
+}
+
+.nomina-serie-aplicar-modal__cargando {
+    margin: 0.6rem 0 0;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--brand-blue);
+}
+
+.nomina-serie-aplicar-modal__rango {
+    margin: 0 0 0.55rem;
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: var(--brand-navy);
+    font-variant-numeric: tabular-nums;
+}
+
+.nomina-serie-aplicar-modal__datos {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
+    margin: 0 0 0.65rem;
+}
+
+.nomina-serie-aplicar-modal__datos > div {
+    padding: 0.45rem 0.55rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.65rem;
+    background: #fff;
+}
+
+.nomina-serie-aplicar-modal__datos dt {
+    margin: 0;
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--color-text-soft);
+}
+
+.nomina-serie-aplicar-modal__datos dd {
+    margin: 0.12rem 0 0;
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--brand-blue);
+    font-variant-numeric: tabular-nums;
+}
+
+.nomina-serie-aplicar-modal__resumen .alert {
+    margin: 0;
+    font-size: 0.74rem;
+    padding: 0.5rem 0.7rem;
+}
+
+.nomina-serie-aplicar-modal__footer-acciones {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
+.nomina-serie-aplicar-modal__form {
+    display: none;
+}
+
+@media (max-width: 720px) {
+    .nomina-series-modal__campos,
+    .nomina-series-modal__turnos,
+    .nomina-serie-aplicar-modal__alcances {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .nomina-serie-aplicar-modal__datos {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }

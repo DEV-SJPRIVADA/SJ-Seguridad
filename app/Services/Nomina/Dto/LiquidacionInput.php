@@ -33,5 +33,14 @@ final class LiquidacionInput
         public readonly int $tvf = 0,
         public readonly ?string $areaKey = null,
         public readonly TipoUso $tipoUso = TipoUso::Validacion,
+        /** @var list<string> Advertencias que ya trae el llamador (p. ej. salario parcial). */
+        public readonly array $advertencias = [],
+        /**
+         * Días del periodo sin salario vigente (ingreso a mitad de quincena o
+         * cambio de salario). Reducen los días base del salario de la quincena.
+         *
+         * @var list<string>
+         */
+        public readonly array $fechasSinSalario = [],
     ) {}
 }

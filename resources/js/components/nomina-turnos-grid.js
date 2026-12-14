@@ -11,6 +11,8 @@
  * una celda con turnos se marcan todos los turnos de ese día y un único botón
  * envía la selección al servidor.
  */
+import nominaSeriesTurnos from './nomina-series-turnos';
+
 export default function nominaTurnosGrid(config = {}) {
     /** Estado inicial del modal: partes de hora y minuto por turno. */
     const formularioInicial = () => ({
@@ -29,7 +31,7 @@ export default function nominaTurnosGrid(config = {}) {
         notas: '',
     });
 
-    return {
+    const grid = {
         anio: config.anio ?? null,
         mes: config.mes ?? null,
         mesNombre: config.mesNombre ?? '',
@@ -45,6 +47,14 @@ export default function nominaTurnosGrid(config = {}) {
         // Modo eliminación: selecciona días completos (empleado + fecha).
         modoBorrado: false,
         seleccionDias: [],
+        // Arrastre: clic sostenido y desplazamiento para marcar varios días.
+        arrastrando: false,
+        arrastreSelecciona: true,
+        arrastreInicio: null,
+        arrastreBase: [],
+        ultimoPunto: null,
+        autoScrollDir: 0,
+        autoScrollFrame: null,
         // Atajos de jornadas frecuentes, siempre en hora militar 24 h.
         atajos: [
             { label: 'D 06–14', entrada: '06:00', salida: '14:00' },
@@ -60,8 +70,19 @@ export default function nominaTurnosGrid(config = {}) {
         },
 
         init() {
-            // Si el servidor devolvió errores del modal, se reabre con lo enviado.
+            // Si la validación del modal falló, se reabre con lo enviado.
             const abrir = config.abrir;
+
+            if (config.abrirFormularioProgramacion === 'crear' || config.abrirFormularioProgramacion === 'editar') {
+                this.$nextTick(() => {
+                    this.$dispatch(
+                        'open-modal',
+                        config.abrirFormularioProgramacion === 'crear'
+                            ? 'nomina-programacion-crear'
+                            : 'nomina-programacion-editar',
+                    );
+                });
+            }
 
             if (abrir && abrir.fecha && abrir.empleadoId) {
                 this.form = this.formularioVacio();
@@ -347,6 +368,7 @@ export default function nominaTurnosGrid(config = {}) {
 
         /** Activa o desactiva el modo eliminación y limpia la selección. */
         alternarBorrado() {
+            this.finArrastre();
             this.modoBorrado = !this.modoBorrado;
             this.seleccionDias = [];
         },
@@ -382,6 +404,245 @@ export default function nominaTurnosGrid(config = {}) {
             }
 
             this.seleccionDias.push(clave);
+        },
+
+        /** Índice de la fila del empleado en la grilla. */
+        indiceEmpleado(empleadoId) {
+            return this.empleados.findIndex((empleado) => String(empleado.id) === String(empleadoId));
+        },
+
+        /** Índice de la columna del día en la grilla. */
+        indiceDia(fecha) {
+            return this.dias.findIndex((dia) => dia.fecha === fecha);
+        },
+
+        /**
+         * Claves de los días con turnos dentro del rectángulo que forman el
+         * punto inicial del arrastre y el día bajo el cursor.
+         */
+        clavesRectangulo(inicio, fin) {
+            const filaInicio = this.indiceEmpleado(inicio.empleadoId);
+            const filaFin = this.indiceEmpleado(fin.empleadoId);
+            const columnaInicio = this.indiceDia(inicio.fecha);
+            const columnaFin = this.indiceDia(fin.fecha);
+
+            if (filaInicio < 0 || filaFin < 0 || columnaInicio < 0 || columnaFin < 0) {
+                return [];
+            }
+
+            const filaMin = Math.min(filaInicio, filaFin);
+            const filaMax = Math.max(filaInicio, filaFin);
+            const columnaMin = Math.min(columnaInicio, columnaFin);
+            const columnaMax = Math.max(columnaInicio, columnaFin);
+            const claves = [];
+
+            for (let fila = filaMin; fila <= filaMax; fila++) {
+                const empleadoId = this.empleados[fila].id;
+
+                for (let columna = columnaMin; columna <= columnaMax; columna++) {
+                    const fecha = this.dias[columna].fecha;
+
+                    if (this.tieneTurnosDia(empleadoId, fecha)) {
+                        claves.push(this.claveDia(empleadoId, fecha));
+                    }
+                }
+            }
+
+            return claves;
+        },
+
+        /**
+         * Arranca la selección con clic sostenido.
+         *
+         * Si el día inicial ya estaba marcado, el arrastre desmarca; si no,
+         * marca. Se guarda una copia de la selección para poder encoger el
+         * rectángulo al volver atrás sin perder lo seleccionado antes.
+         */
+        iniciarArrastre(empleadoId, fecha, event) {
+            // `detail > 1` descarta el segundo clic de un doble clic para que
+            // no deshaga la selección hecha con el primero.
+            if (! this.modoBorrado || event?.button !== 0 || event?.detail > 1 || ! this.tieneTurnosDia(empleadoId, fecha)) {
+                return;
+            }
+
+            event.preventDefault();
+            this.comenzarArrastre(empleadoId, fecha);
+        },
+
+        /** Igual que `iniciarArrastre`, para pantallas táctiles. */
+        iniciarToque(empleadoId, fecha, event) {
+            if (! this.modoBorrado || ! this.tieneTurnosDia(empleadoId, fecha)) {
+                return;
+            }
+
+            event.preventDefault();
+            this.comenzarArrastre(empleadoId, fecha);
+            this.ultimoPunto = this.puntoToque(event);
+            this.actualizarAutoScroll();
+        },
+
+        /** Estado común del arrastre (ratón o toque). */
+        comenzarArrastre(empleadoId, fecha) {
+            const clave = this.claveDia(empleadoId, fecha);
+
+            this.arrastrando = true;
+            this.arrastreSelecciona = ! this.seleccionDias.includes(clave);
+            this.arrastreInicio = { empleadoId: String(empleadoId), fecha };
+            this.arrastreBase = [...this.seleccionDias];
+
+            this.aplicarArrastre(this.arrastreInicio);
+        },
+
+        /** Extiende la selección con el ratón y activa el autodesplazamiento. */
+        moverRaton(event) {
+            if (! this.arrastrando) {
+                return;
+            }
+
+            // Si se soltó fuera de la ventana, `mouseup` se pierde.
+            if (event.buttons !== 1) {
+                this.finArrastre();
+
+                return;
+            }
+
+            this.ultimoPunto = { x: event.clientX, y: event.clientY };
+            this.aplicarPunto(this.ultimoPunto);
+            this.actualizarAutoScroll();
+        },
+
+        /** Extiende la selección con el dedo y activa el autodesplazamiento. */
+        moverToque(event) {
+            if (! this.arrastrando) {
+                return;
+            }
+
+            const punto = this.puntoToque(event);
+
+            if (! punto) {
+                return;
+            }
+
+            event.preventDefault();
+            this.ultimoPunto = punto;
+            this.aplicarPunto(punto);
+            this.actualizarAutoScroll();
+        },
+
+        /** Punto del primer dedo activo. */
+        puntoToque(event) {
+            const toque = event?.touches?.[0];
+
+            return toque ? { x: toque.clientX, y: toque.clientY } : null;
+        },
+
+        /** Aplica la selección del rectángulo según el punto de pantalla. */
+        aplicarPunto(punto) {
+            const celda = document.elementFromPoint(punto.x, punto.y)?.closest?.('[data-empleado][data-fecha]');
+
+            if (! celda) {
+                return;
+            }
+
+            this.aplicarArrastre({
+                empleadoId: String(celda.dataset.empleado),
+                fecha: celda.dataset.fecha,
+            });
+        },
+
+        /** Recalcula la selección del rectángulo sobre la copia inicial. */
+        aplicarArrastre(fin) {
+            if (! this.arrastrando || ! this.arrastreInicio) {
+                return;
+            }
+
+            const claves = this.clavesRectangulo(this.arrastreInicio, fin);
+
+            if (this.arrastreSelecciona) {
+                this.seleccionDias = [...new Set([...this.arrastreBase, ...claves])];
+
+                return;
+            }
+
+            const quitar = new Set(claves);
+            this.seleccionDias = this.arrastreBase.filter((clave) => ! quitar.has(clave));
+        },
+
+        /**
+         * Desplaza la grilla cuando el puntero se acerca al borde mientras se
+         * arrastra, para alcanzar días fuera de la vista sin soltar el botón.
+         */
+        actualizarAutoScroll() {
+            const contenedor = this.$refs.gridWrap;
+
+            if (! contenedor || ! this.ultimoPunto) {
+                this.autoScrollDir = 0;
+
+                return;
+            }
+
+            const area = contenedor.getBoundingClientRect();
+            const margen = 48;
+            const x = this.ultimoPunto.x;
+
+            if (x < area.left + margen) {
+                this.autoScrollDir = -1;
+            } else if (x > area.right - margen) {
+                this.autoScrollDir = 1;
+            } else {
+                this.autoScrollDir = 0;
+            }
+
+            this.programarAutoScroll();
+        },
+
+        /** Encadena cuadros de animación mientras haga falta desplazar. */
+        programarAutoScroll() {
+            if (this.autoScrollFrame !== null || this.autoScrollDir === 0) {
+                return;
+            }
+
+            this.autoScrollFrame = window.requestAnimationFrame(() => this.pasoAutoScroll());
+        },
+
+        /** Desplaza la grilla y recalcula el rectángulo en el nuevo punto. */
+        pasoAutoScroll() {
+            this.autoScrollFrame = null;
+
+            const contenedor = this.$refs.gridWrap;
+
+            if (! this.arrastrando || this.autoScrollDir === 0 || ! contenedor) {
+                return;
+            }
+
+            const anterior = contenedor.scrollLeft;
+            contenedor.scrollLeft = anterior + this.autoScrollDir * 18;
+
+            if (contenedor.scrollLeft === anterior) {
+                this.autoScrollDir = 0;
+
+                return;
+            }
+
+            if (this.ultimoPunto) {
+                this.aplicarPunto(this.ultimoPunto);
+            }
+
+            this.autoScrollFrame = window.requestAnimationFrame(() => this.pasoAutoScroll());
+        },
+
+        /** Termina el arrastre y detiene el autodesplazamiento. */
+        finArrastre() {
+            this.arrastrando = false;
+            this.arrastreInicio = null;
+            this.arrastreBase = [];
+            this.ultimoPunto = null;
+            this.autoScrollDir = 0;
+
+            if (this.autoScrollFrame !== null) {
+                window.cancelAnimationFrame(this.autoScrollFrame);
+                this.autoScrollFrame = null;
+            }
         },
 
         /** Selecciona todos los días del mes visible que tengan turnos. */
@@ -424,4 +685,11 @@ export default function nominaTurnosGrid(config = {}) {
             this.guardando = true;
         },
     };
+
+    // Series reutilizables: comparten el estado de la grilla (empleados, días
+    // visibles, modo eliminación) desde el mismo componente Alpine. Se copian
+    // con descriptores para conservar los getters reactivos (spread los evalúa).
+    Object.defineProperties(grid, Object.getOwnPropertyDescriptors(nominaSeriesTurnos(config)));
+
+    return grid;
 }

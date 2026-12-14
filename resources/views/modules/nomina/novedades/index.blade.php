@@ -15,6 +15,14 @@
                 </div>
             @endif
 
+            {{-- Aviso cuando el usuario no tiene área: no hay empleados que listar. --}}
+            @if ($sinArea ?? false)
+                <div class="alert alert--warning" role="alert">
+                    Su usuario no tiene un área asignada. Solo verá novedades cuando un administrador
+                    le asigne un área.
+                </div>
+            @endif
+
             <div class="panel">
                 <div class="panel__header panel__header--compact">
                     <div>
