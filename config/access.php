@@ -111,6 +111,13 @@ return [
 
         // Matrices dinámicas (módulo compartido)
         'matrices.manage' => 'Matrices: Crear y administrar matrices dinámicas',
+
+        // Nómina (módulo transversal de validación de costos)
+        'nomina.view' => 'Nómina: Ver el módulo y consultar liquidaciones',
+        'nomina.validar' => 'Nómina: Calcular, registrar turnos y novedades, y guardar validaciones',
+        'nomina.parametros.edit' => 'Nómina: Administrar parámetros, festivos, tipos de novedad y empleados del módulo',
+        'nomina.exportar' => 'Nómina: Exportar resultados a Excel',
+        'nomina.liquidar' => 'Nómina: Liquidación oficial (reservado para Admin y Financiero)',
     ],
 
     'area_indicador_permissions' => [
@@ -963,6 +970,48 @@ return [
                     'route' => 'admin.audit.index',
                     'permission' => 'system.view.audit',
                     'patterns' => ['admin.audit.*'],
+                ],
+            ],
+        ],
+        'nomina' => [
+            'label' => 'Simulador Nómina',
+            'patterns' => ['nomina.*'],
+            'items' => [
+                [
+                    'label' => 'Calculadora',
+                    'route' => 'nomina.calculadora.index',
+                    'permission' => 'nomina.view',
+                    'patterns' => ['nomina.calculadora.*'],
+                ],
+                [
+                    'label' => 'Turnos',
+                    'route' => 'nomina.turnos.index',
+                    'permission' => 'nomina.view',
+                    'patterns' => ['nomina.turnos.*'],
+                ],
+                [
+                    'label' => 'Novedades',
+                    'route' => 'nomina.novedades.index',
+                    'permission' => 'nomina.view',
+                    'patterns' => ['nomina.novedades.*'],
+                ],
+                [
+                    'label' => 'Empleados',
+                    'route' => 'nomina.empleados.index',
+                    'permission' => 'nomina.view',
+                    'patterns' => ['nomina.empleados.*'],
+                ],
+                [
+                    'label' => 'Parámetros',
+                    'route' => 'nomina.parametros.index',
+                    'permission' => 'nomina.parametros.edit',
+                    'patterns' => ['nomina.parametros.*'],
+                ],
+                [
+                    'label' => 'Histórico',
+                    'route' => 'nomina.liquidaciones.index',
+                    'permission' => 'nomina.view',
+                    'patterns' => ['nomina.liquidaciones.*'],
                 ],
             ],
         ],

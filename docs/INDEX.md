@@ -62,6 +62,7 @@ Guias operativas en [`docs/user/`](c:/laragon/www/SJSEGURIDAD/docs/user/). Matri
 | Matriz comercial | [`modules/matriz-clientes.md`](c:/laragon/www/SJSEGURIDAD/docs/modules/matriz-clientes.md) | [`user/matriz-clientes.md`](c:/laragon/www/SJSEGURIDAD/docs/user/matriz-clientes.md) |
 | Matrices dinámicas | [`modules/matrices.md`](c:/laragon/www/SJSEGURIDAD/docs/modules/matrices.md) | [`user/matrices.md`](c:/laragon/www/SJSEGURIDAD/docs/user/matrices.md) |
 | MT-GI-11 Matrices (Calidad) | [`modules/matrices-mt-gi-11.md`](c:/laragon/www/SJSEGURIDAD/docs/modules/matrices-mt-gi-11.md) | [`user/matrices-mt-gi-11.md`](c:/laragon/www/SJSEGURIDAD/docs/user/matrices-mt-gi-11.md) |
+| Nómina (validación de costos) | [`modules/nomina.md`](c:/laragon/www/SJSEGURIDAD/docs/modules/nomina.md) | [`user/nomina.md`](c:/laragon/www/SJSEGURIDAD/docs/user/nomina.md) |
 | Branding | [`modules/branding.md`](c:/laragon/www/SJSEGURIDAD/docs/modules/branding.md) | — |
 
 ## Informes

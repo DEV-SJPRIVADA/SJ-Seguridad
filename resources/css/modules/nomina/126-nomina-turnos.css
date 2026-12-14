@@ -1,0 +1,1303 @@
+/* Nómina / Turnos — capa 126
+   Programación mensual en grilla (cédula + nombre + días + total de horas) y
+   modales de captura por día. No redefine chrome compartido: solo lo extiende
+   dentro de .nomina-turnos-page y .nomina-turno-modal.
+*/
+
+/* ---------- Página y cabecera ---------- */
+
+.nomina-turnos-page .panel__body--compact {
+    padding: 0.65rem 0.65rem 0.85rem;
+}
+
+.nomina-turnos-page__filters {
+    margin-bottom: 0.55rem;
+}
+
+.nomina-turnos-page__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.55rem;
+}
+
+.nomina-turnos-page__field {
+    flex: 0 1 13rem;
+    min-width: 10rem;
+}
+
+.nomina-turnos-page__field--anio {
+    flex: 0 0 6.5rem;
+    min-width: 6.5rem;
+}
+
+.nomina-turnos-page__field--programacion {
+    flex: 1 1 18rem;
+    min-width: 14rem;
+}
+
+.nomina-turnos-page__programacion-campos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 0.6rem;
+}
+
+.nomina-turnos-page__filters-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-left: auto;
+}
+
+.nomina-turnos-page__toolbar-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.55rem;
+    margin-bottom: 0.55rem;
+}
+
+.nomina-turnos-page__resumen {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--color-text-soft);
+}
+
+.nomina-turnos-page__resumen strong {
+    color: var(--brand-blue);
+}
+
+.nomina-turnos-page__import {
+    display: inline-flex;
+}
+
+/* Input de archivo oculto: la etiqueta actúa como botón icon-only. */
+.nomina-turnos-page__file {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.nomina-turnos-page__file:focus-visible + label {
+    outline: 2px solid var(--brand-blue);
+    outline-offset: 2px;
+}
+
+/* ---------- Grilla del mes ---------- */
+
+.nomina-turnos-page__grid-wrap {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: #fff;
+    box-shadow: var(--shadow-soft);
+    overflow: auto;
+    max-height: calc(100vh - 19rem);
+    min-height: 16rem;
+}
+
+.nomina-turnos-page__grid {
+    width: 100%;
+    /* Ancho mínimo para que los 31 días mantengan columnas legibles. */
+    min-width: 88rem;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.76rem;
+    table-layout: fixed;
+}
+
+.nomina-turnos-page__grid thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    padding: 0.4rem 0.15rem;
+    background: var(--brand-blue);
+    color: #fff;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-align: center;
+    text-transform: uppercase;
+    border-right: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.nomina-turnos-page__grid thead th.nomina-turnos-page__col-id {
+    left: 0;
+    z-index: 5;
+    text-align: left;
+    padding-left: 0.7rem;
+}
+
+.nomina-turnos-page__grid thead th.nomina-turnos-page__col-horas {
+    right: 0;
+    z-index: 5;
+    border-right: 0;
+}
+
+/* Columna fija de identificación: se queda visible al hacer scroll horizontal. */
+.nomina-turnos-page__grid .nomina-turnos-page__col-id {
+    position: sticky;
+    left: 0;
+    z-index: 4;
+    width: 15.5rem;
+    min-width: 15.5rem;
+    max-width: 15.5rem;
+    padding: 0.42rem 0.6rem;
+    background: #fff;
+    border-right: 1px solid var(--color-border);
+    text-align: left;
+    font-weight: 500;
+}
+
+.nomina-turnos-page__grid .nomina-turnos-page__col-horas {
+    position: sticky;
+    right: 0;
+    z-index: 4;
+    width: 4.2rem;
+    min-width: 4.2rem;
+    max-width: 4.2rem;
+    padding: 0.35rem 0.4rem;
+    background: #f8fafc;
+    border-left: 1px solid var(--color-border);
+    text-align: center;
+}
+
+.nomina-turnos-page__grid thead th.nomina-turnos-page__col-id {
+    background: var(--brand-blue);
+}
+
+.nomina-turnos-page__grid thead th.nomina-turnos-page__col-horas {
+    background: var(--brand-blue);
+    color: #fff;
+}
+
+.nomina-turnos-page__col-dia {
+    width: 2.15rem;
+    min-width: 2.15rem;
+    border-right: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.nomina-turnos-page__col-dia--domingo {
+    background: #eef2f7;
+    color: #64748b;
+}
+
+.nomina-turnos-page__col-dia--festivo {
+    background: #fdecec;
+    color: #b91c1c;
+}
+
+/* Línea de semana: cierre de domingo. */
+.nomina-turnos-page__col-dia--semana,
+.nomina-turnos-page__celda--semana {
+    border-right: 2px solid rgba(15, 23, 42, 0.22);
+}
+
+.nomina-turnos-page__dia-numero {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 800;
+    line-height: 1.05;
+}
+
+.nomina-turnos-page__dia-abrev {
+    display: block;
+    font-size: 0.55rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    opacity: 0.82;
+}
+
+.nomina-turnos-page__grid tbody tr {
+    background: #fff;
+}
+
+.nomina-turnos-page__grid tbody tr:hover {
+    background: #f4f8fc;
+}
+
+.nomina-turnos-page__grid tbody tr:hover .nomina-turnos-page__col-id {
+    background: #eef5fb;
+}
+
+/* Fila de empleado: datos + botón para quitarlo de la programación del mes. */
+.nomina-turnos-page__empleado {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.nomina-turnos-page__empleado-datos {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.nomina-turnos-page__quitar {
+    flex: 0 0 auto;
+    /* Siempre visible (aunque tenue) para que se descubra también en táctil. */
+    opacity: 0.45;
+    transition: opacity 0.15s ease;
+}
+
+.nomina-turnos-page__grid tbody tr:hover .nomina-turnos-page__quitar,
+.nomina-turnos-page__quitar:focus-within {
+    opacity: 1;
+}
+
+.nomina-turnos-page__nombre {
+    margin: 0;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--brand-blue);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nomina-turnos-page__cargo {
+    margin: 0.1rem 0 0;
+    font-size: 0.6rem;
+    line-height: 1.25;
+    color: var(--color-text-soft);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nomina-turnos-page__meta {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0.14rem 0 0;
+    font-size: 0.62rem;
+    color: var(--color-text-soft);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.nomina-turnos-page__telefono {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+}
+
+.nomina-turnos-page__cedula {
+    font-weight: 700;
+    color: var(--brand-blue);
+}
+
+.nomina-turnos-page__celda {
+    padding: 0.18rem 0.12rem;
+    height: 2.5rem;
+    vertical-align: middle;
+    text-align: center;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+    border-right: 1px solid rgba(15, 23, 42, 0.06);
+    cursor: default;
+    transition: background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.nomina-turnos-page__celda[role='button'] {
+    cursor: pointer;
+}
+
+.nomina-turnos-page__celda--domingo {
+    background: #f5f8fb;
+}
+
+.nomina-turnos-page__celda--festivo {
+    background: #fdf3f3;
+}
+
+.nomina-turnos-page__celda--con-turno {
+    background: #f2fbf4;
+}
+
+.nomina-turnos-page__celda--domingo.nomina-turnos-page__celda--con-turno {
+    background: #eaf6ee;
+}
+
+.nomina-turnos-page__celda[role='button']:hover,
+.nomina-turnos-page__celda[role='button']:focus-visible {
+    background: #e2f0fb;
+    box-shadow: inset 0 0 0 2px var(--brand-blue-soft);
+    outline: none;
+}
+
+.nomina-turnos-page__turno {
+    display: block;
+    margin: 0 auto 0.1rem;
+    padding: 0.05rem 0.16rem;
+    border-radius: 4px;
+    background: rgba(4, 120, 87, 0.1);
+    border: 1px solid rgba(4, 120, 87, 0.25);
+    color: #065f46;
+    font-size: 0.6rem;
+    font-weight: 700;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nomina-turnos-page__turno:last-child {
+    margin-bottom: 0;
+}
+
+.nomina-turnos-page__turno--noche {
+    background: rgba(30, 39, 67, 0.1);
+    border-color: rgba(30, 39, 67, 0.3);
+    color: var(--brand-navy);
+}
+
+.nomina-turnos-page__total {
+    display: inline-block;
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: var(--brand-blue);
+}
+
+.nomina-turnos-page__total--mes {
+    font-size: 0.8rem;
+}
+
+.nomina-turnos-page__grid tfoot th,
+.nomina-turnos-page__grid tfoot td {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    padding: 0.45rem 0.6rem;
+    background: #f1f5f9;
+    border-top: 1px solid var(--color-border-strong);
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--brand-navy);
+    text-align: left;
+}
+
+.nomina-turnos-page__grid tfoot .nomina-turnos-page__col-id,
+.nomina-turnos-page__grid tfoot .nomina-turnos-page__col-horas {
+    z-index: 4;
+    background: #eef2f7;
+}
+
+.nomina-turnos-page__pie {
+    color: var(--color-text-soft);
+    font-weight: 500;
+}
+
+.nomina-turnos-page__empty {
+    padding: 1.6rem 1rem;
+    text-align: center;
+    color: var(--color-text-soft);
+    font-size: 0.82rem;
+}
+
+/* ---------- Modo eliminación (selección de días completos) ---------- */
+
+.nomina-turnos-page__borrado-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    margin: 0 0 0.55rem;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid rgba(185, 28, 28, 0.25);
+    border-radius: 8px;
+    background: #fef2f2;
+}
+
+.nomina-turnos-page__borrado-texto {
+    margin: 0;
+    font-size: 0.78rem;
+    color: #7f1d1d;
+}
+
+.nomina-turnos-page__borrado-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.nomina-turnos-page__borrado-contador {
+    font-size: 0.72rem;
+    color: #7f1d1d;
+    margin-right: 0.15rem;
+}
+
+.nomina-turnos-page__borrado-form {
+    display: none;
+}
+
+/* Solo los días con turnos son seleccionables. */
+.nomina-turnos-page--borrado .nomina-turnos-page__grid {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.nomina-turnos-page--borrado .nomina-turnos-page__celda:not(.nomina-turnos-page__celda--con-turno) {
+    pointer-events: none;
+}
+
+.nomina-turnos-page--borrado .nomina-turnos-page__celda--con-turno {
+    cursor: pointer;
+    /* El arrastre táctil selecciona días en vez de desplazar la grilla. */
+    touch-action: none;
+}
+
+.nomina-turnos-page--borrado .nomina-turnos-page__celda--con-turno:hover,
+.nomina-turnos-page--borrado .nomina-turnos-page__celda--con-turno:focus-visible {
+    background: #fee2e2;
+    box-shadow: inset 0 0 0 2px rgba(185, 28, 28, 0.45);
+}
+
+.nomina-turnos-page--borrado .nomina-turnos-page__celda--seleccionada,
+.nomina-turnos-page__celda.nomina-turnos-page__celda--seleccionada {
+    background: #fecaca;
+    box-shadow: inset 0 0 0 2px #b91c1c;
+}
+
+.nomina-turnos-page--borrado .nomina-turnos-page__turno {
+    background: rgba(185, 28, 28, 0.1);
+    border-color: rgba(185, 28, 28, 0.35);
+    color: #7f1d1d;
+}
+
+/* ---------- Modal de captura por día ---------- */
+
+.nomina-turno-modal {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+    max-height: min(92vh, 44rem);
+}
+
+.nomina-turno-modal__header {
+    position: relative;
+    margin: 0;
+    padding: 1.1rem 1.25rem 1rem;
+    border-bottom: 1px solid var(--color-border);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--brand-navy) 7%, #fff) 0%, #fff 62%), #fff;
+}
+
+.nomina-turno-modal__header::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: linear-gradient(180deg, var(--brand-navy), var(--brand-blue));
+}
+
+.nomina-turno-modal__icon {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 0.8rem;
+    background: color-mix(in srgb, var(--brand-navy) 10%, #fff);
+    border: 1px solid color-mix(in srgb, var(--brand-navy) 16%, var(--color-border));
+    color: var(--brand-navy);
+}
+
+.nomina-turno-modal__eyebrow {
+    margin: 0 0 0.15rem;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-soft);
+}
+
+.nomina-turno-modal__form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.nomina-turno-modal__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    padding: 1rem 1.25rem 0.9rem;
+    background: #f8fafc;
+}
+
+.nomina-turno-modal__aviso {
+    margin: 0;
+    font-size: 0.76rem;
+    padding: 0.5rem 0.7rem;
+}
+
+.nomina-turno-modal__fieldset {
+    margin: 0;
+    padding: 0.7rem 0.85rem 0.8rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.85rem;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+}
+
+.nomina-turno-modal__legend {
+    padding: 0 0.35rem;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--brand-blue);
+}
+
+.nomina-turno-modal__row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(11rem, 1fr)) auto;
+    align-items: end;
+    gap: 0.6rem;
+}
+
+.nomina-turno-modal__duracion {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin: 0 0 0.55rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--brand-blue);
+    white-space: nowrap;
+}
+
+.nomina-turno-modal__hint {
+    margin: 0;
+    font-size: 0.74rem;
+    line-height: 1.45;
+    color: var(--color-text-soft);
+}
+
+/* Campo de hora militar: par de selectores hora : minuto, sin texto libre. */
+.nomina-turno-modal__campo-hora {
+    min-width: 0;
+}
+
+.nomina-turno-modal__hora-par {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+}
+
+/* Cada selector ocupa su mitad; el disparador se compacta al ancho del valor. */
+.nomina-turno-modal__hora-par > .searchable-select-wrap {
+    flex: 1 1 0;
+    min-width: 4.6rem;
+}
+
+.nomina-turno-modal__hora-par .searchable-select__trigger {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    justify-content: center;
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+}
+
+.nomina-turno-modal__hora-par .searchable-select__label {
+    text-align: center;
+}
+
+.nomina-turno-modal__sep {
+    font-weight: 800;
+    font-size: 1rem;
+    color: var(--brand-blue);
+    line-height: 1;
+}
+
+/* Botón para limpiar el segundo turno y atajos de la selección. */
+.nomina-turno-modal__limpiar {
+    border: 0;
+    background: none;
+    padding: 0;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--color-danger);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.nomina-turno-modal__limpiar:hover {
+    color: #991b1b;
+}
+
+/* Atajos de jornadas frecuentes: pills compactas alineadas al chrome. */
+.nomina-turno-modal__shortcuts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.nomina-turno-modal__shortcuts-label {
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-soft);
+    margin-right: 0.15rem;
+}
+
+.nomina-turno-modal__chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 1.75rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    background: #fff;
+    color: var(--brand-blue);
+    font-size: 0.7rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.nomina-turno-modal__chip:hover {
+    background: rgba(0, 51, 102, 0.08);
+    border-color: var(--brand-blue-soft);
+}
+
+.nomina-turno-modal__chip:focus-visible {
+    outline: 2px solid var(--brand-blue);
+    outline-offset: 2px;
+}
+
+/* ---------- Modal: programar empleados existentes ---------- */
+
+/* Buscador local por cédula o nombre dentro del catálogo disponible. */
+.nomina-turno-modal__buscador {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.15rem 0.55rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--control-radius);
+    background: #fff;
+    color: var(--color-text-soft);
+}
+
+.nomina-turno-modal__buscador .form-input {
+    border: 0;
+    padding-left: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.nomina-turno-modal__buscador .form-input:focus {
+    outline: none;
+    box-shadow: none;
+}
+
+.nomina-turno-modal__seleccion-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.nomina-turno-modal__seleccion-meta {
+    font-size: 0.72rem;
+    color: var(--color-text-soft);
+}
+
+.nomina-turno-modal__seleccion-meta strong {
+    color: var(--brand-blue);
+}
+
+/* Lista de empleados seleccionables con scroll propio. */
+.nomina-turno-modal__lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 16rem;
+    overflow-y: auto;
+    border: 1px solid var(--color-border);
+    border-radius: 0.85rem;
+    background: #fff;
+}
+
+.nomina-turno-modal__opcion {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.45rem 0.7rem;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+    cursor: pointer;
+    transition: background 0.12s ease;
+}
+
+.nomina-turno-modal__lista li:last-child .nomina-turno-modal__opcion {
+    border-bottom: 0;
+}
+
+.nomina-turno-modal__opcion:hover {
+    background: #f4f8fc;
+}
+
+.nomina-turno-modal__opcion input[type='checkbox'] {
+    flex: 0 0 auto;
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--brand-blue);
+}
+
+.nomina-turno-modal__opcion-texto {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.nomina-turno-modal__opcion-nombre {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--brand-navy);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nomina-turno-modal__opcion-cedula {
+    flex: 0 0 auto;
+    font-size: 0.7rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--brand-blue);
+}
+
+
+.nomina-turno-modal__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.8rem 1.25rem 0.95rem;
+    border-top: 1px solid var(--color-border);
+    background: #fff;
+}
+
+.nomina-turno-modal__vaciar {
+    display: none;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 1024px) {
+    .nomina-turnos-page__grid-wrap {
+        max-height: none;
+    }
+
+    .nomina-turnos-page__grid .nomina-turnos-page__col-id {
+        width: 12rem;
+        min-width: 12rem;
+        max-width: 12rem;
+    }
+
+    .nomina-turno-modal__row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .nomina-turno-modal__duracion {
+        grid-column: 1 / -1;
+        margin-bottom: 0;
+    }
+}
+
+@media (max-width: 640px) {
+    .nomina-turnos-page__toolbar-meta {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .nomina-turnos-page__filters-actions {
+        margin-left: 0;
+    }
+}
+
+/* ---------- Modo serie activa (clic en un día para aplicar) ---------- */
+
+.nomina-turnos-page__serie-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    margin: 0 0 0.55rem;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid color-mix(in srgb, var(--brand-blue) 32%, var(--color-border));
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--brand-blue) 7%, #fff);
+}
+
+.nomina-turnos-page__serie-texto {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--brand-navy);
+}
+
+.nomina-turnos-page__serie-texto strong {
+    color: var(--brand-blue);
+}
+
+.nomina-turnos-page__serie-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+/* Días elegibles con una serie activa: se resaltan para el clic. */
+.nomina-turnos-page__celda--serie {
+    cursor: pointer;
+    background: color-mix(in srgb, var(--brand-blue) 6%, #fff);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-blue) 22%, transparent);
+}
+
+.nomina-turnos-page__celda--serie:hover,
+.nomina-turnos-page__celda--serie:focus-visible {
+    background: color-mix(in srgb, var(--brand-blue) 14%, #fff);
+    box-shadow: inset 0 0 0 2px var(--brand-blue);
+    outline: none;
+}
+
+/* ---------- Modal de series ---------- */
+
+.nomina-series-modal__body {
+    gap: 0.65rem;
+}
+
+.nomina-series-modal__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.nomina-series-modal__buscador {
+    flex: 1 1 14rem;
+}
+
+.nomina-series-modal__lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.nomina-series-modal__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.85rem;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+}
+
+.nomina-series-modal__item-info {
+    flex: 1 1 16rem;
+    min-width: 0;
+}
+
+.nomina-series-modal__item-nombre {
+    margin: 0;
+    font-size: 0.86rem;
+    font-weight: 800;
+    color: var(--brand-navy);
+}
+
+.nomina-series-modal__item-desc {
+    margin: 0.1rem 0 0;
+    font-size: 0.74rem;
+    color: var(--color-text-soft);
+}
+
+.nomina-series-modal__item-meta {
+    margin: 0.18rem 0 0;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--brand-blue);
+}
+
+.nomina-series-modal__item-ciclo {
+    margin: 0.12rem 0 0;
+    font-size: 0.68rem;
+    color: var(--color-text-soft);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nomina-series-modal__item-acciones {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-left: auto;
+}
+
+.nomina-series-modal__borrado {
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.15rem;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid rgba(185, 28, 28, 0.28);
+    border-radius: 0.6rem;
+    background: #fef2f2;
+}
+
+.nomina-series-modal__borrado p {
+    margin: 0;
+    font-size: 0.74rem;
+    color: #7f1d1d;
+}
+
+.nomina-series-modal__borrado > div {
+    display: inline-flex;
+    gap: 0.35rem;
+}
+
+.nomina-series-modal__campos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+.nomina-series-modal__dias-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+}
+
+.nomina-series-modal__dias-titulo {
+    margin: 0;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--brand-blue);
+}
+
+.nomina-series-modal__dias-ayuda {
+    margin: 0.1rem 0 0;
+    font-size: 0.7rem;
+    color: var(--color-text-soft);
+}
+
+.nomina-series-modal__dias {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    max-height: 16rem;
+    overflow-y: auto;
+}
+
+.nomina-series-modal__dia {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.55rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.65rem;
+    background: #fff;
+}
+
+.nomina-series-modal__dia-orden {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.55rem;
+    height: 1.55rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--brand-blue) 12%, #fff);
+    color: var(--brand-blue);
+    font-size: 0.72rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.nomina-series-modal__dia-info {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.nomina-series-modal__dia-turno {
+    margin: 0;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--brand-navy);
+    font-variant-numeric: tabular-nums;
+}
+
+.nomina-series-modal__dia-meta {
+    margin: 0.08rem 0 0;
+    font-size: 0.68rem;
+    color: var(--color-text-soft);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nomina-series-modal__dia-acciones {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    margin-left: auto;
+}
+
+.nomina-series-modal__editor-dia {
+    margin-top: 0.3rem;
+    padding: 0.7rem 0.8rem 0.8rem;
+    border: 1px solid color-mix(in srgb, var(--brand-blue) 28%, var(--color-border));
+    border-radius: 0.85rem;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(15 23 42 / 5%);
+}
+
+.nomina-series-modal__editor-titulo {
+    margin: 0 0 0.5rem;
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--brand-blue);
+}
+
+.nomina-series-modal__descanso {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--brand-navy);
+    cursor: pointer;
+}
+
+.nomina-series-modal__descanso input {
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--brand-blue);
+}
+
+.nomina-series-modal__turnos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+    margin-top: 0.6rem;
+}
+
+.nomina-series-modal__turno {
+    margin: 0;
+    padding: 0.55rem 0.65rem 0.65rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.7rem;
+    background: #f8fafc;
+}
+
+.nomina-series-modal__turno legend {
+    padding: 0 0.3rem;
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-soft);
+}
+
+.nomina-series-modal__horas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.nomina-series-modal__notas {
+    margin-top: 0.6rem;
+}
+
+.nomina-series-modal__editor-acciones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.45rem;
+    margin-top: 0.6rem;
+}
+
+.nomina-series-modal__footer-acciones {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
+/* ---------- Modal de aplicación ---------- */
+
+.nomina-serie-aplicar-modal__texto {
+    margin: 0 0 0.7rem;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: #334155;
+}
+
+.nomina-serie-aplicar-modal__alcances {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+.nomina-serie-aplicar-modal__alcance {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.3rem;
+    padding: 0.75rem 0.85rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.85rem;
+    background: #fff;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.nomina-serie-aplicar-modal__alcance:hover,
+.nomina-serie-aplicar-modal__alcance:focus-visible {
+    border-color: var(--brand-blue);
+    background: color-mix(in srgb, var(--brand-blue) 6%, #fff);
+    box-shadow: 0 2px 8px rgb(15 23 42 / 8%);
+    outline: none;
+}
+
+.nomina-serie-aplicar-modal__alcance:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.nomina-serie-aplicar-modal__alcance svg {
+    color: var(--brand-blue);
+}
+
+.nomina-serie-aplicar-modal__alcance-titulo {
+    font-size: 0.8rem;
+    font-weight: 800;
+    color: var(--brand-navy);
+}
+
+.nomina-serie-aplicar-modal__alcance-texto {
+    font-size: 0.7rem;
+    line-height: 1.4;
+    color: var(--color-text-soft);
+}
+
+.nomina-serie-aplicar-modal__cargando {
+    margin: 0.6rem 0 0;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--brand-blue);
+}
+
+.nomina-serie-aplicar-modal__rango {
+    margin: 0 0 0.55rem;
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: var(--brand-navy);
+    font-variant-numeric: tabular-nums;
+}
+
+.nomina-serie-aplicar-modal__datos {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
+    margin: 0 0 0.65rem;
+}
+
+.nomina-serie-aplicar-modal__datos > div {
+    padding: 0.45rem 0.55rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.65rem;
+    background: #fff;
+}
+
+.nomina-serie-aplicar-modal__datos dt {
+    margin: 0;
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--color-text-soft);
+}
+
+.nomina-serie-aplicar-modal__datos dd {
+    margin: 0.12rem 0 0;
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--brand-blue);
+    font-variant-numeric: tabular-nums;
+}
+
+.nomina-serie-aplicar-modal__resumen .alert {
+    margin: 0;
+    font-size: 0.74rem;
+    padding: 0.5rem 0.7rem;
+}
+
+.nomina-serie-aplicar-modal__footer-acciones {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
+.nomina-serie-aplicar-modal__form {
+    display: none;
+}
+
+@media (max-width: 720px) {
+    .nomina-series-modal__campos,
+    .nomina-series-modal__turnos,
+    .nomina-serie-aplicar-modal__alcances {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .nomina-serie-aplicar-modal__datos {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

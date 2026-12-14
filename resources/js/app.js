@@ -7,6 +7,8 @@ import fichaTerminateNovedades from './components/ficha-terminate-novedades';
 import matrixBuilder from './components/matrix-builder';
 import matrixSignaturePad from './components/matrix-signature-pad';
 import matrixSubmissionForm from './components/matrix-submission-form';
+// Programación mensual de turnos de nómina (grilla + modal por día).
+import nominaTurnosGrid from './components/nomina-turnos-grid';
 
 window.Alpine = Alpine;
 Alpine.data('searchableSelect', searchableSelect);
@@ -19,4 +21,5 @@ Alpine.data('matrixBuilder', matrixBuilder);
 Alpine.data('matrixSignaturePad', matrixSignaturePad);
 // Formulario de registro: consulta a Ficha, condicionales y campo tabla.
 Alpine.data('matrixSubmissionForm', matrixSubmissionForm);
+Alpine.data('nominaTurnosGrid', nominaTurnosGrid);
 Alpine.start();

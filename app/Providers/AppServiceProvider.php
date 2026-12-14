@@ -15,6 +15,7 @@ use App\Policies\PersonalRequisitionPolicy;
 use App\Policies\PurchaseRequestPolicy;
 use App\Policies\QualityDocumentPolicy;
 use App\Policies\SupplyRequestPolicy;
+use App\Services\Access\NominaAccessService;
 use App\Services\Navigation\NavigationResolver;
 use App\Support\WordTempDirectory;
 use BladeUI\Icons\Factory;
@@ -75,6 +76,11 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(PurchaseRequest::class, PurchaseRequestPolicy::class);
         Gate::policy(DevelopmentRequest::class, DevelopmentRequestPolicy::class);
         Gate::policy(Matrix::class, MatrixPolicy::class);
+
+        Gate::define('nomina.access', fn (User $user): bool => app(NominaAccessService::class)->canView($user));
+        Gate::define('nomina.calcular', fn (User $user): bool => app(NominaAccessService::class)->canValidate($user));
+        Gate::define('nomina.parametros', fn (User $user): bool => app(NominaAccessService::class)->canEditParameters($user));
+        Gate::define('nomina.exportar', fn (User $user): bool => app(NominaAccessService::class)->canExport($user));
 
         Route::bind('supply_request', function (string $value, $route) {
             $query = SupplyRequest::query()->whereKey($value);

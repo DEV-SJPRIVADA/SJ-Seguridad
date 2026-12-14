@@ -258,3 +258,9 @@
 @import './areas/calidad/124-calidad-documentos-biblioteca.css';
 /* 125 Gestión Humana / Novedades — aviso de cruce entre novedades */
 @import './areas/gestion-humana/125-gh-novedades.css';
+
+/* 126 Nómina / Turnos — programación mensual en grilla y modal por día */
+@import './modules/nomina/126-nomina-turnos.css';
+
+/* 127 Nómina / Calculadora, Empleados, Parámetros y Liquidaciones */
+@import './modules/nomina/127-nomina-pages.css';

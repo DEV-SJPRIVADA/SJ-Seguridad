@@ -20,6 +20,10 @@ class DatabaseSeeder extends Seeder
             DashboardWeightSeeder::class,
             CommercialMatrixCatalogSeeder::class,
             WordDocumentTypeSeeder::class,
+            NominaParametrosSeeder::class,
+            NominaFestivosSeeder::class,
+            NominaTiposNovedadSeeder::class,
+            NominaEmpleadoPruebaSeeder::class,
         ]);
     }
 }

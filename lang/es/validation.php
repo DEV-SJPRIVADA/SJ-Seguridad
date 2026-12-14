@@ -1,0 +1,162 @@
+<?php
+
+/*
+ * Mensajes de validación en español.
+ *
+ * `APP_LOCALE=es` no traía diccionario, así que Laravel mostraba la clave
+ * cruda (p. ej. «validation.required»). Estos textos cubren las reglas que
+ * usa el sistema y permiten personalizarlas por campo con `attributes`.
+ */
+
+return [
+    'accepted' => 'Debe aceptar :attribute.',
+    'active_url' => ':attribute no es una URL válida.',
+    'after' => ':attribute debe ser una fecha posterior a :date.',
+    'after_or_equal' => ':attribute debe ser una fecha posterior o igual a :date.',
+    'alpha' => ':attribute solo puede contener letras.',
+    'alpha_dash' => ':attribute solo puede contener letras, números, guiones y guiones bajos.',
+    'alpha_num' => ':attribute solo puede contener letras y números.',
+    'array' => ':attribute debe ser una lista.',
+    'before' => ':attribute debe ser una fecha anterior a :date.',
+    'before_or_equal' => ':attribute debe ser una fecha anterior o igual a :date.',
+    'between' => [
+        'array' => ':attribute debe tener entre :min y :max elementos.',
+        'file' => ':attribute debe pesar entre :min y :max kilobytes.',
+        'numeric' => ':attribute debe estar entre :min y :max.',
+        'string' => ':attribute debe tener entre :min y :max caracteres.',
+    ],
+    'boolean' => ':attribute debe ser verdadero o falso.',
+    'confirmed' => 'La confirmación de :attribute no coincide.',
+    'current_password' => 'La contraseña no es correcta.',
+    'date' => ':attribute no es una fecha válida.',
+    'date_equals' => ':attribute debe ser una fecha igual a :date.',
+    'date_format' => ':attribute no corresponde al formato :format.',
+    'declined' => ':attribute debe ser rechazado.',
+    'different' => ':attribute y :other deben ser diferentes.',
+    'digits' => ':attribute debe tener :digits dígitos.',
+    'digits_between' => ':attribute debe tener entre :min y :max dígitos.',
+    'dimensions' => ':attribute tiene dimensiones de imagen no válidas.',
+    'distinct' => ':attribute tiene un valor duplicado.',
+    'email' => ':attribute debe ser un correo válido.',
+    'ends_with' => ':attribute debe terminar en uno de estos valores: :values.',
+    'exists' => ':attribute seleccionado no existe.',
+    'file' => ':attribute debe ser un archivo.',
+    'filled' => ':attribute debe tener un valor.',
+    'gt' => [
+        'array' => ':attribute debe tener más de :value elementos.',
+        'file' => ':attribute debe pesar más de :value kilobytes.',
+        'numeric' => ':attribute debe ser mayor que :value.',
+        'string' => ':attribute debe tener más de :value caracteres.',
+    ],
+    'gte' => [
+        'array' => ':attribute debe tener :value elementos o más.',
+        'file' => ':attribute debe pesar :value kilobytes o más.',
+        'numeric' => ':attribute debe ser mayor o igual que :value.',
+        'string' => ':attribute debe tener :value caracteres o más.',
+    ],
+    'image' => ':attribute debe ser una imagen.',
+    'in' => ':attribute seleccionado no es válido.',
+    'in_array' => ':attribute no existe en :other.',
+    'integer' => ':attribute debe ser un número entero.',
+    'ip' => ':attribute debe ser una dirección IP válida.',
+    'ipv4' => ':attribute debe ser una dirección IPv4 válida.',
+    'ipv6' => ':attribute debe ser una dirección IPv6 válida.',
+    'json' => ':attribute debe ser un texto JSON válido.',
+    'lt' => [
+        'array' => ':attribute debe tener menos de :value elementos.',
+        'file' => ':attribute debe pesar menos de :value kilobytes.',
+        'numeric' => ':attribute debe ser menor que :value.',
+        'string' => ':attribute debe tener menos de :value caracteres.',
+    ],
+    'lte' => [
+        'array' => ':attribute no debe tener más de :value elementos.',
+        'file' => ':attribute debe pesar :value kilobytes o menos.',
+        'numeric' => ':attribute debe ser menor o igual que :value.',
+        'string' => ':attribute debe tener :value caracteres o menos.',
+    ],
+    'max' => [
+        'array' => ':attribute no debe tener más de :max elementos.',
+        'file' => ':attribute no debe pesar más de :max kilobytes.',
+        'numeric' => ':attribute no debe ser mayor que :max.',
+        'string' => ':attribute no debe tener más de :max caracteres.',
+    ],
+    'mimes' => ':attribute debe ser un archivo de tipo: :values.',
+    'mimetypes' => ':attribute debe ser un archivo de tipo: :values.',
+    'min' => [
+        'array' => ':attribute debe tener al menos :min elementos.',
+        'file' => ':attribute debe pesar al menos :min kilobytes.',
+        'numeric' => ':attribute debe ser al menos :min.',
+        'string' => ':attribute debe tener al menos :min caracteres.',
+    ],
+    'not_in' => ':attribute seleccionado no es válido.',
+    'not_regex' => 'El formato de :attribute no es válido.',
+    'numeric' => ':attribute debe ser un número.',
+    'present' => ':attribute debe estar presente.',
+    'prohibited' => ':attribute está prohibido.',
+    'regex' => 'El formato de :attribute no es válido.',
+    'required' => ':attribute es obligatorio.',
+    'required_if' => ':attribute es obligatorio cuando :other es :value.',
+    'required_unless' => ':attribute es obligatorio a menos que :other esté en :values.',
+    'required_with' => ':attribute es obligatorio cuando :values está presente.',
+    'required_with_all' => ':attribute es obligatorio cuando :values están presentes.',
+    'required_without' => ':attribute es obligatorio cuando :values no está presente.',
+    'required_without_all' => ':attribute es obligatorio cuando ninguno de :values está presente.',
+    'same' => ':attribute y :other deben coincidir.',
+    'size' => [
+        'array' => ':attribute debe contener :size elementos.',
+        'file' => ':attribute debe pesar :size kilobytes.',
+        'numeric' => ':attribute debe ser :size.',
+        'string' => ':attribute debe tener :size caracteres.',
+    ],
+    'starts_with' => ':attribute debe comenzar con uno de estos valores: :values.',
+    'string' => ':attribute debe ser texto.',
+    'timezone' => ':attribute debe ser una zona horaria válida.',
+    'unique' => ':attribute ya está registrado.',
+    'uploaded' => ':attribute no se pudo subir.',
+    'url' => ':attribute debe ser una URL válida.',
+    'uuid' => ':attribute debe ser un UUID válido.',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Nombres legibles de los campos
+    |--------------------------------------------------------------------------
+    */
+
+    'attributes' => [
+        // Nómina
+        'tipo_liquidacion' => 'tipo de liquidación',
+        'empleado_id' => 'empleado',
+        'programacion_id' => 'programación',
+        'anio' => 'año',
+        'mes' => 'mes',
+        'modo' => 'modo de cálculo',
+        'area_key' => 'área que valida',
+        'tvf_primera' => 'TVF de la primera quincena',
+        'tvf_segunda' => 'TVF de la segunda quincena',
+        'empleado_ids' => 'empleados seleccionados',
+        'empleado_ids.*' => 'empleado',
+        'fecha' => 'fecha',
+        'entrada1' => 'hora de entrada del primer turno',
+        'salida1' => 'hora de salida del primer turno',
+        'entrada2' => 'hora de entrada del segundo turno',
+        'salida2' => 'hora de salida del segundo turno',
+        'notas' => 'notas',
+        'nombre' => 'nombre',
+        'cedula' => 'cédula',
+        'salario' => 'salario mensual',
+        'deducciones_fijas_quincena' => 'deducción fija por quincena',
+        'vigente_desde' => 'vigencia desde',
+        'tipo_novedad_id' => 'tipo de novedad',
+        'fecha_desde' => 'fecha desde',
+        'fecha_hasta' => 'fecha hasta',
+        'archivo' => 'archivo',
+        'serie_id' => 'serie',
+        'desde' => 'fecha inicial',
+        'hasta' => 'fecha final',
+
+        // Generales
+        'email' => 'correo electrónico',
+        'password' => 'contraseña',
+        'name' => 'nombre',
+    ],
+];

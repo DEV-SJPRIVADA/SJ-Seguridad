@@ -95,5 +95,9 @@ return [
             'label' => 'Solicitudes de desarrollo',
             'area' => 'tic',
         ],
+        'nomina' => [
+            'label' => 'Nómina',
+            'area' => null,
+        ],
     ],
 ];
