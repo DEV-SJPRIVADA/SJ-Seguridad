@@ -226,7 +226,7 @@ Tipo configurable `gestion_humana` / `mt_st_04_vencimientos` en `config/notifica
 
 `MtSt04VencimientosDigestMail` + `resources/views/emails/gestion_humana/mt-st-04-vencimientos-digest.blade.php`.
 
-- Asunto: `[SJ StatFlow] MT-ST-04 — X empleados con exámenes VENCERA/VENCIDO (dd/mm/yy)`.
+- Asunto: `[SJ Master360] MT-ST-04 — X empleados con exámenes VENCERA/VENCIDO (dd/mm/yy)`.
 - Intro con fecha de referencia, empleados, exámenes, desglose y motivo legible.
 - Secciones **Vencidos (N empleados)** y **Por vencer (N empleados)**.
 - Columnas: Cédula | Empleado | Cargo | Ciudad | Psicofísico (armas) | Psicosensométrico (vial).

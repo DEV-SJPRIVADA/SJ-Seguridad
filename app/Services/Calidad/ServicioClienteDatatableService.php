@@ -72,6 +72,24 @@ final class ServicioClienteDatatableService
     }
 
     /**
+     * Dashboard: la carga inicial (URL sin fechas de recepción) arranca con el mes en curso.
+     * Si el formulario se envía con las fechas vacías, se entiende que se quiere ver todo el histórico.
+     *
+     * @return array<string, mixed>
+     */
+    public function dashboardFiltersFromRequest(Request $request): array
+    {
+        $filters = $this->filtersFromRequest($request);
+
+        if (! $request->has('recepcion_desde') && ! $request->has('recepcion_hasta')) {
+            $filters['recepcion_desde'] = now()->startOfMonth()->toDateString();
+            $filters['recepcion_hasta'] = now()->endOfMonth()->toDateString();
+        }
+
+        return $filters;
+    }
+
+    /**
      * @param  Builder<ServicioClienteCaso>  $query
      * @param  array<string, mixed>  $filters
      */

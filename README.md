@@ -1,6 +1,6 @@
-# SJ StatFlow
+# SJ Master360
 
-Plataforma web modular de `SJ Seguridad`, construida con `Laravel 13`, `PHP 8.3`, `MySQL` y `Blade`. El nombre de la aplicacion es `SJ StatFlow` (`APP_NAME`).
+Plataforma web modular de `SJ Seguridad`, construida con `Laravel 13`, `PHP 8.3`, `MySQL` y `Blade`. El nombre de la aplicacion es `SJ Master360` (`APP_NAME`).
 
 ## Objetivo
 
@@ -107,7 +107,7 @@ Todo cambio funcional futuro debe actualizar la documentacion afectada en la mis
 
 ## Integracion con SJ LegalSuite
 
-StatFlow es el maestro de empleados y **empuja** cambios por HTTPS a SJ LegalSuite (Hostinger). No hay pull, tunel ni base de datos compartida, y el guardado de la ficha no se modifica: la sincronizacion detecta cambios por `updated_at` (polling) cada 5 minutos, con una carga completa semanal los lunes a las 03:00.
+Master360 es el maestro de empleados y **empuja** cambios por HTTPS a SJ LegalSuite (Hostinger). No hay pull, tunel ni base de datos compartida, y el guardado de la ficha no se modifica: la sincronizacion detecta cambios por `updated_at` (polling) cada 5 minutos, con una carga completa semanal los lunes a las 03:00.
 
 Procedimiento de activacion:
 

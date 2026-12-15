@@ -2,9 +2,9 @@
 
 ## Objetivo
 
-Sincronizar el catalogo de empleados de **SJ StatFlow** (maestro, servidor interno) hacia **SJ LegalSuite** (Hostinger, publico) sin compartir base de datos ni exponer el servidor interno.
+Sincronizar el catalogo de empleados de **SJ Master360** (maestro, servidor interno) hacia **SJ LegalSuite** (Hostinger, publico) sin compartir base de datos ni exponer el servidor interno.
 
-StatFlow **empuja** por HTTPS saliente. No hay pull, ni tunel, ni relay de archivos.
+Master360 **empuja** por HTTPS saliente. No hay pull, ni tunel, ni relay de archivos.
 
 ## Alcance
 
@@ -14,7 +14,7 @@ StatFlow **empuja** por HTTPS saliente. No hay pull, ni tunel, ni relay de archi
 
 ## Principios de diseno
 
-1. **StatFlow solo lee.** No hay observers, listeners ni cambios en el guardado de la ficha. La deteccion de cambios es por **sondeo de `updated_at`** (polling).
+1. **Master360 solo lee.** No hay observers, listeners ni cambios en el guardado de la ficha. La deteccion de cambios es por **sondeo de `updated_at`** (polling).
 2. **Sin colas.** `QUEUE_CONNECTION=sync`. Los comandos se ejecutan en el scheduler del servidor.
 3. **Sin cambios de esquema existente.** Solo se agregaron dos tablas de control: `integration_sync_state` e `integration_sync_log`.
 4. **Idempotencia.** LegalSuite hace upsert por `document_number`; reenviar el mismo registro no duplica.
@@ -57,9 +57,9 @@ Whitelist estricta por registro (ningun otro campo viaja):
 | `birth_date` | `birth_date` | `Y-m-d` |
 | `address` | `address` | |
 | `residence_city_code` | `residence_municipality_code` | 5 digitos o null |
-| (derivado en LegalSuite) | `residence_department_code` | StatFlow lo envia null |
+| (derivado en LegalSuite) | `residence_department_code` | Master360 lo envia null |
 | `work_city_code` | `municipality_code` | 5 digitos o null |
-| (derivado en LegalSuite) | `work_department_code` | StatFlow lo envia null |
+| (derivado en LegalSuite) | `work_department_code` | Master360 lo envia null |
 | `phone` | `phone` | vacio -> null |
 | `email` | `email` | vacio -> null |
 | `hire_date` | `hired_at` | `Y-m-d` |
@@ -116,7 +116,7 @@ El cron del servidor **sigue siendo cada minuto** (`* * * * *`): ese es el latid
 El servidor debe tener el cron de Laravel activo:
 
 ```bash
-* * * * * cd /ruta/statflow && php artisan schedule:run >> /dev/null 2>&1
+* * * * * cd /ruta/Master360 && php artisan schedule:run >> /dev/null 2>&1
 ```
 
 ## Activacion (procedimiento)
@@ -132,19 +132,19 @@ El servidor debe tener el cron de Laravel activo:
 
 Laragon sirve los dos proyectos por HTTP (`http://sjseguridad.test` y `http://sjlegalsuite.test`). El productor exige HTTPS, con una unica excepcion controlada: `APP_ENV=local` **y** `INTEGRATION_LEGALSUITE_ALLOW_HTTP=true`.
 
-1. **LegalSuite** (`.env`): generar `INTEGRATION_STATFLOW_KEY` y `INTEGRATION_STATFLOW_SECRET`; `php artisan config:cache`.
-2. **StatFlow** (`.env`): `INTEGRATION_LEGALSUITE_URL=http://sjlegalsuite.test`, mismo token y secret, `ENABLED=true`, `ALLOW_HTTP=true`; `php artisan config:cache`.
+1. **LegalSuite** (`.env`): generar `INTEGRATION_Master360_KEY` y `INTEGRATION_Master360_SECRET`; `php artisan config:cache`.
+2. **Master360** (`.env`): `INTEGRATION_LEGALSUITE_URL=http://sjlegalsuite.test`, mismo token y secret, `ENABLED=true`, `ALLOW_HTTP=true`; `php artisan config:cache`.
 3. `php artisan integracion:probar` (no escribe nada; debe responder `Canal OK`).
 4. `php artisan integracion:push-empleados --full --dry-run` (no envia).
 5. `php artisan integracion:push-empleados --full` (envia 4.154 en 9 lotes).
 6. En LegalSuite: `php artisan integracion:estado`.
-7. Editar un empleado en StatFlow y ejecutar `php artisan integracion:push-cambios`; en LegalSuite deben verse los campos actualizados y `skipped` si no hubo cambios.
+7. Editar un empleado en Master360 y ejecutar `php artisan integracion:push-cambios`; en LegalSuite deben verse los campos actualizados y `skipped` si no hubo cambios.
 
 En produccion la bandera se deja en `false`: cualquier URL sin `https://` falla con `debe ser una URL HTTPS`.
 
 ## Desviaciones documentadas
 
-- **Municipios:** StatFlow no tiene el catalogo `colombian_municipalities`, por lo que no puede validar el codigo DANE ni derivar el departamento. Envia el codigo tal cual (5 digitos) y `*_department_code = null`; LegalSuite valida contra su catalogo y deriva el departamento.
+- **Municipios:** Master360 no tiene el catalogo `colombian_municipalities`, por lo que no puede validar el codigo DANE ni derivar el departamento. Envia el codigo tal cual (5 digitos) y `*_department_code = null`; LegalSuite valida contra su catalogo y deriva el departamento.
 - **`termination_date` centinela:** la ficha usa `9999-12-31` para "sin desvinculacion"; se traduce a `null` para no guardar fechas imposibles.
 - **`retry_sleep_ms`:** clave extra en `config/integrations.php` (2000 ms) para poder anular la espera entre reintentos en pruebas.
 
@@ -153,7 +153,7 @@ En produccion la bandera se deja en `false`: cualquier URL sin `https://` falla 
 - **Rechazos por registro invisibles en el productor.** El receptor responde `207` cuando acepta el lote pero descarta filas; `sendBatch()` trata cualquier `2xx` como exito, asi que esos rechazos no suman en `records_failed` ni en `last_failed`. Para verificar una carga masiva, contar en LegalSuite: `SELECT SUM(external_id IS NOT NULL) FROM employees;` debe igualar los registros enviados. Pendiente de mejora: volcar a `integration_sync_log.message` el conteo de rechazos que devuelve la respuesta.
 - **`integracion:estado` muestra solo el ultimo lote.** LegalSuite sobrescribe `storage/app/integraciones/last-run.json` en cada lote, de modo que en un full de 9 lotes solo se ven los totales del noveno. El total real se obtiene con SQL. Pendiente de mejora: acumular el resumen por `run_id`.
 - **`document_type` colapsado:** `employees.document_type` es `varchar(8)` en LegalSuite, asi que `CEDULA EXTRANJERIA` y `TARJETA EXTRANJERIA` se guardan como `CE`. Un valor nulo o desconocido en el origen cae en `CEDULA`.
-- **Un nulo del origen sobrescribe.** Los campos que viajan en el payload se escriben aunque lleguen en `null`: si StatFlow no tiene el dato, LegalSuite pierde el que tuviera. Afecta sobre todo a `municipality_code` / `work_department_code` (ciudad de trabajo), que en la ficha casi nunca esta diligenciada.
+- **Un nulo del origen sobrescribe.** Los campos que viajan en el payload se escriben aunque lleguen en `null`: si Master360 no tiene el dato, LegalSuite pierde el que tuviera. Afecta sobre todo a `municipality_code` / `work_department_code` (ciudad de trabajo), que en la ficha casi nunca esta diligenciada.
 - **Carrera de un segundo en el watermark.** La comparacion es estricta (`updated_at > watermark`), asi que un perfil modificado en el mismo segundo del watermark y confirmado despues de la consulta espera al full semanal. El receptor es idempotente, no hay duplicados ni perdida definitiva.
 
 ## Troubleshooting

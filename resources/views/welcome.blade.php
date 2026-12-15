@@ -337,7 +337,8 @@
 </head>
 <body>
     <header id="header">
-        <img src="{{ asset('images/logo_web.png') }}" alt="SJ Seguridad" class="logo">
+        {{-- Logo público con cache-busting: el ?v= cambia cuando se reemplaza la imagen --}}
+        <img src="{{ asset('images/logo_web.png') }}?v={{ @filemtime(public_path('images/logo_web.png')) ?: time() }}" alt="SJ Master360" class="logo">
         <nav class="nav-links">
             <a href="#inicio">Inicio</a>
             <a href="#quienes-somos">Quiénes Somos</a>

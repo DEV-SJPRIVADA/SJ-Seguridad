@@ -41,7 +41,7 @@ function renderBars(key, elementId, payload, color) {
 
     chartInstances[key] = new ApexCharts(el, {
         ...sharedChart,
-        chart: { ...sharedChart.chart, type: 'bar', height: '100%' },
+        chart: { ...sharedChart.chart, type: 'bar', height: '100%', parentHeightOffset: 0 },
         series: [{ name: 'Casos', data: series }],
         plotOptions: {
             bar: {
@@ -61,6 +61,71 @@ function renderBars(key, elementId, payload, color) {
     chartInstances[key].render();
 }
 
+/**
+ * Recurrencia: barras por periodo (mes, trimestre, semestre o año) con los periodos
+ * inclinados solo cuando hay muchos, para que las etiquetas no se encimen.
+ */
+function renderRecurrencia(elementId, payload) {
+    const el = document.querySelector(elementId);
+    if (!el) {
+        return;
+    }
+
+    destroyChart('recurrencia');
+
+    const labels = payload?.labels?.length ? payload.labels : ['Sin datos'];
+    const series = payload?.labels?.length ? payload.data.map(Number) : [0];
+    const hasValues = series.some((value) => Number(value) > 0);
+    const maxValue = series.reduce((max, value) => Math.max(max, Number(value) || 0), 0);
+    const manyBuckets = labels.length > 6;
+    const crowdedBuckets = labels.length > 12;
+
+    // Con etiquetas inclinadas hace falta más alto: el eje de periodos se come el área de barras.
+    if (manyBuckets) {
+        el.style.height = crowdedBuckets ? '260px' : '240px';
+    } else {
+        el.style.height = '';
+    }
+
+    // Conteo de clientes: con pocos casos el eje se fija en enteros para no repetir marcas con decimales.
+    const yaxisBase = {
+        min: 0,
+        labels: { style: { fontSize: '11px' }, formatter: (value) => Math.round(Number(value) || 0).toString() },
+    };
+
+    chartInstances.recurrencia = new ApexCharts(el, {
+        ...sharedChart,
+        chart: { ...sharedChart.chart, type: 'bar', height: '100%', parentHeightOffset: 0 },
+        series: [{ name: 'Clientes recurrentes', data: series }],
+        plotOptions: {
+            bar: {
+                horizontal: false,
+                borderRadius: 6,
+                columnWidth: '55%',
+                dataLabels: { position: 'top' },
+            },
+        },
+        colors: ['#be123c'],
+        dataLabels: numericLabels(hasValues),
+        grid: { ...sharedChart.grid, padding: { top: 18, right: 8, left: 4, bottom: manyBuckets ? 8 : 0 } },
+        xaxis: {
+            categories: labels,
+            labels: {
+                rotate: manyBuckets ? -35 : 0,
+                rotateAlways: manyBuckets,
+                hideOverlappingLabels: true,
+                trim: true,
+                style: { fontSize: crowdedBuckets ? '9px' : '11px' },
+            },
+        },
+        yaxis: maxValue > 0 && maxValue <= 5
+            ? { ...yaxisBase, max: maxValue, tickAmount: maxValue }
+            : { ...yaxisBase, forceNiceScale: true },
+        legend: { show: false },
+    });
+    chartInstances.recurrencia.render();
+}
+
 function boot() {
     const node = document.getElementById('servicio-cliente-dashboard-data');
     if (!node) {
@@ -72,7 +137,7 @@ function boot() {
     renderBars('categoria', '#servicio-cliente-chart-categoria', data.categoria, '#0d9488');
     renderBars('eficacia', '#servicio-cliente-chart-eficacia', data.eficacia, '#ca8a04');
     renderBars('fuente', '#servicio-cliente-chart-fuente', data.fuente, DONUT_COLORS[0]);
-    renderBars('recurrencia', '#servicio-cliente-chart-recurrencia', data.recurrencia, '#be123c');
+    renderRecurrencia('#servicio-cliente-chart-recurrencia', data.recurrencia);
 }
 
 document.addEventListener('DOMContentLoaded', boot);

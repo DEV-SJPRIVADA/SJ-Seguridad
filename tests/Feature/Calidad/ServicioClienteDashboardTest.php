@@ -109,4 +109,48 @@ class ServicioClienteDashboardTest extends TestCase
 
         $this->assertSame(3, ServicioClienteCaso::query()->count());
     }
+
+    /**
+     * La carga inicial del dashboard arranca con el mes en curso; con fechas en la URL se respeta lo enviado.
+     */
+    public function test_dashboard_defaults_to_current_month_range(): void
+    {
+        $this->seed(RoleAndPermissionSeeder::class);
+
+        $user = User::factory()->create(['must_change_password' => false]);
+        $user->givePermissionTo([
+            'view.board.calidad.servicio_cliente',
+            'servicio_cliente.fo_gi_22.view',
+        ]);
+
+        $this->travelTo('2026-12-15 10:00:00');
+
+        $inicio = now()->startOfMonth()->toDateString();
+        $fin = now()->endOfMonth()->toDateString();
+
+        $this->actingAs($user)
+            ->get(route('calidad.servicio-cliente.dashboard'))
+            ->assertOk()
+            ->assertSee('value="'.$inicio.'"', false)
+            ->assertSee('value="'.$fin.'"', false);
+
+        // Rango explícito distinto al mes en curso: se respeta el enviado.
+        $this->actingAs($user)
+            ->get(route('calidad.servicio-cliente.dashboard', [
+                'recepcion_desde' => '2026-01-01',
+                'recepcion_hasta' => '2026-03-31',
+            ]))
+            ->assertOk()
+            ->assertSee('value="2026-01-01"', false)
+            ->assertSee('value="2026-03-31"', false);
+
+        // Ambas fechas vacías en el formulario: sin filtro de recepción (histórico completo).
+        $this->actingAs($user)
+            ->get(route('calidad.servicio-cliente.dashboard', [
+                'recepcion_desde' => '',
+                'recepcion_hasta' => '',
+            ]))
+            ->assertOk()
+            ->assertDontSee('value="'.$inicio.'"', false);
+    }
 }

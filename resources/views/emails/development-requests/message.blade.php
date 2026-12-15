@@ -6,7 +6,7 @@
 > {{ $excerpt }}
 
 @component('mail::button', ['url' => $platformUrl])
-Ver conversacion en StatFlow
+Ver conversacion en {{ config('app.name') }}
 @endcomponent
 
 Gracias,<br>

@@ -7,7 +7,7 @@ return [
     | Integraciones salientes
     |--------------------------------------------------------------------------
     |
-    | SJ StatFlow es el maestro de datos de negocio y empuja (push saliente por
+    | SJ Master360 es el maestro de datos de negocio y empuja (push saliente por
     | HTTPS) un subconjunto de empleados a SJ LegalSuite. El transporte se firma
     | con HMAC-SHA256 del body crudo mas un token estatico y un timestamp.
     |

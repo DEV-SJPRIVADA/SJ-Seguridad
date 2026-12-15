@@ -80,7 +80,7 @@ class ServicioClienteController extends Controller
     {
         abort_unless($this->access->canViewDashboard(auth()->user()), 403);
 
-        $filters = $this->datatable->filtersFromRequest($request);
+        $filters = $this->datatable->dashboardFiltersFromRequest($request);
         $metrics = $this->dashboard->metrics($filters);
 
         return view('areas.calidad.servicio_cliente.dashboard', [

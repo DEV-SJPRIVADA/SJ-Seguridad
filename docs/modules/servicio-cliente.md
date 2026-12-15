@@ -74,7 +74,8 @@ Regla de seguridad del campo `cliente_nombre`: solo se acepta cuando el caso ya 
 - Dashboard con el chrome de Gestión Humana (`gh-area-dashboard-page`): filtros en panel, seis KPI en una fila y gráficos en filas de 3 y 2. JS: `resources/js/servicio-cliente-dashboard-charts.js`.
 - Los KPI Abiertos, En proceso, Cerrados y Vencidos abren FO-GI-22 con ese recorte y conservan tipo, tipología, fuente, proceso, responsable y rangos de fecha del dashboard. Vencido es plazo ya cumplido y caso no cerrado (`vencidos=1`).
 - Listado FO-GI-22: sin `eficacia` en la URL se asume **En proceso** (`ServicioClienteDatatableService::listFiltersFromRequest`); `eficacia=todos` no filtra. DataTables arranca en `pageLength: 10` (opciones 10, 25, 50, 100).
-- Recurrencia: clientes con 2 o más casos, agrupados por mes, trimestre, semestre o año.
+- Recurrencia: clientes con 2 o más casos, agrupados por mes, trimestre, semestre o año. El panel muestra el gráfico de periodos y, debajo, la lista de clientes recurrentes (no se superponen: el gráfico tiene altura fija y la lista va en su propio bloque con scroll). Con muchos periodos las etiquetas del eje se inclinan y achican para no encimarse.
+- Carga inicial del dashboard: sin `recepcion_desde` / `recepcion_hasta` en la URL, el rango se completa con el **mes en curso** (`ServicioClienteDatatableService::dashboardFiltersFromRequest`). Enviar el formulario con ambas fechas vacías muestra todo el histórico. El listado FO-GI-22 no hereda este valor por defecto.
 
 ## Roles
 

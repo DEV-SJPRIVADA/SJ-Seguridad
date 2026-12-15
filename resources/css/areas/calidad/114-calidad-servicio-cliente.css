@@ -126,9 +126,46 @@
     height: 260px;
 }
 
+.servicio-cliente-dashboard-page__recurrencia-body {
+    /* Gráfico y listado apilados: la lista nunca se monta sobre las barras. */
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 0;
+}
+
+.servicio-cliente-dashboard-page__charts-row--two .servicio-cliente-dashboard-page__chart--recurrencia {
+    flex: 0 0 auto;
+    position: relative;
+    width: 100%;
+    min-height: 200px;
+    height: 210px;
+    /* El JS sube la altura cuando hay muchos periodos; las etiquetas inclinadas no se recortan. */
+    overflow: visible;
+}
+
+.servicio-cliente-dashboard-page__recurrencia-block {
+    border-top: 1px solid #e2e8f0;
+    padding-top: 0.45rem;
+}
+
+.servicio-cliente-dashboard-page__recurrencia-title {
+    margin: 0 0 0.3rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #64748b;
+}
+
+.servicio-cliente-dashboard-page__recurrencia-scroll {
+    max-height: 11rem;
+    overflow-y: auto;
+}
+
 .servicio-cliente-dashboard-page__recurrencia {
     width: 100%;
-    margin-top: 0.65rem;
+    margin: 0;
     border-collapse: collapse;
     font-size: 0.78rem;
 }
@@ -138,6 +175,14 @@
     padding: 0.35rem 0.4rem;
     text-align: left;
     border-bottom: 1px solid #e2e8f0;
+}
+
+/* Nombres largos de cliente: recorte con puntos, el nombre completo queda en el title. */
+.servicio-cliente-dashboard-page__recurrencia td:first-child {
+    max-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .servicio-cliente-dashboard-page__recurrencia th:last-child,

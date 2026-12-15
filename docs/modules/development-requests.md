@@ -5,7 +5,7 @@
 
 ## Objetivo
 
-Modulo compartido para solicitar, priorizar y seguir desarrollos internos (StatFlow): formulario FO-TIC-23 digital, aprobacion de lider, bandeja TIC con estados del procedimiento, chat con correo y KPIs/export.
+Modulo compartido para solicitar, priorizar y seguir desarrollos internos (Master360): formulario FO-TIC-23 digital, aprobacion de lider, bandeja TIC con estados del procedimiento, chat con correo y KPIs/export.
 
 ## Alcance actual
 

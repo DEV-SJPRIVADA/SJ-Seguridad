@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Centralizar la identidad visual base de `SJ StatFlow` (marca corporativa SJ Seguridad) para que cabecera, accesos y futuras vistas reutilicen la misma marca.
+Centralizar la identidad visual base de `SJ Master360` (marca corporativa SJ Seguridad) para que cabecera, accesos y futuras vistas reutilicen la misma marca.
 
 ## Implementacion actual
 

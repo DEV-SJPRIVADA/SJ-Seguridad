@@ -60,7 +60,8 @@ Tablero **Servicio al cliente** en el área **Calidad**, con tres pestañas:
 5. Agregue observaciones cada vez que haya seguimiento.
 6. Filtre el listado y exporte a Excel si necesita el archivo. Al entrar, el listado muestra los casos **En proceso** y la tabla muestra 10 registros por página (puede cambiarla a 25, 50 o 100). Los botones de eficacia están debajo de los demás filtros.
 7. Para cargar varios casos, pulse el icono de **Carga masiva** en la barra de la tabla (entre Exportar y Nuevo caso), descargue la **plantilla**, complétela y use **Importar**. Al terminar se abre el resumen con los casos creados y las filas con error; el reporte se descarga desde ese mismo aviso.
-8. En el dashboard, elija el grano de **Recurrencia** (mes, trimestre, semestre o año) y el rango de recepción. **Abiertos**, **En proceso**, **Cerrados** y **Vencidos** abren el listado FO-GI-22 ya filtrado.
+8. En el dashboard, elija el grano de **Recurrencia** (mes, trimestre, semestre o año) y el rango de recepción. Al entrar, el rango viene con el **mes en curso**; si limpia las dos fechas y busca, verá todo el histórico. **Abiertos**, **En proceso**, **Cerrados** y **Vencidos** abren el listado FO-GI-22 ya filtrado.
+9. En el panel **Recurrencia**, el gráfico de arriba muestra cuántos clientes repitieron por periodo y la lista de abajo detalla cada cliente con **2 o más casos** (pase el mouse sobre un nombre recortado para verlo completo).
 
 ## Control de cambios
 

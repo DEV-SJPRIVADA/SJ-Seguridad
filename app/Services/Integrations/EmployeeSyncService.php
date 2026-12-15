@@ -22,7 +22,7 @@ use Throwable;
  * - Whitelist estricta de campos: nada de datos de emergencia ni department_area.
  * - Los codigos DANE de ciudad viajan tal cual (5 digitos). La validacion contra
  *   `colombian_municipalities` y la derivacion del departamento ocurren en LegalSuite,
- *   porque StatFlow no tiene ese catalogo.
+ *   porque Master360 no tiene ese catalogo.
  */
 class EmployeeSyncService
 {
@@ -104,7 +104,7 @@ class EmployeeSyncService
             'birth_date' => $this->dateValue($profile->birth_date),
             'address' => $this->nullableString($profile->address),
             'residence_municipality_code' => $this->municipalityCode($profile->residence_city_code),
-            // StatFlow no tiene catalogo DANE: LegalSuite valida y deriva el departamento.
+            // Master360 no tiene catalogo DANE: LegalSuite valida y deriva el departamento.
             'residence_department_code' => null,
             'municipality_code' => $this->municipalityCode($profile->work_city_code),
             'work_department_code' => null,

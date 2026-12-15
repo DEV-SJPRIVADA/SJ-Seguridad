@@ -118,25 +118,32 @@
                         <div class="panel__header">
                             <h3 class="panel-title">Recurrencia</h3>
                         </div>
-                        <div class="panel__body">
-                            <div id="servicio-cliente-chart-recurrencia" class="cursos-dashboard-page__chart"></div>
+                        <div class="panel__body servicio-cliente-dashboard-page__recurrencia-body">
+                            {{-- Gráfico de clientes recurrentes por periodo (grano elegido en el filtro). --}}
+                            <div id="servicio-cliente-chart-recurrencia" class="cursos-dashboard-page__chart servicio-cliente-dashboard-page__chart--recurrencia"></div>
+                            {{-- Lista de apoyo bajo el gráfico: clientes con 2 o más casos en el periodo filtrado. --}}
                             @if ($metrics['recurrencia']['clientes'] !== [])
-                                <table class="servicio-cliente-dashboard-page__recurrencia">
-                                    <thead>
-                                        <tr>
-                                            <th>Cliente</th>
-                                            <th>Casos</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach ($metrics['recurrencia']['clientes'] as $cliente)
-                                            <tr>
-                                                <td>{{ $cliente['nombre'] }}</td>
-                                                <td>{{ $cliente['total'] }}</td>
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
+                                <div class="servicio-cliente-dashboard-page__recurrencia-block">
+                                    <p class="servicio-cliente-dashboard-page__recurrencia-title">Clientes con 2 o más casos</p>
+                                    <div class="servicio-cliente-dashboard-page__recurrencia-scroll">
+                                        <table class="servicio-cliente-dashboard-page__recurrencia">
+                                            <thead>
+                                                <tr>
+                                                    <th>Cliente</th>
+                                                    <th>Casos</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach ($metrics['recurrencia']['clientes'] as $cliente)
+                                                    <tr>
+                                                        <td title="{{ $cliente['nombre'] }}">{{ $cliente['nombre'] }}</td>
+                                                        <td>{{ $cliente['total'] }}</td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
                             @endif
                         </div>
                     </div>
