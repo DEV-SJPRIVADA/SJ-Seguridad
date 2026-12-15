@@ -6,7 +6,6 @@ use App\Models\RequisitionCity;
 use App\Models\ServicioClienteCaso;
 use App\Models\ServicioClienteCategoria;
 use App\Models\ServicioClienteFuente;
-use App\Models\ServicioClienteResponsable;
 use App\Models\ServicioClienteTipologia;
 use App\Models\User;
 use App\Services\Calidad\ServicioClienteCasoService;
@@ -36,12 +35,7 @@ class ServicioClienteDashboardTest extends TestCase
             'is_active' => true,
             'sort_order' => 1,
         ]);
-        $responsable = ServicioClienteResponsable::query()->create([
-            'code' => 'COORDINADOR',
-            'name' => 'COORDINADOR',
-            'is_active' => true,
-            'sort_order' => 1,
-        ]);
+        $responsable = 'COORDINADOR';
 
         $service = app(ServicioClienteCasoService::class);
         $base = [
@@ -53,7 +47,7 @@ class ServicioClienteDashboardTest extends TestCase
             'categoria_id' => $categoria->id,
             'correccion' => 'CORRECCION',
             'accion_realizar' => 'ACCION',
-            'responsable_id' => $responsable->id,
+            'responsable' => $responsable,
             'eficacia' => 'abierto',
             'fecha_recepcion' => '2026-01-05',
         ];
@@ -72,7 +66,7 @@ class ServicioClienteDashboardTest extends TestCase
             'tipo_cliente' => '',
             'tipologia_id' => '',
             'fuente_id' => '',
-            'responsable_id' => '',
+            'responsable' => '',
             'eficacia' => '',
             'verificacion_desde' => '',
             'verificacion_hasta' => '',

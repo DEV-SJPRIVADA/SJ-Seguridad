@@ -48,9 +48,10 @@
                     <div>
                         <h3 class="panel-title">Programación de turnos</h3>
                         <p class="panel-text">
-                            Vista completa del mes por empleado. Haga doble clic en un día para registrar,
-                            ajustar o vaciar sus turnos. Las horas se suman por fila. Use el botón de
-                            papelera para eliminar los turnos de varios días de una vez.
+                            Vista completa del mes por empleado. Haga doble clic en un día para registrar
+                            sus turnos y, si aplica, la novedad de ese día. Las horas se suman por fila y las
+                            novedades aparecen como chip en la celda. Use el botón de papelera para eliminar
+                            los turnos de varios días de una vez.
                         </p>
                     </div>
                     <a
@@ -149,6 +150,9 @@
                             <strong>{{ number_format($resumen['empleados']) }}</strong> empleado(s) ·
                             <strong>{{ number_format($resumen['programados']) }}</strong> con programación ·
                             <strong>{{ $resumen['horas'] }}</strong> h en el mes
+                            @if (($resumen['novedades'] ?? 0) > 0)
+                                · <strong>{{ number_format($resumen['novedades']) }}</strong> novedad(es)
+                            @endif
                             @if ($programacionActiva)
                                 · Programación <strong>{{ $programacionActiva->nombre }}</strong>
                             @else
@@ -241,6 +245,19 @@
                                     x-on:click="abrirProgramar()"
                                 >
                                     <x-lucide-user-plus width="18" height="18" aria-hidden="true" />
+                                </button>
+                            @endif
+
+                            {{-- Registrar novedad por rango de días (captura desde Turnos). --}}
+                            @if ($puedeEditar)
+                                <button
+                                    type="button"
+                                    class="req-manage-filters__icon-btn req-manage-filters__icon-btn--ghost"
+                                    title="Registrar novedad por rango"
+                                    aria-label="Registrar novedad por rango"
+                                    x-on:click="abrirNovedadRango()"
+                                >
+                                    <x-lucide-calendar-plus width="18" height="18" aria-hidden="true" />
                                 </button>
                             @endif
 
@@ -416,12 +433,15 @@
                                         @foreach ($dias as $dia)
                                             @php
                                                 $chips = $fila['celdas'][$dia['fecha']] ?? [];
+                                                // Novedades del día: chip propio junto a los turnos.
+                                                $novedadesDia = $fila['novedades'][$dia['fecha']] ?? [];
                                             @endphp
                                             <td
                                                 class="nomina-turnos-page__celda
                                                     {{ $dia['domingo'] ? 'nomina-turnos-page__celda--domingo' : '' }}
                                                     {{ $dia['festivo'] ? 'nomina-turnos-page__celda--festivo' : '' }}
                                                     {{ $chips !== [] ? 'nomina-turnos-page__celda--con-turno' : '' }}
+                                                    {{ $novedadesDia !== [] && $chips === [] ? 'nomina-turnos-page__celda--con-novedad' : '' }}
                                                     {{ $dia['domingo'] && ! $loop->last ? 'nomina-turnos-page__celda--semana' : '' }}"
                                                 data-fecha="{{ $dia['fecha'] }}"
                                                 data-empleado="{{ $fila['id'] }}"
@@ -436,7 +456,7 @@
                                                         ? 'Aplicar la serie desde el {{ $dia['numero'] }} {{ $dia['abrev'] }}'
                                                         : (modoBorrado
                                                             ? (tieneTurnosDia({{ $fila['id'] }}, '{{ $dia['fecha'] }}') ? 'Clic o arrastre para seleccionar el día completo' : 'Sin turnos para eliminar')
-                                                            : 'Doble clic para programar el {{ $dia['numero'] }} {{ $dia['abrev'] }}')"
+                                                            : 'Doble clic para programar turnos o novedad del {{ $dia['numero'] }} {{ $dia['abrev'] }}')"
                                                     x-on:click="serieActiva && !modoBorrado ? abrirAplicarSerie({{ $fila['id'] }}, '{{ $dia['fecha'] }}') : null"
                                                     x-on:mousedown="iniciarArrastre({{ $fila['id'] }}, '{{ $dia['fecha'] }}', $event)"
                                                     x-on:touchstart="iniciarToque({{ $fila['id'] }}, '{{ $dia['fecha'] }}', $event)"
@@ -454,6 +474,16 @@
                                                         <span class="nomina-turnos-page__turno-horas">
                                                             {{ $chip['corta_entrada'] }}–{{ $chip['corta_salida'] }}
                                                         </span>
+                                                    </span>
+                                                @endforeach
+
+                                                {{-- Novedad del día: el tooltip trae el nombre completo del tipo. --}}
+                                                @foreach ($novedadesDia as $novedadDia)
+                                                    <span
+                                                        class="nomina-turnos-page__novedad"
+                                                        title="Novedad: {{ $novedadDia['tipo'] }}"
+                                                    >
+                                                        {{ $novedadDia['codigo'] !== '' ? $novedadDia['codigo'] : $novedadDia['tipo'] }}
                                                     </span>
                                                 @endforeach
                                             </td>
@@ -704,6 +734,106 @@
                             menor o igual a la entrada, el turno termina al día siguiente. Los turnos del día se
                             reemplazan por los que registre aquí.
                         </p>
+
+                        {{-- Novedad del día: captura dentro del mismo modal. Los campos y el botón
+                             se asocian por atributo `form` al formulario externo, para no anidar forms. --}}
+                        @if ($puedeEditar)
+                            <fieldset class="nomina-turno-modal__fieldset nomina-turno-modal__novedad">
+                                <legend class="nomina-turno-modal__legend">Novedad del día</legend>
+
+                                @if ($tiposNovedad->isEmpty())
+                                    <p class="nomina-turno-modal__hint">
+                                        No hay tipos de novedad activos. Adminístrelos en
+                                        <strong>Parámetros → Tipos de novedad</strong>.
+                                    </p>
+                                @else
+                                    <div class="nomina-turno-modal__novedad-campos">
+                                        <div class="form-field">
+                                            <label class="form-label" for="turno_novedad_tipo">Tipo</label>
+                                            <x-searchable-select
+                                                id="turno_novedad_tipo"
+                                                name="tipo_novedad_id"
+                                                form="nomina-turno-novedad"
+                                                :options="$tiposNovedad
+                                                    ->mapWithKeys(fn ($tipo) => [(string) $tipo->id => $tipo->nombre])
+                                                    ->all()"
+                                                :value="''"
+                                                placeholder="Sin novedad"
+                                                search-placeholder="Buscar tipo…"
+                                                :allow-clear="true"
+                                                :required="false"
+                                                x-on:change="setTipoNovedad($event)"
+                                            />
+                                        </div>
+
+                                        <div class="form-field">
+                                            <label class="form-label" for="turno_novedad_hasta">Hasta</label>
+                                            <input
+                                                class="form-input"
+                                                type="date"
+                                                id="turno_novedad_hasta"
+                                                name="fecha_hasta"
+                                                form="nomina-turno-novedad"
+                                                x-model="form.novedadHasta"
+                                                x-bind:min="form.fecha"
+                                            >
+                                        </div>
+
+                                        <div class="form-field">
+                                            <label class="form-label" for="turno_novedad_notas">Notas</label>
+                                            <input
+                                                class="form-input"
+                                                type="text"
+                                                id="turno_novedad_notas"
+                                                name="notas"
+                                                form="nomina-turno-novedad"
+                                                maxlength="255"
+                                                autocomplete="off"
+                                                x-model="form.novedadNotas"
+                                            >
+                                        </div>
+
+                                        <button
+                                            type="submit"
+                                            form="nomina-turno-novedad"
+                                            class="btn btn--secondary btn--sm nomina-turno-modal__novedad-btn"
+                                            x-bind:disabled="! puedeRegistrarNovedad"
+                                        >
+                                            <x-lucide-calendar-plus width="15" height="15" aria-hidden="true" />
+                                            Registrar novedad
+                                        </button>
+                                    </div>
+
+                                    <p class="nomina-turno-modal__hint">
+                                        Se registra desde el día abierto hasta la fecha «Hasta» (un día como mínimo).
+                                        Registrar la misma novedad dos veces actualiza sus notas.
+                                    </p>
+
+                                    {{-- Novedades ya registradas en el día abierto. --}}
+                                    <ul class="nomina-turno-modal__novedad-lista" x-show="novedadesDia.length > 0" x-cloak>
+                                        <template x-for="novedad in novedadesDia" :key="novedad.id">
+                                            <li class="nomina-turno-modal__novedad-item">
+                                                <span class="nomina-turno-modal__novedad-nombre" x-text="novedad.tipo"></span>
+                                                <span class="nomina-turno-modal__novedad-meta" x-text="novedad.notas || 'Sin notas'"></span>
+                                                <button
+                                                    type="submit"
+                                                    class="cursos-catalogo-page__icon-btn cursos-catalogo-page__icon-btn--danger"
+                                                    title="Eliminar novedad"
+                                                    aria-label="Eliminar novedad"
+                                                    x-bind:form="'nomina-novedad-eliminar-' + novedad.id"
+                                                >
+                                                    <x-lucide-trash-2 width="16" height="16" aria-hidden="true" />
+                                                </button>
+                                            </li>
+                                        </template>
+                                    </ul>
+
+                                    <p class="nomina-turno-modal__hint" x-show="novedadesDia.length === 0" x-cloak>
+                                        Este día no tiene novedades registradas.
+                                    </p>
+                                @endif
+                            </fieldset>
+                        @endif
                     </div>
 
                     <div class="ficha-empleados-masivos-modal__footer nomina-turno-modal__footer">
@@ -723,6 +853,35 @@
                     </div>
                 </form>
 
+                @if ($puedeEditar)
+                    {{-- Formulario aparte: registrar la novedad del día (campos asociados por `form`). --}}
+                    <form
+                        method="POST"
+                        action="{{ route('nomina.novedades.store') }}"
+                        id="nomina-turno-novedad"
+                        class="nomina-turno-modal__vaciar"
+                    >
+                        @csrf
+                        <input type="hidden" name="empleado_id" :value="form.empleadoId">
+                        <input type="hidden" name="fecha_desde" :value="form.fecha">
+                    </form>
+
+                    {{-- Un formulario de eliminación por novedad listada en el día (sin anidar forms). --}}
+                    <template x-for="novedad in novedadesDia" :key="'eliminar-' + novedad.id">
+                        <form
+                            method="POST"
+                            :id="'nomina-novedad-eliminar-' + novedad.id"
+                            :action="urlEliminarNovedad(novedad.id)"
+                            class="nomina-turno-modal__vaciar js-confirm-delete"
+                            data-confirm-title="Eliminar novedad"
+                            :data-confirm-message="'¿Eliminar la novedad «' + novedad.tipo + '»? Esta acción no se puede deshacer.'"
+                        >
+                            @csrf
+                            @method('DELETE')
+                        </form>
+                    </template>
+                @endif
+
                 {{-- Formulario aparte: vaciar la programación del día abierto --}}
                 <form
                     method="POST"
@@ -736,6 +895,144 @@
                 </form>
             </div>
         </x-modal>
+
+        {{-- Modal: registrar una novedad por rango de días desde Turnos --}}
+        @if ($puedeEditar)
+            <x-modal name="nomina-novedad-rango" maxWidth="lg" focusable>
+                <div class="modal-card ficha-empleados-masivos-modal nomina-turno-modal nomina-novedad-rango">
+                    <div class="ficha-empleados-masivos-modal__header nomina-turno-modal__header">
+                        <div class="ficha-empleados-masivos-modal__heading">
+                            <span class="ficha-empleados-masivos-modal__heading-icon nomina-turno-modal__icon" aria-hidden="true">
+                                <x-lucide-calendar-plus width="18" height="18" aria-hidden="true" />
+                            </span>
+                            <div>
+                                <p class="nomina-turno-modal__eyebrow">Novedades</p>
+                                <h3 class="ficha-empleados-masivos-modal__title">Registrar novedad por rango</h3>
+                                <p class="ficha-empleados-masivos-modal__lead">
+                                    La novedad se expande a una fila por día entre las fechas elegidas.
+                                    Elija el rango dentro de {{ $mesNombre }} {{ $anio }} o en meses posteriores.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            class="ficha-empleados-masivos-modal__close"
+                            aria-label="Cerrar"
+                            x-on:click="cerrarNovedadRango()"
+                        >
+                            <x-lucide-x width="18" height="18" aria-hidden="true" />
+                        </button>
+                    </div>
+
+                    <form method="POST" action="{{ route('nomina.novedades.store') }}" class="nomina-turno-modal__form">
+                        @csrf
+
+                        <div class="nomina-turno-modal__body">
+                            @if ($tiposNovedad->isEmpty())
+                                <p class="nomina-turno-modal__hint">
+                                    No hay tipos de novedad activos. Adminístrelos en
+                                    <strong>Parámetros → Tipos de novedad</strong>.
+                                </p>
+                            @else
+                                <div class="form-field">
+                                    <label class="form-label" for="novedad_rango_empleado">Empleado</label>
+                                    <x-searchable-select
+                                        id="novedad_rango_empleado"
+                                        name="empleado_id"
+                                        :options="$empleadosNovedad
+                                            ->mapWithKeys(fn ($empleado) => [(string) $empleado->id => $empleado->cedula.' · '.$empleado->nombre])
+                                            ->all()"
+                                        :value="''"
+                                        placeholder="Seleccione el empleado"
+                                        search-placeholder="Buscar por cédula o nombre…"
+                                        :allow-clear="false"
+                                        :required="true"
+                                        x-on:change="setEmpleadoNovedadRango($event)"
+                                    />
+                                </div>
+
+                                <div class="form-field">
+                                    <label class="form-label" for="novedad_rango_tipo">Tipo de novedad</label>
+                                    <x-searchable-select
+                                        id="novedad_rango_tipo"
+                                        name="tipo_novedad_id"
+                                        :options="$tiposNovedad
+                                            ->mapWithKeys(fn ($tipo) => [(string) $tipo->id => $tipo->nombre])
+                                            ->all()"
+                                        :value="''"
+                                        placeholder="Seleccione el tipo"
+                                        search-placeholder="Buscar tipo…"
+                                        :allow-clear="false"
+                                        :required="true"
+                                        x-on:change="setTipoNovedadRango($event)"
+                                    />
+                                </div>
+
+                                <div class="nomina-novedad-rango__fechas">
+                                    <div class="form-field">
+                                        <label class="form-label" for="novedad_rango_desde">Desde</label>
+                                        <input
+                                            class="form-input"
+                                            type="date"
+                                            id="novedad_rango_desde"
+                                            name="fecha_desde"
+                                            x-model="novedadRango.desde"
+                                            x-on:change="normalizarRangoNovedad()"
+                                            required
+                                        >
+                                    </div>
+                                    <div class="form-field">
+                                        <label class="form-label" for="novedad_rango_hasta">Hasta</label>
+                                        <input
+                                            class="form-input"
+                                            type="date"
+                                            id="novedad_rango_hasta"
+                                            name="fecha_hasta"
+                                            x-model="novedadRango.hasta"
+                                            x-on:change="normalizarRangoNovedad()"
+                                            required
+                                        >
+                                    </div>
+                                </div>
+
+                                <div class="form-field">
+                                    <label class="form-label" for="novedad_rango_notas">Notas (opcional)</label>
+                                    <input
+                                        class="form-input"
+                                        type="text"
+                                        id="novedad_rango_notas"
+                                        name="notas"
+                                        maxlength="255"
+                                        autocomplete="off"
+                                        x-model="novedadRango.notas"
+                                    >
+                                </div>
+
+                                <p class="nomina-novedad-rango__resumen">
+                                    <x-lucide-info width="14" height="14" aria-hidden="true" />
+                                    <span x-text="novedadRangoDias"></span> día(s) para
+                                    <strong x-text="novedadRangoEmpleadoNombre || 'el empleado seleccionado'"></strong>.
+                                    Registrar el mismo tipo en una fecha ya marcada actualiza sus notas.
+                                </p>
+                            @endif
+                        </div>
+
+                        <div class="ficha-empleados-masivos-modal__footer nomina-turno-modal__footer">
+                            <button type="button" class="btn btn--secondary btn--sm" x-on:click="cerrarNovedadRango()">
+                                Cancelar
+                            </button>
+                            <button
+                                type="submit"
+                                class="btn btn--primary btn--sm"
+                                x-bind:disabled="{{ $tiposNovedad->isEmpty() ? 'true' : '! novedadRangoPuedeGuardar' }}"
+                            >
+                                Registrar novedad
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </x-modal>
+        @endif
 
         {{-- Modal: programar empleados existentes en el mes --}}
         @if ($puedeProgramar)

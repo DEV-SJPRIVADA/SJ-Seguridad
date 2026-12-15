@@ -37,9 +37,15 @@ return [
 
     /*
     | Carga masiva FO-GI-22: solo altas de casos desde Excel/CSV.
+    |
+    | `cliente_sin_matriz`: permite la carga inicial histórica. Un cliente externo
+    | que no exista en la matriz comercial entra al caso sin vínculo
+    | (`commercial_client_id` nulo) y se conserva el nombre del Excel.
+    | Al conciliar la matriz, ponerlo en `false` para volver al modo estricto.
     */
     'import' => [
         'max_rows' => 2000,
+        'cliente_sin_matriz' => true,
     ],
 
     /*

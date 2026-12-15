@@ -20,7 +20,6 @@ final class ServicioClienteDatatableService
             'tipologia:id,name',
             'fuente:id,name',
             'categoria:id,name',
-            'responsable:id,name',
             'proceso:id,name',
             'ciudad:id,name',
         ])->withCount('observaciones');
@@ -44,7 +43,7 @@ final class ServicioClienteDatatableService
             'tipologia_id' => $request->string('tipologia_id')->toString(),
             'fuente_id' => $request->string('fuente_id')->toString(),
             'proceso_id' => $request->string('proceso_id')->toString(),
-            'responsable_id' => $request->string('responsable_id')->toString(),
+            'responsable' => $request->string('responsable')->toString(),
             'eficacia' => $request->string('eficacia')->toString(),
             'recepcion_desde' => $request->string('recepcion_desde')->toString(),
             'recepcion_hasta' => $request->string('recepcion_hasta')->toString(),
@@ -58,7 +57,7 @@ final class ServicioClienteDatatableService
     }
 
     /**
-     * Listado FO-GI-22: sin eficacia en la URL se asume Abierto. «todos» no filtra.
+     * Listado FO-GI-22: sin eficacia en la URL se asume En proceso. «todos» no filtra.
      *
      * @return array<string, mixed>
      */
@@ -66,7 +65,7 @@ final class ServicioClienteDatatableService
     {
         $filters = $this->filtersFromRequest($request);
         if (($filters['eficacia'] ?? '') === '') {
-            $filters['eficacia'] = ServicioClienteCaso::EFICACIA_ABIERTO;
+            $filters['eficacia'] = ServicioClienteCaso::EFICACIA_EN_PROCESO;
         }
 
         return $filters;
@@ -87,12 +86,17 @@ final class ServicioClienteDatatableService
             'tipologia_id' => 'tipologia_id',
             'fuente_id' => 'fuente_id',
             'proceso_id' => 'proceso_id',
-            'responsable_id' => 'responsable_id',
         ] as $key => $column) {
             $value = $filters[$key] ?? '';
             if ($value !== null && $value !== '') {
                 $query->where($column, (int) $value);
             }
+        }
+
+        // Responsable es texto libre: el filtro busca coincidencias parciales.
+        $responsable = trim((string) ($filters['responsable'] ?? ''));
+        if ($responsable !== '') {
+            $query->where('responsable', 'like', '%'.$responsable.'%');
         }
 
         $eficacia = (string) ($filters['eficacia'] ?? '');
@@ -176,6 +180,7 @@ final class ServicioClienteDatatableService
                 ->orWhere('descripcion', 'like', $like)
                 ->orWhere('correccion', 'like', $like)
                 ->orWhere('accion_realizar', 'like', $like)
+                ->orWhere('responsable', 'like', $like)
                 ->orWhere('eficacia', 'like', $like);
 
             if (ctype_digit($search)) {
@@ -185,7 +190,6 @@ final class ServicioClienteDatatableService
             $inner->orWhereHas('tipologia', fn (Builder $rel) => $rel->where('name', 'like', $like))
                 ->orWhereHas('fuente', fn (Builder $rel) => $rel->where('name', 'like', $like))
                 ->orWhereHas('categoria', fn (Builder $rel) => $rel->where('name', 'like', $like))
-                ->orWhereHas('responsable', fn (Builder $rel) => $rel->where('name', 'like', $like))
                 ->orWhereHas('proceso', fn (Builder $rel) => $rel->where('name', 'like', $like))
                 ->orWhereHas('ciudad', fn (Builder $rel) => $rel->where('name', 'like', $like))
                 ->orWhereHas('observaciones', fn (Builder $rel) => $rel->where('texto', 'like', $like));
@@ -211,6 +215,7 @@ final class ServicioClienteDatatableService
             1 => $query->orderBy('fecha_recepcion', $direction),
             2 => $query->orderBy('tipo_cliente', $direction),
             5 => $query->orderBy('cliente_nombre', $direction),
+            11 => $query->orderBy('responsable', $direction),
             12 => $query->orderBy('fecha_ejecucion', $direction),
             13 => $query->orderBy('fecha_verificacion', $direction),
             14 => $query->orderBy('fecha_plazo_respuesta', $direction),
@@ -243,7 +248,7 @@ final class ServicioClienteDatatableService
             e((string) ($caso->categoria?->name ?: '—')),
             e($this->clip($caso->correccion)),
             e($this->clip($caso->accion_realizar)),
-            e((string) ($caso->responsable?->name ?: '—')),
+            e((string) ($caso->responsable ?: '—')),
             e(DisplayDate::date($caso->fecha_ejecucion)),
             e(DisplayDate::date($caso->fecha_verificacion)),
             e(DisplayDate::date($caso->fecha_plazo_respuesta)),

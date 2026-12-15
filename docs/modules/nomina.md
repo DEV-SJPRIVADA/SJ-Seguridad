@@ -150,6 +150,17 @@ La base diaria que libera una novedad de `afecta_base_horas` se calcula con `bas
 
 Los tipos se administran en **Parámetros → Tipos de novedad** con el permiso `nomina.parametros.edit`. La tabla permite editar `codigo`, `nombre`, las tres banderas, `activo` y `orden` en línea (`PUT nomina/parametros/tipos/{tipo}`) y crear tipos nuevos (`POST nomina/parametros/tipos`). Código y nombre se guardan en mayúsculas; el código solo admite letras, números y guion bajo y es único. Cada mutación se audita como `nomina_parametros / tipo_crear` o `tipo_actualizar` con el antes/después de las banderas.
 
+### Captura y consulta
+
+La captura vive en **Turnos** (`nomina.turnos.index`) y el listado en **Novedades** (`nomina.novedades.index`), que es solo de consulta:
+
+- **Por día:** el modal `nomina-turno-dia` incluye la sección **Novedad del día** (tipo, fecha `hasta` y notas). Los campos y el botón se asocian con `form="nomina-turno-novedad"` a un formulario externo al del turno, porque HTML no permite anidar formularios; cada novedad listada en el día tiene su propio formulario de eliminación referenciado por `x-bind:form`. La sección solo se renderiza con `nomina.calcular`.
+- **Por rango:** el botón de la barra (icono `calendar-plus`) abre el modal `nomina-novedad-rango` con empleado, tipo, `desde`, `hasta` y notas. El selector lista los empleados **activos del área** (`$empleadosNovedad`), no solo los programados en el mes. Las dos fechas son campos libres (sin `min`/`max` cruzados, que bloqueaban escribir una fecha posterior): `normalizarRangoNovedad()` acomoda el otro extremo cuando el usuario las deja invertidas. El resumen calcula los días del rango en cliente y el servidor los valida igual (máximo 62 días en `StoreNovedadNominaRequest`). El rango no se limita al mes visible de la grilla.
+- Ambas rutas hacen `POST nomina/novedades` (`StoreNovedadNominaRequest`, que aplica `UppercasesValidatedText` a las notas) y el controlador redirige a `nomina.turnos.index` del mes de `fecha_desde`.
+- `NovedadNominaController@store` sigue expandiendo el rango a una fila por día con `updateOrCreate` sobre `empleado + fecha + tipo` y copia las banderas del tipo; `destroy` conserva el filtro previo con `redirect()->back()` y audita `nomina_novedades / eliminar`.
+
+La grilla pinta cada novedad como chip ámbar (`nomina-turnos-page__novedad`) en la celda del día —usando `codigo` del tipo y `title` con el nombre completo— y la celda recibe `nomina-turnos-page__celda--con-novedad` cuando tiene novedad y ningún turno. El payload de Alpine (`novedades`, `tiposNovedad`, `empleadosNovedad`, `novedadDeleteUrl`) alimenta el modal y el resumen del periodo.
+
 ### Modos
 
 - **Exacto:** minutos enteros y bcmath escala 12; redondeo final a peso (half-up).
@@ -171,18 +182,40 @@ Se captura por quincena. Si `tvf_constitutivo_salario` está activo entra al T-D
 
 ## Listado server-side
 
-`NominaDatatableService` responde el histórico con búsqueda por empleado/cédula/área, filtros por empleado, año y mes, y orden por columna. La vista usa DataTables `serverSide: true`.
+`NominaDatatableService` responde el histórico con búsqueda por empleado/cédula/área, filtros por empleado, año y mes, y orden por columna. La vista usa DataTables `serverSide: true`. Cada fila trae en `acciones` un botón `js-nomina-liquidacion-detalle` con `data-detalle-url`; el clic se atiende por delegación (`$table.on('click', …)`) porque DataTables inyecta el HTML de la fila.
+
+### Detalle de una liquidación (`GET nomina/liquidaciones/{liquidacion}`)
+
+Devuelve JSON con los metadatos del registro (empleado, periodo, quincena, modo, área, autor, `calculado_at`) y el campo `html`: el cuerpo de la quincena ya renderizado con `calculadora.partials.quincena-cuerpo`. Así el modal del histórico y la tarjeta de la calculadora comparten una sola plantilla.
+
+- **Normalización:** `App\Support\Nomina\QuincenaDetallePresenter::desdeArray()` convierte el `detalle_json` guardado (o `desdeResultado()` del DTO en vivo) en la forma que consume el partial, tolerando bloques ausentes.
+- **Registros previos sin `detalle_json`:** se arma un detalle mínimo con las columnas de la fila, se responde `sin_detalle: true` y el modal avisa que solo hay totales.
+- **Aislamiento:** `autorizado()` filtra con `NominaVisibility::liquidaciones()` (por `area_key`) y responde **404** si la liquidación es de otra área, para no revelar su existencia.
+- **Export de una quincena** (`GET nomina/liquidaciones/{liquidacion}/exportar`, `nomina.exportar`): reutiliza `NominaLiquidacionesExport` acotado con `whereKey()`; conserva las tres hojas (*Liquidaciones*, *Detalle días*, *Segmentos*).
+- Front: `nominaLiquidacionDetalle` (`resources/js/components/nomina-liquidacion-detalle.js`) maneja carga, error con reintento y timeout de 15 s; estilo en `129-nomina-liquidacion-detalle.css`.
+
+`NovedadNominaDatatableService` hace lo propio con el listado de novedades (`GET nomina/novedades/datatable`): filtros por empleado, tipo de novedad y rango `desde`/`hasta`, búsqueda por cédula/nombre/tipo/notas y orden por columna, siempre acotado por `NominaVisibility::porEmpleado()`. La columna **Acciones** solo se emite con `nomina.validar` (`nomina.calcular`) y elimina la fila con el patrón `.js-confirm-delete`. El tope duro de filas es 100 por página (500 si se pide `length = -1`).
+
+### Export del cálculo en vivo (`GET nomina/calculadora/exportar`)
+
+`CalculadoraController@exportar` recalcula con los mismos parámetros del formulario (el resultado no se persiste entre peticiones) y **no guarda** en el histórico. Acepta `tipo_liquidacion`, `empleado_id` o `programacion_id`, `anio`, `mes` y `modo`.
+
+- `NominaCalculoExport` genera las mismas tres hojas que el export del histórico y acepta **uno o varios** `ResultadoMes`, así sirve para una persona y para una programación completa.
+- Requiere `nomina.exportar`; el botón solo se renderiza con ese permiso y su script se emite dentro de `@if ($puedeExportar)`.
+- El botón arma la URL con `FormData` del propio formulario (los `<x-searchable-select>` guardan el valor en un input oculto), enviando solo el identificador del modo activo.
+- Audita `nomina / exportar_calculo` con tipo, periodo, modo y número de empleados.
 
 ## Interfaz de las pantallas operativas
 
-Las cuatro pantallas de trabajo —**Calculadora**, **Empleados**, **Parámetros** e **Histórico**— comparten la familia visual de Turnos y se apoyan en `resources/css/modules/nomina/127-nomina-pages.css` (capa 127, última en `app.css`). Todo el estilo vive bajo el prefijo `.nomina-page` y no reescribe chrome compartido; `.nomina-page .panel` libera el alto máximo del shell de listados para que estas pantallas crezcan con su contenido.
+Las cinco pantallas de trabajo —**Calculadora**, **Empleados**, **Parámetros**, **Histórico** y **Novedades**— comparten la familia visual de Turnos y se apoyan en `resources/css/modules/nomina/127-nomina-pages.css` (capa 127) y `128-nomina-novedades.css` (capa 128). Todo el estilo vive bajo el prefijo `.nomina-page` y no reescribe chrome compartido; `.nomina-page .panel` libera el alto máximo del shell de listados para que estas pantallas crezcan con su contenido.
 
 - **Chrome:** cabecera con título, texto guía y acciones; filtros dentro de `<details class="req-manage-filters__panel">`; toolbar con icon-buttons canónicos (`req-manage-filters__icon-btn` en chrome y filtros, `cursos-catalogo-page__icon-btn` en acciones de fila); tablas `.data-table` dentro de `.data-table-wrap`.
 - **Controles:** todos los selectores usan `<x-searchable-select>` (sin `<select>` nativo ni Select2); las fechas de tabla usan `<x-date-table>` (`d/m/y`); la exportación usa `<x-export-excel>`.
-- **Calculadora:** formulario en dos bloques («Empleado y periodo» y «Validación y conceptos adicionales»), cuatro tarjetas KPI del resultado (neto del mes, T-DEV, recargos + extras, deducciones) y una tarjeta por quincena con los grupos **Devengos** y **Deducciones y bases**, más un desplegable con el detalle por día (festivo/descanso marcados con badge).
+- **Calculadora:** formulario en **dos tarjetas lado a lado** («Empleado y periodo» a la izquierda, «Validación y conceptos adicionales» a la derecha con `grid-template-columns: 1.45fr 1fr`, apiladas por debajo de 1280 px), cuatro tarjetas KPI del resultado (neto del mes, T-DEV, recargos + extras, deducciones) y una tarjeta por quincena con los grupos **Devengos** y **Deducciones y bases**, más un desplegable con el detalle por día (festivo/descanso marcados con badge).
 - **Empleados:** filtro local por texto y estado (sin recargar la página) con contador de visibles; tabla con badges Activo/Inactivo y acción de fila para activar o inactivar; el formulario de registro se abre con el botón `+` de la barra (arranca abierto si no hay empleados o si hay errores de validación).
 - **Parámetros:** pestañas Alpine (Vigencias / Festivos / Tipos de novedad) con contadores; las vigencias muestran KPIs del parámetro actual; la tabla de tipos conserva la edición en línea con `form="tipo-novedad-{id}"` y el botón de guardar por fila, patrón que valida `TiposNovedadConfigTest`.
 - **Histórico:** filtros plegables con empleado y mes por buscador y año numérico, resumen del periodo activo, DataTable server-side intacto (`data-dt-url`) y exportación en la barra de herramientas.
+- **Novedades:** listado de solo consulta (sin formulario de alta) con filtros plegables de empleado, tipo de novedad y rango `desde`/`hasta` (por defecto el mes en curso), contador del filtro alimentado por `recordsFiltered`, DataTable server-side y pills de efectos (`nomina-novedades-page__efecto--salario` / `--horas`). Su capa de estilos es `resources/css/modules/nomina/128-nomina-novedades.css` (capa 128).
 
 ## Programación mensual de turnos (grilla)
 
@@ -309,7 +342,7 @@ Los cuatro se ejecutan desde `DatabaseSeeder`.
 ## Pruebas
 
 - `tests/Unit/Nomina`: motor puro (`CalculadoraNominaTest`, incluye efectos de novedad en base/salario y exclusión del TVF del IBC), validaciones (`ValidadorTurnosTest`) y aritmética (`DecimalNominaTest`).
-- `tests/Feature/Nomina`: acceso por permisos, cálculo y guardado de dos quincenas, turno de año nuevo (RN/RFD/RFN), importación CSV, plantilla, DataTable, export, grilla mensual de turnos con borrado múltiple (`TurnosGridTest`), series de turnos (`SeriesTurnosTest`: CRUD, validación, previsualización y aplicación mes/año), copia de banderas de novedad (`NovedadAfectaFlagsTest`), configuración de tipos de novedad (`TiposNovedadConfigTest`) y aislamiento por área (`NominaAislamientoTest`: visibilidad, escritura cruzada, conflicto de liquidación, usuario sin área y bypass de administrador).
+- `tests/Feature/Nomina`: acceso por permisos, cálculo y guardado de dos quincenas, turno de año nuevo (RN/RFD/RFN), importación CSV, plantilla, DataTable, export, grilla mensual de turnos con borrado múltiple (`TurnosGridTest`), series de turnos (`SeriesTurnosTest`: CRUD, validación, previsualización y aplicación mes/año), copia de banderas de novedad (`NovedadAfectaFlagsTest`), configuración de tipos de novedad (`TiposNovedadConfigTest`), listado de novedades y su captura desde Turnos (`NovedadesListadoTest`) y aislamiento por área (`NominaAislamientoTest`: visibilidad, escritura cruzada, conflicto de liquidación, usuario sin área y bypass de administrador).
 
 ## Decisiones abiertas
 
@@ -336,3 +369,7 @@ Los cuatro se ejecutan desde `DatabaseSeeder`.
 | 2026-12-11 | Series de turnos reutilizables: CRUD con nombre único y ciclo de hasta 60 días (turnos o descanso), previsualización y aplicación desde un día hasta fin de mes o de año con reemplazo del rango, programación de todos los meses alcanzados y auditoría `serie_*` / `aplicar_serie`. |
 | 2026-12-11 | Rediseño de las cuatro pantallas operativas (Calculadora, Empleados, Parámetros e Histórico) con la familia visual de Turnos: filtros plegables, icon-buttons canónicos, tarjetas KPI, pestañas internas, tablas corporativas y buscadores `<x-searchable-select>`; nueva capa `127-nomina-pages.css`. Sin cambios de rutas, permisos ni contrato de datos. |
 | 2026-12-14 | Aislamiento por área del simulador: `nomina_empleados.area_key` y `nomina_programaciones.area_key` (migración aditiva), regla central en `NominaVisibility`, filtros en calculadora, turnos, novedades, empleados, programaciones e histórico, validación de alcance en cada escritura, importación acotada al área y bloqueo de sobrescritura de liquidaciones entre áreas. Catálogos legales (parámetros, festivos, tipos de novedad) siguen globales. |
+| 2026-12-15 | Novedades pasa a **listado de solo consulta** con DataTable server-side (`NovedadNominaDatatableService`, `GET nomina/novedades/datatable`) y filtros por empleado, tipo y rango `desde`/`hasta`; nueva capa `128-nomina-novedades.css`. La captura se traslada a **Turnos**: sección «Novedad del día» en el modal de la celda y modal «Registrar novedad por rango» en la barra, con chip ámbar por día en la grilla. `StoreNovedadNominaRequest` aplica `UppercasesValidatedText` a las notas. |
+| 2026-12-15 | Histórico con **detalle de liquidación**: `GET nomina/liquidaciones/{liquidacion}` devuelve los metadatos y el cuerpo de la quincena renderizado con `calculadora.partials.quincena-cuerpo` (misma plantilla que la calculadora, vía `QuincenaDetallePresenter`); `GET .../{liquidacion}/exportar` reutiliza `NominaLiquidacionesExport` acotado a una fila. El modal `nomina-liquidacion-detalle` (capa 129) muestra advertencias, devengos, deducciones y detalle por día, con aviso cuando el registro no tiene `detalle_json`. |
+| 2026-12-15 | **Export de la calculadora** (`GET nomina/calculadora/exportar`, `nomina.exportar`): `NominaCalculoExport` recalcula con los parámetros del formulario sin guardar en el histórico y genera las tres hojas del export general; acepta un empleado o una programación completa. Audita `exportar_calculo`. |
+| 2026-12-15 | Rediseño del formulario de la Calculadora: las tarjetas «Empleado y periodo» y «Validación y conceptos adicionales» pasan a dos columnas (`.nomina-page__form-layout`, proporción 1.45/1, apiladas bajo 1280 px) y los campos se redistribuyen (Liquidar 5/12, Empleado o Programación 7/12, TVF 6/12, check a todo el ancho) para reducir el alto y el ancho desperdiciado. Ambas tarjetas se estiran al mismo alto de fila (`align-items: stretch`, contenedor flex interno) y la lateral reparte sus filas con `space-between` para alinear los bordes inferiores. Sin cambios de contrato ni de nombres de campo. |

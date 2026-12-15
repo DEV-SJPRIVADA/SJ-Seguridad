@@ -26,8 +26,8 @@
                             <x-searchable-select id="dash_proceso_id" name="proceso_id" :options="$options['procesos']" :value="$filters['proceso_id']" placeholder="Todos" :allow-clear="true" />
                         </div>
                         <div class="form-field">
-                            <label class="form-label" for="dash_responsable_id">Responsable</label>
-                            <x-searchable-select id="dash_responsable_id" name="responsable_id" :options="$options['responsables']" :value="$filters['responsable_id']" placeholder="Todos" :allow-clear="true" />
+                            <label class="form-label" for="dash_responsable">Responsable</label>
+                            <input id="dash_responsable" name="responsable" type="text" class="form-input" maxlength="150" placeholder="Nombre del responsable" value="{{ $filters['responsable'] }}">
                         </div>
                         <div class="form-field">
                             <label class="form-label" for="dash_eficacia">Eficacia</label>

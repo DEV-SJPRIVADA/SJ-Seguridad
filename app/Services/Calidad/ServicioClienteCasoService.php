@@ -8,7 +8,6 @@ use App\Models\ServicioClienteCasoObservacion;
 use App\Models\ServicioClienteCategoria;
 use App\Models\ServicioClienteFuente;
 use App\Models\ServicioClienteProceso;
-use App\Models\ServicioClienteResponsable;
 use App\Models\ServicioClienteTipologia;
 use App\Support\UppercaseFormText;
 use Carbon\Carbon;
@@ -38,6 +37,7 @@ class ServicioClienteCasoService
         int $userId,
         bool $requireEvidence = true,
         ?int $consecutivo = null,
+        ?string $clienteNombreHistorico = null,
     ): ServicioClienteCaso {
         $this->assertCatalogsActive($data);
 
@@ -49,7 +49,7 @@ class ServicioClienteCasoService
             $this->assertConsecutivoDisponible($consecutivo);
         }
 
-        return DB::transaction(function () use ($data, $files, $userId, $consecutivo): ServicioClienteCaso {
+        return DB::transaction(function () use ($data, $files, $userId, $consecutivo, $clienteNombreHistorico): ServicioClienteCaso {
             // Folio explícito (Excel) o el siguiente de la secuencia interna.
             if ($consecutivo !== null) {
                 $this->consecutivos->reserve($consecutivo);
@@ -58,7 +58,7 @@ class ServicioClienteCasoService
                 $next = $this->consecutivos->next();
             }
 
-            $attributes = $this->attributesFrom($data);
+            $attributes = $this->attributesFrom($data, $clienteNombreHistorico);
             $attributes['consecutivo'] = $next;
             $attributes['created_by'] = $userId;
             $attributes['updated_by'] = $userId;
@@ -89,9 +89,16 @@ class ServicioClienteCasoService
         $existing = $caso->adjuntos()->count();
         $this->assertEvidence($data['eficacia'], $existing, $files);
 
-        return DB::transaction(function () use ($caso, $data, $files, $userId): ServicioClienteCaso {
+        // El nombre histórico solo se conserva mientras el caso no tenga vínculo
+        // comercial: nunca se usa para reemplazar el nombre de la matriz ni para
+        // desvincular un caso que ya estaba vinculado.
+        $clienteNombreHistorico = blank($data['commercial_client_id'] ?? null) && blank($caso->commercial_client_id)
+            ? ($data['cliente_nombre'] ?? null)
+            : null;
+
+        return DB::transaction(function () use ($caso, $data, $files, $userId, $clienteNombreHistorico): ServicioClienteCaso {
             $before = $this->snapshot($caso);
-            $attributes = $this->attributesFrom($data);
+            $attributes = $this->attributesFrom($data, $clienteNombreHistorico);
             $attributes['updated_by'] = $userId;
             $caso->update($attributes);
 
@@ -252,7 +259,6 @@ class ServicioClienteCasoService
             'tipologia_id' => [ServicioClienteTipologia::class, $current?->tipologia_id],
             'fuente_id' => [ServicioClienteFuente::class, $current?->fuente_id],
             'categoria_id' => [ServicioClienteCategoria::class, $current?->categoria_id],
-            'responsable_id' => [ServicioClienteResponsable::class, $current?->responsable_id],
             'proceso_id' => [ServicioClienteProceso::class, $current?->proceso_id],
         ];
 
@@ -282,7 +288,15 @@ class ServicioClienteCasoService
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function attributesFrom(array $data): array
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  string|null  $clienteNombreHistorico  Solo lo envía la carga masiva
+     *                                               histórica; el formulario nunca
+     *                                               puede desvincular ni renombrar
+     *                                               un cliente de la matriz.
+     * @return array<string, mixed>
+     */
+    private function attributesFrom(array $data, ?string $clienteNombreHistorico = null): array
     {
         $recepcion = Carbon::parse((string) $data['fecha_recepcion'])->startOfDay();
         $verificacion = filled($data['fecha_verificacion'] ?? null)
@@ -293,10 +307,21 @@ class ServicioClienteCasoService
         if (($data['tipo_cliente'] ?? '') === ServicioClienteCaso::TIPO_INTERNO) {
             $clientId = null;
             $nombre = (string) config('servicio_cliente.cliente_interno_nombre', 'SJSEGURIDAD');
-        } else {
+        } elseif (filled($data['commercial_client_id'] ?? null)) {
             $client = CommercialClient::query()->findOrFail($data['commercial_client_id']);
             $clientId = $client->id;
             $nombre = UppercaseFormText::uppercaseString((string) $client->name);
+        } else {
+            // Caso histórico importado: cliente externo sin vínculo en la matriz
+            // comercial. Se conserva el nombre capturado en el caso.
+            $clientId = null;
+            $nombre = UppercaseFormText::uppercaseString(trim((string) $clienteNombreHistorico));
+
+            if ($nombre === '') {
+                throw ValidationException::withMessages([
+                    'commercial_client_id' => 'Seleccione el cliente de la matriz comercial.',
+                ]);
+            }
         }
 
         return [
@@ -314,7 +339,7 @@ class ServicioClienteCasoService
             'categoria_id' => (int) $data['categoria_id'],
             'correccion' => UppercaseFormText::uppercaseString((string) $data['correccion']),
             'accion_realizar' => UppercaseFormText::uppercaseString((string) $data['accion_realizar']),
-            'responsable_id' => (int) $data['responsable_id'],
+            'responsable' => UppercaseFormText::uppercaseString((string) $data['responsable']),
             'dias_habiles' => $this->businessDays->countInclusive($recepcion, $verificacion),
             'proceso_id' => filled($data['proceso_id'] ?? null) ? (int) $data['proceso_id'] : null,
             'eficacia' => $data['eficacia'],
@@ -340,7 +365,7 @@ class ServicioClienteCasoService
             'tipologia_id' => $caso->tipologia_id,
             'fuente_id' => $caso->fuente_id,
             'categoria_id' => $caso->categoria_id,
-            'responsable_id' => $caso->responsable_id,
+            'responsable' => $caso->responsable,
             'descripcion' => $caso->descripcion,
             'correccion' => $caso->correccion,
             'accion_realizar' => $caso->accion_realizar,

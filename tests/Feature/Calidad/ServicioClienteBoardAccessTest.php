@@ -5,13 +5,13 @@ namespace Tests\Feature\Calidad;
 use App\Models\ServicioClienteCategoria;
 use App\Models\ServicioClienteFuente;
 use App\Models\ServicioClienteProceso;
-use App\Models\ServicioClienteResponsable;
 use App\Models\ServicioClienteTipologia;
 use App\Models\User;
 use App\Services\Access\ServicioClienteAccessService;
 use App\Support\PermissionCatalog;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class ServicioClienteBoardAccessTest extends TestCase
@@ -45,8 +45,11 @@ class ServicioClienteBoardAccessTest extends TestCase
         $this->assertSame(4, ServicioClienteTipologia::query()->count());
         $this->assertTrue(ServicioClienteTipologia::query()->where('code', 'PETICION')->where('name', 'PETICIÓN')->exists());
         $this->assertSame(5, ServicioClienteFuente::query()->count());
-        $this->assertSame(0, ServicioClienteResponsable::query()->count());
         $this->assertSame(0, ServicioClienteCategoria::query()->count());
+        // Responsable dejó de ser catálogo: se captura como texto en el caso.
+        $this->assertFalse(Schema::hasTable('servicio_cliente_responsables'));
+        $this->assertFalse(Schema::hasColumn('servicio_cliente_casos', 'responsable_id'));
+        $this->assertTrue(Schema::hasColumn('servicio_cliente_casos', 'responsable'));
         // Procesos: nacen con los procesos que ya existen en el sistema.
         $this->assertTrue(ServicioClienteProceso::query()->where('code', 'GESTION_HUMANA')->exists());
         $this->assertGreaterThan(0, ServicioClienteProceso::query()->count());
@@ -105,27 +108,37 @@ class ServicioClienteBoardAccessTest extends TestCase
             ->assertDontSee('>Orden<', false);
 
         $this->actingAs($user)
-            ->post(route('calidad.servicio-cliente.catalogos.store', 'responsables'), [
-                'name' => 'coordinador de calidad',
+            ->post(route('calidad.servicio-cliente.catalogos.store', 'categorias'), [
+                'name' => 'servicio al cliente',
                 'is_active' => '1',
             ])
-            ->assertRedirect(route('calidad.servicio-cliente.catalogos', ['catalog' => 'responsables']));
+            ->assertRedirect(route('calidad.servicio-cliente.catalogos', ['catalog' => 'categorias']));
 
-        $item = ServicioClienteResponsable::query()->where('name', 'COORDINADOR DE CALIDAD')->first();
+        $item = ServicioClienteCategoria::query()->where('name', 'SERVICIO AL CLIENTE')->first();
         $this->assertNotNull($item);
         $code = $item->code;
         $this->assertNotSame('', $code);
 
         $this->actingAs($user)
-            ->patch(route('calidad.servicio-cliente.catalogos.update', ['responsables', $item]), [
-                'name' => 'coordinador nacional',
+            ->patch(route('calidad.servicio-cliente.catalogos.update', ['categorias', $item]), [
+                'name' => 'servicio nacional',
                 'is_active' => '1',
             ])
             ->assertRedirect();
 
         $item->refresh();
-        $this->assertSame('COORDINADOR NACIONAL', $item->name);
+        $this->assertSame('SERVICIO NACIONAL', $item->name);
         $this->assertSame($code, $item->code);
+
+        // «Responsable» ya no es catálogo: la ruta y el tablero no lo exponen.
+        $this->actingAs($user)
+            ->post(route('calidad.servicio-cliente.catalogos.store', 'responsables'), ['name' => 'X'])
+            ->assertNotFound();
+
+        $this->actingAs($user)
+            ->get(route('calidad.servicio-cliente.catalogos'))
+            ->assertOk()
+            ->assertDontSee('Responsable');
     }
 
     /**

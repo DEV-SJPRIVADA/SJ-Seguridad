@@ -10,7 +10,6 @@ use App\Models\ServicioClienteCasoAdjunto;
 use App\Models\ServicioClienteCategoria;
 use App\Models\ServicioClienteFuente;
 use App\Models\ServicioClienteProceso;
-use App\Models\ServicioClienteResponsable;
 use App\Models\ServicioClienteTipologia;
 use App\Models\User;
 use Database\Seeders\RoleAndPermissionSeeder;
@@ -33,9 +32,9 @@ class ServicioClienteFoGi22Test extends TestCase
 
     private ServicioClienteCategoria $categoria;
 
-    private ServicioClienteResponsable $responsable;
-
     private ServicioClienteProceso $proceso;
+
+    private string $responsable;
 
     protected function setUp(): void
     {
@@ -59,12 +58,7 @@ class ServicioClienteFoGi22Test extends TestCase
             'is_active' => true,
             'sort_order' => 1,
         ]);
-        $this->responsable = ServicioClienteResponsable::query()->create([
-            'code' => 'COORDINADOR',
-            'name' => 'COORDINADOR DE CALIDAD',
-            'is_active' => true,
-            'sort_order' => 1,
-        ]);
+        $this->responsable = 'COORDINADOR DE CALIDAD';
         // El catálogo de procesos ya viene sembrado desde los procesos del sistema.
         $this->proceso = ServicioClienteProceso::query()
             ->where('code', 'GESTION_HUMANA')
@@ -93,6 +87,7 @@ class ServicioClienteFoGi22Test extends TestCase
                 'fecha_recepcion' => '2026-11-06',
                 'fecha_verificacion' => '2026-11-20',
                 'descripcion' => 'cliente molesto',
+                'responsable' => 'coordinador de calidad',
                 'proceso_id' => $this->proceso->id,
             ]))
             ->assertRedirect(route('calidad.servicio-cliente.fo-gi-22.index'));
@@ -107,6 +102,8 @@ class ServicioClienteFoGi22Test extends TestCase
         $this->assertSame('2026-11-20', $caso->fecha_plazo_respuesta->toDateString());
         $this->assertSame(11, $caso->dias_habiles);
         $this->assertSame('CLIENTE MOLESTO', $caso->descripcion);
+        // Responsable es texto libre: se persiste en mayúsculas.
+        $this->assertSame('COORDINADOR DE CALIDAD', $caso->responsable);
         $this->assertSame($this->proceso->id, (int) $caso->proceso_id);
 
         $this->actingAs($this->editor)
@@ -136,8 +133,9 @@ class ServicioClienteFoGi22Test extends TestCase
             ->assertSee('name="proceso_id"', false);
 
         // La celda 16 del DataTable muestra el nombre del catálogo.
+        // Se pide «todos» para no depender del recorte inicial de eficacia.
         $this->actingAs($this->editor)
-            ->getJson(route('calidad.servicio-cliente.fo-gi-22.datatable', ['draw' => 1]))
+            ->getJson(route('calidad.servicio-cliente.fo-gi-22.datatable', ['draw' => 1, 'eficacia' => 'todos']))
             ->assertOk()
             ->assertJsonPath('data.0.16', 'GESTIÓN HUMANA');
 
@@ -145,6 +143,7 @@ class ServicioClienteFoGi22Test extends TestCase
         $this->actingAs($this->editor)
             ->getJson(route('calidad.servicio-cliente.fo-gi-22.datatable', [
                 'draw' => 1,
+                'eficacia' => 'todos',
                 'proceso_id' => $this->proceso->id,
             ]))
             ->assertOk()
@@ -166,6 +165,76 @@ class ServicioClienteFoGi22Test extends TestCase
             ]))
             ->assertRedirect(route('calidad.servicio-cliente.fo-gi-22.create'))
             ->assertSessionHasErrors('proceso_id');
+    }
+
+    /**
+     * Responsable es texto libre: el formulario usa input de texto (no catálogo),
+     * el filtro busca coincidencias parciales y la celda del listado lo muestra.
+     */
+    public function test_responsable_is_free_text_with_partial_filter(): void
+    {
+        $this->actingAs($this->editor)
+            ->post(route('calidad.servicio-cliente.fo-gi-22.store'), $this->payload([
+                'responsable' => 'líder de servicio',
+            ]))
+            ->assertRedirect();
+
+        $caso = ServicioClienteCaso::query()->firstOrFail();
+        $this->assertSame('LÍDER DE SERVICIO', $caso->responsable);
+
+        // El formulario de alta trae un input de texto para el responsable.
+        $this->actingAs($this->editor)
+            ->get(route('calidad.servicio-cliente.fo-gi-22.create'))
+            ->assertOk()
+            ->assertSee('id="responsable"', false)
+            ->assertSee('name="responsable"', false)
+            ->assertDontSee('name="responsable_id"', false);
+
+        // El listado filtra por texto y trae la celda 11 con el responsable.
+        // Se pide «todos» para no depender del recorte inicial de eficacia.
+        $this->actingAs($this->editor)
+            ->getJson(route('calidad.servicio-cliente.fo-gi-22.datatable', ['draw' => 1, 'eficacia' => 'todos']))
+            ->assertOk()
+            ->assertJsonPath('data.0.11', 'LÍDER DE SERVICIO');
+
+        $this->actingAs($this->editor)
+            ->getJson(route('calidad.servicio-cliente.fo-gi-22.datatable', [
+                'draw' => 1,
+                'eficacia' => 'todos',
+                'responsable' => 'servicio',
+            ]))
+            ->assertOk()
+            ->assertJsonPath('recordsFiltered', 1);
+
+        $this->actingAs($this->editor)
+            ->getJson(route('calidad.servicio-cliente.fo-gi-22.datatable', [
+                'draw' => 1,
+                'eficacia' => 'todos',
+                'responsable' => 'inexistente',
+            ]))
+            ->assertOk()
+            ->assertJsonPath('recordsFiltered', 0);
+    }
+
+    public function test_responsable_is_required_and_limited_to_150_characters(): void
+    {
+        $this->actingAs($this->editor)
+            ->from(route('calidad.servicio-cliente.fo-gi-22.create'))
+            ->post(route('calidad.servicio-cliente.fo-gi-22.store'), $this->payload([
+                'responsable' => '',
+            ]))
+            ->assertRedirect(route('calidad.servicio-cliente.fo-gi-22.create'))
+            ->assertSessionHasErrors('responsable');
+
+        $this->actingAs($this->editor)
+            ->from(route('calidad.servicio-cliente.fo-gi-22.create'))
+            ->post(route('calidad.servicio-cliente.fo-gi-22.store'), $this->payload([
+                'responsable' => str_repeat('A', 151),
+            ]))
+            ->assertRedirect(route('calidad.servicio-cliente.fo-gi-22.create'))
+            ->assertSessionHasErrors('responsable');
+
+        $this->assertSame(0, ServicioClienteCaso::query()->count());
     }
 
     public function test_externo_requires_commercial_client_and_snapshots_the_name(): void
@@ -298,8 +367,9 @@ class ServicioClienteFoGi22Test extends TestCase
         $this->actingAs($this->editor)
             ->get(route('calidad.servicio-cliente.fo-gi-22.index'))
             ->assertOk()
-            ->assertSee('module-tab module-tab--active">Abierto', false);
+            ->assertSee('module-tab module-tab--active">En proceso', false);
 
+        // Sin parámetro de eficacia el listado arranca en «En proceso».
         $this->actingAs($this->editor)
             ->getJson(route('calidad.servicio-cliente.fo-gi-22.datatable', ['draw' => 1]))
             ->assertOk()
@@ -321,6 +391,146 @@ class ServicioClienteFoGi22Test extends TestCase
     }
 
     /**
+     * Caso histórico importado sin vínculo comercial: se puede abrir y guardar
+     * conservando el nombre, y se puede vincular eligiendo el cliente.
+     */
+    public function test_historical_case_without_commercial_link_is_editable(): void
+    {
+        $caso = ServicioClienteCaso::query()->create([
+            'consecutivo' => 900,
+            'fecha_recepcion' => '2025-03-10',
+            'fecha_ejecucion' => '2025-03-10',
+            'fecha_plazo_respuesta' => '2025-03-24',
+            'tipo_cliente' => 'externo',
+            'tipologia_id' => $this->tipologia->id,
+            'fuente_id' => $this->fuente->id,
+            'commercial_client_id' => null,
+            'cliente_nombre' => 'CLIENTE HISTÓRICO SA',
+            'city_id' => $this->city->id,
+            'descripcion' => 'CASO ANTIGUO',
+            'categoria_id' => $this->categoria->id,
+            'correccion' => 'CORRECCION',
+            'accion_realizar' => 'ACCION',
+            'responsable' => $this->responsable,
+            'eficacia' => 'cerrado',
+        ]);
+
+        // El formulario muestra el nombre histórico para poder conservarlo.
+        $this->actingAs($this->editor)
+            ->get(route('calidad.servicio-cliente.fo-gi-22.show', $caso))
+            ->assertOk()
+            ->assertSee('CLIENTE HISTÓRICO SA')
+            ->assertSee('name="cliente_nombre"', false);
+
+        // Guardar sin elegir cliente conserva el nombre y no falla.
+        $this->actingAs($this->editor)
+            ->patch(route('calidad.servicio-cliente.fo-gi-22.update', $caso), $this->payload([
+                'tipo_cliente' => 'externo',
+                'commercial_client_id' => '',
+                'cliente_nombre' => 'cliente histórico sa',
+                'eficacia' => 'abierto',
+            ]))
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('calidad.servicio-cliente.fo-gi-22.show', $caso));
+
+        $caso->refresh();
+        $this->assertNull($caso->commercial_client_id);
+        $this->assertSame('CLIENTE HISTÓRICO SA', $caso->cliente_nombre);
+
+        // Vincular a la matriz comercial actualiza el nombre desde el cliente.
+        $client = CommercialClient::query()->create([
+            'nit' => '900777',
+            'name' => 'Cliente Vinculado SAS',
+            'created_by' => $this->editor->id,
+            'updated_by' => $this->editor->id,
+        ]);
+
+        $this->actingAs($this->editor)
+            ->patch(route('calidad.servicio-cliente.fo-gi-22.update', $caso), $this->payload([
+                'tipo_cliente' => 'externo',
+                'commercial_client_id' => $client->id,
+                'eficacia' => 'abierto',
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $caso->refresh();
+        $this->assertSame($client->id, (int) $caso->commercial_client_id);
+        $this->assertSame('CLIENTE VINCULADO SAS', $caso->cliente_nombre);
+    }
+
+    /**
+     * Un caso externo nuevo sigue exigiendo el cliente de la matriz comercial.
+     */
+    public function test_new_external_case_still_requires_commercial_client(): void
+    {
+        $this->actingAs($this->editor)
+            ->from(route('calidad.servicio-cliente.fo-gi-22.create'))
+            ->post(route('calidad.servicio-cliente.fo-gi-22.store'), $this->payload([
+                'tipo_cliente' => 'externo',
+                'commercial_client_id' => '',
+            ]))
+            ->assertRedirect(route('calidad.servicio-cliente.fo-gi-22.create'))
+            ->assertSessionHasErrors('commercial_client_id');
+
+        $this->assertSame(0, ServicioClienteCaso::query()->count());
+    }
+
+    /**
+     * El formulario no puede fabricar un caso histórico: enviar `cliente_nombre`
+     * a mano no evita la validación del cliente en la matriz comercial.
+     */
+    public function test_form_cannot_bypass_commercial_client_with_manual_name(): void
+    {
+        $this->actingAs($this->editor)
+            ->from(route('calidad.servicio-cliente.fo-gi-22.create'))
+            ->post(route('calidad.servicio-cliente.fo-gi-22.store'), $this->payload([
+                'tipo_cliente' => 'externo',
+                'commercial_client_id' => '',
+                'cliente_nombre' => 'CLIENTE INVENTADO',
+            ]))
+            ->assertRedirect(route('calidad.servicio-cliente.fo-gi-22.create'))
+            ->assertSessionHasErrors('commercial_client_id');
+
+        $this->assertSame(0, ServicioClienteCaso::query()->count());
+    }
+
+    /**
+     * Un caso ya vinculado no se puede desvincular enviando el nombre a mano.
+     */
+    public function test_linked_case_cannot_be_unlinked_from_the_form(): void
+    {
+        $client = CommercialClient::query()->create([
+            'nit' => '900888',
+            'name' => 'CLIENTE VINCULADO',
+            'created_by' => $this->editor->id,
+            'updated_by' => $this->editor->id,
+        ]);
+
+        $this->actingAs($this->editor)
+            ->post(route('calidad.servicio-cliente.fo-gi-22.store'), $this->payload([
+                'tipo_cliente' => 'externo',
+                'commercial_client_id' => $client->id,
+            ]))
+            ->assertRedirect();
+
+        $caso = ServicioClienteCaso::query()->firstOrFail();
+        $this->assertSame($client->id, (int) $caso->commercial_client_id);
+
+        // Intento de desvincular: el caso conserva su cliente y su nombre.
+        $this->actingAs($this->editor)
+            ->patch(route('calidad.servicio-cliente.fo-gi-22.update', $caso), $this->payload([
+                'tipo_cliente' => 'externo',
+                'commercial_client_id' => '',
+                'cliente_nombre' => 'NOMBRE FALSO',
+            ]))
+            ->assertSessionHasErrors('commercial_client_id');
+
+        $caso->refresh();
+        $this->assertSame($client->id, (int) $caso->commercial_client_id);
+        $this->assertSame('CLIENTE VINCULADO', $caso->cliente_nombre);
+    }
+
+    /**
      * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>
      */
@@ -336,7 +546,7 @@ class ServicioClienteFoGi22Test extends TestCase
             'categoria_id' => $this->categoria->id,
             'correccion' => 'correccion inmediata',
             'accion_realizar' => 'accion a realizar',
-            'responsable_id' => $this->responsable->id,
+            'responsable' => $this->responsable,
             'eficacia' => 'abierto',
         ], $overrides);
     }

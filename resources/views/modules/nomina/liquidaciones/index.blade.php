@@ -176,6 +176,7 @@
                                     <th class="nomina-page__cell-right">T-DEV</th>
                                     <th class="nomina-page__cell-right">Neto</th>
                                     <th>Calculado</th>
+                                    <th class="nomina-page__cell-center" data-orderable="false">Acciones</th>
                                 </tr>
                             </thead>
                             <tbody></tbody>
@@ -185,6 +186,9 @@
             </div>
         </div>
     </div>
+
+    {{-- Modal de detalle de una quincena guardada del histórico. --}}
+    @include('modules.nomina.liquidaciones.partials.detalle-modal')
 
     @push('scripts')
         <script>
@@ -220,12 +224,25 @@
                         { data: 't_dev', className: 'text-right', render: jQuery.fn.dataTable.render.number('.', ',', 0, '$ ') },
                         { data: 'neto', className: 'text-right', render: jQuery.fn.dataTable.render.number('.', ',', 0, '$ ') },
                         { data: 'calculado' },
+                        { data: 'acciones', className: 'text-center', orderable: false, searchable: false },
                     ],
                     dom: '<"req-manage-dt-top"lf><"req-manage-table-scroll"t><"req-manage-dt-bottom"ip>',
                     lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
                     pageLength: 10,
                     responsive: false,
                     order: [[9, 'desc']],
+                });
+
+                // El detalle se abre en un modal: el HTML de la fila lo inyecta
+                // DataTables, así que el clic se atiende por delegación.
+                $table.on('click', '.js-nomina-liquidacion-detalle', function () {
+                    const url = this.getAttribute('data-detalle-url') || '';
+
+                    if (url === '') {
+                        return;
+                    }
+
+                    window.dispatchEvent(new CustomEvent('nomina-liquidacion-open', { detail: { url } }));
                 });
             });
         </script>

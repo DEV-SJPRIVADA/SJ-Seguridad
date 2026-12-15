@@ -64,7 +64,7 @@ class ServicioClienteFoGi22Export
             ['key' => fn (ServicioClienteCaso $caso): string => (string) ($caso->categoria?->name ?? ''), 'label' => 'Categoría'],
             ['key' => 'correccion', 'label' => 'Corrección (acción inmediata)'],
             ['key' => 'accion_realizar', 'label' => 'Acción a realizar'],
-            ['key' => fn (ServicioClienteCaso $caso): string => (string) ($caso->responsable?->name ?? ''), 'label' => 'Responsable'],
+            ['key' => fn (ServicioClienteCaso $caso): string => (string) ($caso->responsable ?? ''), 'label' => 'Responsable'],
             ['key' => fn (ServicioClienteCaso $caso): string => optional($caso->fecha_ejecucion)?->format('d-m-Y') ?? '', 'label' => 'Fecha de ejecución'],
             ['key' => fn (ServicioClienteCaso $caso): string => optional($caso->fecha_verificacion)?->format('d-m-Y') ?? '', 'label' => 'Fecha de verificación'],
             ['key' => fn (ServicioClienteCaso $caso): string => optional($caso->fecha_plazo_respuesta)?->format('d-m-Y') ?? '', 'label' => 'Fecha de plazo de respuesta'],

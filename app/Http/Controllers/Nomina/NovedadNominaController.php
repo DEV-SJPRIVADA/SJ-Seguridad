@@ -9,50 +9,66 @@ use App\Models\Nomina\Novedad;
 use App\Models\Nomina\TipoNovedad;
 use App\Services\Nomina\NominaAuditService;
 use App\Services\Nomina\NominaVisibility;
+use App\Services\Nomina\NovedadNominaDatatableService;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
+/**
+ * Novedades de nómina.
+ *
+ * El listado es solo de consulta (filtros + DataTable server-side). La captura
+ * vive en Turnos: por día desde el modal de la celda y por rango de días desde
+ * la barra del periodo.
+ */
 class NovedadNominaController extends Controller
 {
     public function index(Request $request): View
     {
         $visibilidad = NominaVisibility::forUser($request->user());
 
-        // Solo los empleados del área del usuario alimentan el selector.
+        // Solo los empleados del área del usuario alimentan los filtros.
         $empleados = $visibilidad->empleados(
             Empleado::query()->where('activo', true)->orderBy('nombre')
         )->get();
 
-        $empleadoId = (int) $request->integer('empleado_id');
-        $empleadoId = $empleadoId ?: ($empleados->first()->id ?? 0);
+        $filtros = $this->filtros($request);
 
-        $anio = (int) $request->integer('anio', now()->year);
-        $mes = (int) $request->integer('mes', now()->month);
-
-        $inicio = CarbonImmutable::create($anio, $mes, 1);
-        $fin = $inicio->endOfMonth();
-
-        $novedades = Novedad::query()
-            ->with('tipoNovedad')
-            ->where('empleado_id', $empleadoId)
-            ->whereBetween('fecha', [$inicio->toDateString(), $fin->toDateString()])
-            ->orderBy('fecha')
-            ->get();
+        // Catálogo de tipos en su orden de captura (comparten el mismo select).
+        $tiposNovedad = TipoNovedad::query()->orderBy('orden')->orderBy('nombre')->get();
 
         return view('modules.nomina.novedades.index', [
             'empleados' => $empleados,
-            'tiposNovedad' => TipoNovedad::query()->activo()->orderBy('orden')->get(),
-            'novedades' => $novedades,
-            'empleadoId' => $empleadoId,
-            'anio' => $anio,
-            'mes' => $mes,
-            'puedeEditar' => $request->user()?->can('nomina.calcular') ?? false,
-            // Sin área asignada el selector llega vacío y la vista lo explica.
+            'filtros' => $filtros,
+            'opcionesEmpleados' => $empleados
+                ->mapWithKeys(fn (Empleado $empleado): array => [
+                    (string) $empleado->id => $empleado->cedula.' · '.$empleado->nombre,
+                ])
+                ->all(),
+            'opcionesTipos' => $tiposNovedad
+                ->mapWithKeys(fn (TipoNovedad $tipo): array => [(string) $tipo->id => $tipo->nombre])
+                ->all(),
+            'datatableUrl' => route('nomina.novedades.datatable', array_filter($filtros)),
+            'hasActiveFilters' => $request->hasAny(['empleado_id', 'tipo_novedad_id', 'desde', 'hasta']),
+            'puedeEliminar' => $request->user()?->can('nomina.calcular') ?? false,
+            // Sin área asignada el listado llega vacío y la vista lo explica.
             'sinArea' => ! $visibilidad->tieneAlcance(),
         ]);
+    }
+
+    public function datatable(
+        Request $request,
+        NovedadNominaDatatableService $datatable,
+    ): JsonResponse {
+        return $datatable->novedades(
+            $request,
+            $this->filtros($request),
+            NominaVisibility::forUser($request->user()),
+            $request->user()?->can('nomina.calcular') ?? false,
+        );
     }
 
     public function store(StoreNovedadNominaRequest $request, NominaAuditService $audit): RedirectResponse
@@ -106,13 +122,15 @@ class NovedadNominaController extends Controller
             'dias' => $dias,
         ], $request->user()?->id);
 
+        // La captura vive en Turnos: se vuelve al periodo de la fecha registrada.
         return redirect()
-            ->route('nomina.novedades.index', [
-                'empleado_id' => $datos['empleado_id'],
+            ->route('nomina.turnos.index', [
                 'anio' => (int) substr((string) $datos['fecha_desde'], 0, 4),
                 'mes' => (int) substr((string) $datos['fecha_desde'], 5, 2),
             ])
-            ->with('success', 'Novedad(es) registrada(s).');
+            ->with('success', $dias === 1
+                ? 'Novedad registrada.'
+                : sprintf('Se registraron %d días de novedad.', $dias));
     }
 
     public function destroy(Request $request, Novedad $novedad, NominaAuditService $audit): RedirectResponse
@@ -137,12 +155,40 @@ class NovedadNominaController extends Controller
             'novedad_id' => $novedad->id,
         ], $request->user()?->id);
 
+        // Se vuelve al listado conservando los filtros del referer (mismo querystring).
         return redirect()
-            ->route('nomina.novedades.index', [
-                'empleado_id' => $empleadoId,
-                'anio' => $fecha->year,
-                'mes' => $fecha->month,
-            ])
+            ->back(fallback: route('nomina.novedades.index', [
+                'desde' => $fecha->copy()->startOfMonth()->toDateString(),
+                'hasta' => $fecha->copy()->endOfMonth()->toDateString(),
+            ]))
             ->with('success', 'Novedad eliminada.');
+    }
+
+    /**
+     * Filtros del listado; sin fechas se usa el mes en curso.
+     *
+     * @return array{empleado_id:int|null, tipo_novedad_id:int|null, desde:string, hasta:string}
+     */
+    private function filtros(Request $request): array
+    {
+        $hoy = CarbonImmutable::now('America/Bogota');
+
+        $desde = trim((string) $request->string('desde'));
+        $hasta = trim((string) $request->string('hasta'));
+
+        $desde = preg_match('/^\d{4}-\d{2}-\d{2}$/', $desde) === 1
+            ? $desde
+            : $hoy->startOfMonth()->toDateString();
+
+        $hasta = preg_match('/^\d{4}-\d{2}-\d{2}$/', $hasta) === 1
+            ? $hasta
+            : $hoy->endOfMonth()->toDateString();
+
+        return [
+            'empleado_id' => $request->filled('empleado_id') ? $request->integer('empleado_id') : null,
+            'tipo_novedad_id' => $request->filled('tipo_novedad_id') ? $request->integer('tipo_novedad_id') : null,
+            'desde' => $desde,
+            'hasta' => $hasta,
+        ];
     }
 }

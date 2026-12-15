@@ -264,3 +264,9 @@
 
 /* 127 Nómina / Calculadora, Empleados, Parámetros y Liquidaciones */
 @import './modules/nomina/127-nomina-pages.css';
+
+/* 128 Nómina / Novedades — listado de solo consulta con DataTable server-side */
+@import './modules/nomina/128-nomina-novedades.css';
+
+/* 129 Nómina / Detalle de liquidación del histórico (modal) */
+@import './modules/nomina/129-nomina-liquidacion-detalle.css';

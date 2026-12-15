@@ -8,6 +8,8 @@ use App\Models\Nomina\Empleado;
 use App\Models\Nomina\Liquidacion;
 use App\Services\Nomina\NominaDatatableService;
 use App\Services\Nomina\NominaVisibility;
+use App\Support\Nomina\QuincenaDetallePresenter;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -56,6 +58,91 @@ class LiquidacionNominaController extends Controller
         );
     }
 
+    /**
+     * Detalle de una quincena guardada para el modal del histórico.
+     *
+     * El cuerpo económico y el día a día salen de `detalle_json`; las columnas
+     * de la fila se envían como respaldo por si un registro viejo no lo tiene.
+     */
+    public function show(Request $request, Liquidacion $liquidacion): JsonResponse
+    {
+        $liquidacion = $this->autorizado($request, $liquidacion)
+            ->load(['empleado:id,cedula,nombre', 'createdBy:id,name']);
+
+        $detalle = is_array($liquidacion->detalle_json) && $liquidacion->detalle_json !== []
+            ? $liquidacion->detalle_json
+            : null;
+
+        // Sin detalle guardado (registros previos) se pinta solo el resumen de columnas.
+        $normalizado = QuincenaDetallePresenter::desdeArray($detalle ?? $this->detalleDesdeColumnas($liquidacion));
+
+        return response()->json([
+            'id' => $liquidacion->id,
+            'empleado' => (string) ($liquidacion->empleado?->nombre ?? ''),
+            'cedula' => (string) ($liquidacion->empleado?->cedula ?? ''),
+            'periodo' => sprintf('%04d-%02d', $liquidacion->anio, $liquidacion->mes),
+            'periodo_label' => $this->periodoLegible($liquidacion),
+            'quincena' => (int) $liquidacion->quincena,
+            'quincena_label' => 'Q'.$liquidacion->quincena,
+            'modo' => (string) $liquidacion->modo_calculo,
+            'area' => (string) ($liquidacion->area_key ?? ''),
+            'programacion' => (string) ($liquidacion->programacion_nombre ?? ''),
+            'calculado_at' => $liquidacion->calculado_at?->format('Y-m-d H:i'),
+            'autor' => (string) ($liquidacion->createdBy?->name ?? ''),
+            'neto' => (int) $liquidacion->neto,
+            // Marca si el registro conserva el desglose por día.
+            'sin_detalle' => $detalle === null,
+            // El cuerpo se renderiza con el mismo partial de la calculadora.
+            'html' => view('modules.nomina.calculadora.partials.quincena-cuerpo', [
+                'detalle' => $normalizado,
+            ])->render(),
+            'puede_exportar' => $request->user()?->can('nomina.exportar') ?? false,
+            // Ruta relativa: no depende de que APP_URL coincida con el host real.
+            'export_url' => route('nomina.liquidaciones.export-one', $liquidacion, absolute: false),
+        ]);
+    }
+
+    /**
+     * Detalle mínimo armado con las columnas de la fila.
+     *
+     * Sirve para liquidaciones anteriores a `detalle_json`: la tarjeta muestra
+     * los totales y avisa que no hay desglose por día.
+     *
+     * @return array<string, mixed>
+     */
+    private function detalleDesdeColumnas(Liquidacion $liquidacion): array
+    {
+        return [
+            'anio' => $liquidacion->anio,
+            'mes' => $liquidacion->mes,
+            'quincena' => $liquidacion->quincena,
+            'modo' => $liquidacion->modo_calculo,
+            'area_key' => $liquidacion->area_key,
+            'empleado' => [
+                'nombre' => (string) ($liquidacion->empleado?->nombre ?? ''),
+                'cedula' => (string) ($liquidacion->empleado?->cedula ?? ''),
+            ],
+            'valores' => [
+                'salario_base' => $liquidacion->salario_base,
+                'salario_quincena' => $liquidacion->salario_quincena,
+                'total_recargos' => $liquidacion->total_recargos,
+                'total_extras' => $liquidacion->total_extras,
+                't_dev' => $liquidacion->t_dev,
+                'auxilio' => $liquidacion->auxilio,
+                'tvf' => $liquidacion->tvf,
+                'dias_novedad' => $liquidacion->dias_novedad,
+                'ibc' => $liquidacion->ibc,
+                'salud' => $liquidacion->salud,
+                'pension' => $liquidacion->pension,
+                'otras_deducciones' => $liquidacion->otras_deducciones,
+                'neto' => $liquidacion->neto,
+            ],
+            'dias' => [],
+            'sumatoria' => [],
+            'advertencias' => [],
+        ];
+    }
+
     public function export(Request $request, NominaDatatableService $datatable): StreamedResponse
     {
         abort_unless($request->user()?->can('nomina.exportar'), 403);
@@ -76,6 +163,70 @@ class LiquidacionNominaController extends Controller
         }
 
         return (new NominaLiquidacionesExport($query, 'nomina_liquidaciones.xlsx', $titulo))->download();
+    }
+
+    /**
+     * Exporta una sola quincena del histórico (mismas tres hojas del export general).
+     */
+    public function exportOne(Request $request, Liquidacion $liquidacion): StreamedResponse
+    {
+        abort_unless($request->user()?->can('nomina.exportar'), 403);
+
+        $liquidacion = $this->autorizado($request, $liquidacion)->load('empleado:id,cedula,nombre');
+
+        $archivo = sprintf(
+            'nomina_liquidacion_%s_%04d-%02d_Q%d.xlsx',
+            preg_replace('/[^A-Za-z0-9\-]/', '', (string) ($liquidacion->empleado?->cedula ?? 'empleado')),
+            $liquidacion->anio,
+            $liquidacion->mes,
+            $liquidacion->quincena,
+        );
+
+        $titulo = sprintf(
+            'Liquidación · %s · %04d-%02d · Q%d',
+            (string) ($liquidacion->empleado?->nombre ?? ''),
+            $liquidacion->anio,
+            $liquidacion->mes,
+            $liquidacion->quincena,
+        );
+
+        return (new NominaLiquidacionesExport(
+            Liquidacion::query()->whereKey($liquidacion->id),
+            $archivo,
+            $titulo,
+        ))->download();
+    }
+
+    /**
+     * Limita la liquidación al alcance del usuario.
+     *
+     * Se filtra por `area_key` (la liquidación guarda su propia área) y se
+     * responde 404 cuando pertenece a otra: no se revela su existencia.
+     */
+    private function autorizado(Request $request, Liquidacion $liquidacion): Liquidacion
+    {
+        $visible = NominaVisibility::forUser($request->user())
+            ->liquidaciones(Liquidacion::query())
+            ->whereKey($liquidacion->id)
+            ->first();
+
+        abort_unless($visible instanceof Liquidacion, 404);
+
+        return $visible;
+    }
+
+    /**
+     * Etiqueta del periodo para la cabecera del modal («Enero 2026 · Q1»).
+     */
+    private function periodoLegible(Liquidacion $liquidacion): string
+    {
+        $mes = ucfirst(
+            CarbonImmutable::create($liquidacion->anio, $liquidacion->mes, 1)
+                ->locale('es')
+                ->monthName
+        );
+
+        return sprintf('%s %d · Q%d', $mes, $liquidacion->anio, $liquidacion->quincena);
     }
 
     /**

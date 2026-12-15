@@ -1,0 +1,114 @@
+/* Nómina / Detalle de liquidación del histórico — capa 129
+   Modal que reutiliza el cuerpo de la tarjeta de quincena (advertencias,
+   devengos, deducciones y detalle por día). No redefine chrome compartido.
+*/
+
+.nomina-liquidacion-detalle {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+    max-height: min(92vh, 48rem);
+}
+
+/* Cuerpo con scroll propio: el detalle por día puede ser largo. */
+.nomina-liquidacion-detalle__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem 1rem;
+    background: #f8fafc;
+}
+
+/* ---------- Estado de carga ---------- */
+
+.nomina-liquidacion-detalle__state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    padding: 2.5rem 1rem;
+    font-size: 0.8rem;
+    color: var(--color-text-soft);
+}
+
+.nomina-liquidacion-detalle__spinner {
+    display: inline-block;
+    width: 1.6rem;
+    height: 1.6rem;
+    border: 2px solid rgba(0, 51, 102, 0.15);
+    border-top-color: var(--brand-blue);
+    border-radius: 999px;
+    animation: nomina-liquidacion-spin 0.75s linear infinite;
+}
+
+@keyframes nomina-liquidacion-spin {
+    to { transform: rotate(360deg); }
+}
+
+/* ---------- Metadatos del registro ---------- */
+
+.nomina-liquidacion-detalle__meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: 0.55rem;
+    margin: 0;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: #fff;
+}
+
+.nomina-liquidacion-detalle__meta dt {
+    margin: 0;
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-text-soft);
+}
+
+.nomina-liquidacion-detalle__meta dd {
+    margin: 0.1rem 0 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--brand-navy);
+}
+
+/* ---------- Cuerpo de la quincena ---------- */
+
+/* La tarjeta viene sin panel propio: se pinta sobre el fondo del modal. */
+.nomina-liquidacion-detalle__contenido {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.nomina-liquidacion-detalle__contenido .nomina-quincena__grupos {
+    margin-top: 0;
+}
+
+.nomina-liquidacion-detalle__contenido .nomina-page__details {
+    margin-top: 0;
+}
+
+/* La tabla de días vive dentro de un contenedor con scroll vertical. */
+.nomina-liquidacion-detalle__contenido .data-table-wrap {
+    max-height: 22rem;
+    overflow: auto;
+}
+
+@media (max-width: 640px) {
+    .nomina-liquidacion-detalle__body {
+        padding: 0.75rem 0.85rem;
+    }
+
+    .nomina-liquidacion-detalle__meta {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

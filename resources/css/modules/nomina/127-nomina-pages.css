@@ -205,6 +205,43 @@
     background: linear-gradient(180deg, #fff 0%, var(--color-surface-muted) 100%);
 }
 
+/* Calculadora: dos tarjetas en fila (empleado/periodo + validación) para
+   aprovechar el ancho y reducir el alto del formulario. */
+.nomina-page__form-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 0.85rem;
+    align-items: stretch;
+}
+
+/* Ambas tarjetas comparten el alto de la fila: el título queda arriba y el
+   contenido se reparte para que los bordes inferiores coincidan. */
+.nomina-page__form-layout > .nomina-page__form-section {
+    display: flex;
+    flex-direction: column;
+}
+
+.nomina-page__form-layout > .nomina-page__form-section > .nomina-page__grid {
+    flex: 1 1 auto;
+    align-content: start;
+}
+
+/* La tarjeta lateral distribuye sus tres filas (área, TVF y guardado) hasta
+   el borde inferior, así el check cierra la tarjeta a la misma altura. */
+.nomina-page__form-layout > .nomina-page__form-section--side > .nomina-page__grid {
+    align-content: space-between;
+}
+
+.nomina-page__form-section-note {
+    margin-top: 0.55rem;
+}
+
+@media (max-width: 1280px) {
+    .nomina-page__form-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 .nomina-page__form-section-title {
     display: flex;
     align-items: center;
@@ -571,6 +608,7 @@
 .nomina-page__col-4 { grid-column: span 4; }
 .nomina-page__col-5 { grid-column: span 5; }
 .nomina-page__col-6 { grid-column: span 6; }
+.nomina-page__col-7 { grid-column: span 7; }
 .nomina-page__col-8 { grid-column: span 8; }
 .nomina-page__col-9 { grid-column: span 9; }
 .nomina-page__col-12 { grid-column: 1 / -1; }
@@ -696,6 +734,7 @@
     .nomina-page__col-4,
     .nomina-page__col-5,
     .nomina-page__col-6,
+    .nomina-page__col-7,
     .nomina-page__col-8,
     .nomina-page__col-9,
     .nomina-page__col-12 {

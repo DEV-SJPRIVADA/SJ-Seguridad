@@ -1301,3 +1301,143 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+
+/* ---------- Novedades dentro de la grilla y del modal ---------- */
+
+/* Chip de novedad en la celda: reemplaza el color verde de turno por ámbar. */
+.nomina-turnos-page__novedad {
+    display: block;
+    margin: 0 auto 0.1rem;
+    padding: 0.05rem 0.16rem;
+    border-radius: 4px;
+    background: rgba(180, 83, 9, 0.12);
+    border: 1px solid rgba(180, 83, 9, 0.3);
+    color: #92400e;
+    font-size: 0.58rem;
+    font-weight: 700;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nomina-turnos-page__novedad:last-child {
+    margin-bottom: 0;
+}
+
+/* Un día solo con novedad (sin turnos) se distingue del día vacío. */
+.nomina-turnos-page__celda--con-novedad {
+    background: #fffbf2;
+}
+
+/* Sección de novedad del modal del día: misma familia que los turnos. */
+.nomina-turno-modal__novedad {
+    border-color: rgba(180, 83, 9, 0.25);
+    background: #fffdf7;
+}
+
+.nomina-turno-modal__novedad .nomina-turno-modal__legend {
+    color: #92400e;
+}
+
+.nomina-turno-modal__novedad-campos {
+    display: grid;
+    grid-template-columns: minmax(10rem, 1.4fr) minmax(8rem, 0.8fr) minmax(10rem, 1.2fr) auto;
+    align-items: end;
+    gap: 0.55rem;
+}
+
+.nomina-turno-modal__novedad-btn {
+    align-self: end;
+    white-space: nowrap;
+}
+
+/* Lista de novedades ya registradas en el día abierto. */
+.nomina-turno-modal__novedad-lista {
+    list-style: none;
+    margin: 0.35rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.nomina-turno-modal__novedad-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.35rem 0.55rem;
+    border: 1px solid rgba(180, 83, 9, 0.2);
+    border-radius: 0.6rem;
+    background: #fff;
+}
+
+.nomina-turno-modal__novedad-nombre {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #92400e;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nomina-turno-modal__novedad-meta {
+    font-size: 0.72rem;
+    color: var(--color-text-soft);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Modal de novedad por rango: dos fechas lado a lado. */
+.nomina-novedad-rango__fechas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+.nomina-novedad-rango__resumen {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0.5rem 0.7rem;
+    border-radius: 0.6rem;
+    background: #fffbf2;
+    border: 1px solid rgba(180, 83, 9, 0.2);
+    font-size: 0.74rem;
+    line-height: 1.45;
+    color: #92400e;
+}
+
+.nomina-novedad-rango__resumen svg {
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+}
+
+@media (max-width: 900px) {
+    .nomina-turno-modal__novedad-campos {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .nomina-turno-modal__novedad-btn {
+        grid-column: 1 / -1;
+        justify-self: start;
+    }
+}
+
+@media (max-width: 640px) {
+    .nomina-turno-modal__novedad-campos,
+    .nomina-novedad-rango__fechas {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .nomina-turno-modal__novedad-item {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .nomina-turno-modal__novedad-meta {
+        grid-column: 1 / -1;
+    }
+}

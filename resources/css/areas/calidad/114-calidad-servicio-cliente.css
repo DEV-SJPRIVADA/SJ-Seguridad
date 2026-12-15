@@ -277,3 +277,9 @@
 .servicio-cliente-catalogs-page__col-name {
     width: auto;
 }
+
+/* Formulario FO-GI-22: área de escritura amplia para descripción, corrección,
+   acción a realizar y observaciones (150px de alto inicial, redimensionable). */
+.servicio-cliente-form__textarea {
+    min-height: 150px;
+}

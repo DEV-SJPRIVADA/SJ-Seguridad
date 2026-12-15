@@ -125,8 +125,29 @@
                                         <x-searchable-select id="city_id" name="city_id" :options="$options['ciudades']" :value="old('city_id', $caso->city_id ?? '')" placeholder="Selecciona una ciudad" search-placeholder="Buscar ciudad…" :disabled="! $canEdit" />
                                     </div>
                                     <div class="form-field req-form__field-span" x-show="tipo === 'externo'" x-cloak>
-                                        <x-input-label for="commercial_client_id" value="Nombre del cliente *" />
-                                        <x-searchable-select id="commercial_client_id" name="commercial_client_id" :options="$options['clientes']" :value="old('commercial_client_id', $caso->commercial_client_id ?? '')" placeholder="Selecciona un cliente" search-placeholder="Buscar cliente…" :disabled="! $canEdit" />
+                                        @php
+                                            // Caso histórico importado sin vínculo en la matriz comercial:
+                                            // se ofrece el nombre capturado y el selector para vincularlo.
+                                            $clienteHistorico = $isEdit && ! $caso->commercial_client_id && filled($caso->cliente_nombre);
+                                        @endphp
+                                        <x-input-label for="commercial_client_id" :value="$clienteHistorico ? 'Vincular a la matriz comercial' : 'Nombre del cliente *'" />
+                                        <x-searchable-select id="commercial_client_id" name="commercial_client_id" :options="$options['clientes']" :value="old('commercial_client_id', $caso->commercial_client_id ?? '')" placeholder="Selecciona un cliente" search-placeholder="Buscar cliente…" :allow-clear="true" :disabled="! $canEdit" />
+                                        @if ($clienteHistorico)
+                                            <div class="form-field" style="margin-top: 0.75rem;">
+                                                <x-input-label for="cliente_nombre" value="Nombre del cliente en el caso *" />
+                                                <input
+                                                    id="cliente_nombre"
+                                                    name="cliente_nombre"
+                                                    type="text"
+                                                    class="form-input"
+                                                    maxlength="255"
+                                                    required
+                                                    value="{{ old('cliente_nombre', $caso->cliente_nombre) }}"
+                                                    @disabled(! $canEdit)
+                                                >
+                                                <p class="req-form__hint">Caso histórico sin vínculo. Elija el cliente arriba para vincularlo; si lo deja vacío se conserva este nombre.</p>
+                                            </div>
+                                        @endif
                                     </div>
                                     <div class="form-field req-form__field-span" x-show="tipo === 'interno'" x-cloak>
                                         <x-input-label for="cliente_interno_fijo" value="Nombre del cliente" />
@@ -178,15 +199,15 @@
                                 <div class="form-grid form-grid--two">
                                     <div class="form-field req-form__field-span">
                                         <x-input-label for="descripcion" value="Descripción de la situación *" />
-                                        <textarea id="descripcion" name="descripcion" class="form-input" rows="4" required @disabled(! $canEdit)>{{ $textValue('descripcion') }}</textarea>
+                                        <textarea id="descripcion" name="descripcion" class="form-input servicio-cliente-form__textarea" rows="4" required @disabled(! $canEdit)>{{ $textValue('descripcion') }}</textarea>
                                     </div>
                                     <div class="form-field req-form__field-span">
                                         <x-input-label for="correccion" value="Corrección (acción inmediata) *" />
-                                        <textarea id="correccion" name="correccion" class="form-input" rows="3" required @disabled(! $canEdit)>{{ $textValue('correccion') }}</textarea>
+                                        <textarea id="correccion" name="correccion" class="form-input servicio-cliente-form__textarea" rows="3" required @disabled(! $canEdit)>{{ $textValue('correccion') }}</textarea>
                                     </div>
                                     <div class="form-field req-form__field-span">
                                         <x-input-label for="accion_realizar" value="Acción a realizar *" />
-                                        <textarea id="accion_realizar" name="accion_realizar" class="form-input" rows="3" required @disabled(! $canEdit)>{{ $textValue('accion_realizar') }}</textarea>
+                                        <textarea id="accion_realizar" name="accion_realizar" class="form-input servicio-cliente-form__textarea" rows="3" required @disabled(! $canEdit)>{{ $textValue('accion_realizar') }}</textarea>
                                     </div>
                                     @if ($canEdit)
                                         <div class="form-field req-form__field-span">
@@ -221,14 +242,24 @@
                                     <span class="req-form__section-step">5</span>
                                     <div>
                                         <h4 class="req-form__section-title">Estado y responsable</h4>
-                                        <p class="req-form__section-desc">El responsable sale de Catálogos. La eficacia del seguimiento es fija.</p>
+                                        <p class="req-form__section-desc">Escriba el responsable del caso. La eficacia del seguimiento es fija.</p>
                                     </div>
                                 </header>
 
                                 <div class="form-grid form-grid--two">
                                     <div class="form-field">
-                                        <x-input-label for="responsable_id" value="Responsable *" />
-                                        <x-searchable-select id="responsable_id" name="responsable_id" :options="$options['responsables']" :value="old('responsable_id', $caso->responsable_id ?? '')" placeholder="Selecciona" search-placeholder="Buscar responsable…" :disabled="! $canEdit" />
+                                        <x-input-label for="responsable" value="Responsable *" />
+                                        <input
+                                            id="responsable"
+                                            name="responsable"
+                                            type="text"
+                                            class="form-input"
+                                            maxlength="150"
+                                            required
+                                            placeholder="Nombre del responsable"
+                                            value="{{ old('responsable', $caso->responsable ?? '') }}"
+                                            @disabled(! $canEdit)
+                                        >
                                     </div>
                                     <div class="form-field">
                                         <x-input-label for="eficacia" value="Eficacia del seguimiento *" />
@@ -307,7 +338,7 @@
                                                     @method('PATCH')
                                                     <input type="hidden" name="observacion_id" value="{{ $observacion->id }}">
                                                     <label class="form-label" for="observacion_texto_{{ $observacion->id }}">Texto</label>
-                                                    <textarea id="observacion_texto_{{ $observacion->id }}" name="texto" class="form-input" rows="3" required>{{ $editingThis ? old('texto') : $observacion->texto }}</textarea>
+                                                    <textarea id="observacion_texto_{{ $observacion->id }}" name="texto" class="form-input servicio-cliente-form__textarea" rows="3" required>{{ $editingThis ? old('texto') : $observacion->texto }}</textarea>
                                                     <button type="submit" class="btn btn--primary btn--sm">Guardar observación</button>
                                                 </form>
                                             @endif
@@ -320,7 +351,7 @@
                                 <form method="POST" action="{{ route('calidad.servicio-cliente.fo-gi-22.observaciones.store', $caso) }}" class="servicio-cliente-page__stack">
                                     @csrf
                                     <x-input-label for="texto" value="Nueva observación *" />
-                                    <textarea id="texto" name="texto" class="form-input" rows="3" required>{{ old('texto') }}</textarea>
+                                    <textarea id="texto" name="texto" class="form-input servicio-cliente-form__textarea" rows="3" required>{{ old('texto') }}</textarea>
                                     <button type="submit" class="btn btn--primary btn--sm">Agregar observación</button>
                                 </form>
                             @endif
@@ -433,7 +464,8 @@
                             'Externo: elija el cliente por nombre en la matriz comercial.',
                             'El plazo son 10 días hábiles después de la recepción.',
                             'Cerrar exige al menos un PDF, JPG o PNG.',
-                            'Si falta categoría o responsable, créelos en Catálogos.',
+                            'Escriba el nombre del responsable del caso.',
+                            'Si falta categoría, créela en Catálogos.',
                         ]"
                     />
 

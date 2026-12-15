@@ -14,7 +14,7 @@ Pestañas disponibles según permisos:
 
 - **Calculadora** — elige empleado, año, mes y modo de cálculo; opcionalmente registra el área que valida y el TVF de cada quincena; calcula y guarda.
 - **Turnos** — registra uno o dos turnos por día, importa turnos desde Excel/CSV y descarga la plantilla.
-- **Novedades** — registra novedades por rango de días.
+- **Novedades** — lista las novedades registradas por empleado, tipo y rango de fechas. La captura se hace en **Turnos**.
 - **Empleados** — catálogo del módulo con cédula, nombre, salario y deducción fija.
 - **Parámetros** — vigencias de SMMLV, auxilio, porcentajes, divisores y festivos.
 - **Histórico** — liquidaciones guardadas, con filtros, búsqueda y export a Excel.
@@ -99,7 +99,25 @@ Para salir del modo serie use **Salir del modo serie** o cambie de serie con **C
 
 ### 3. Registrar novedades
 
-En **Novedades**, elija el tipo, el rango de días y una nota. Cada novedad se expande a una fila por día. La columna **Efectos** indica el impacto que trae el tipo:
+La captura de novedades vive en **Turnos**; la pestaña **Novedades** es solo de consulta.
+
+**Por día (recomendado)**
+
+1. Haga doble clic en el día del empleado en la grilla de Turnos.
+2. En la sección **Novedad del día** elija el **Tipo**, la fecha **Hasta** (por defecto el mismo día) y, si aplica, una nota.
+3. Pulse **Registrar novedad**. La novedad aparece como chip ámbar en la celda y en la lista del propio modal, donde también puede eliminarla.
+
+**Por rango de días**
+
+1. Pulse el ícono de **calendario con más** en la barra de Turnos.
+2. Elija el empleado, el tipo, las fechas **Desde** y **Hasta** (hasta 62 días) y una nota opcional.
+3. Confirme con **Registrar novedad**: se crea una fila por cada día del rango.
+
+**Consultar**
+
+En **Novedades** filtre por empleado, tipo de novedad y rango de fechas. La tabla muestra empleado, cédula, fecha, tipo, si descuenta auxilio, los efectos y las notas. La columna **Acciones** permite eliminar un registro mal digitado.
+
+La columna **Efectos** indica el impacto que trae el tipo:
 
 - **Descuenta auxilio:** el día no paga auxilio de transporte.
 - **Salario:** el día no se paga como salario base de la quincena.
@@ -135,7 +153,22 @@ Si falta un dato obligatorio, el mensaje aparece en rojo arriba y también debaj
 
 ### 5. Consultar y exportar
 
-En **Histórico** filtre por empleado, año y mes; busque por nombre o cédula desde el buscador de la tabla y descargue el Excel con las hojas **Liquidaciones**, **Detalle días** y **Segmentos**.
+**Ver el detalle de una quincena guardada**
+
+1. En **Histórico**, ubique la fila (una fila = una quincena del empleado).
+2. Pulse el **ícono del ojo** de la columna **Acciones**.
+3. El modal muestra el mismo desglose de la calculadora: neto de la quincena, advertencias del cálculo, **Devengos**, **Deducciones y bases** y el desplegable **Ver detalle por día** con turnos, novedades y horas por categoría.
+4. Desde el pie del modal puede **Exportar a Excel** esa quincena (mismas tres hojas del export general) o **Cerrar**.
+
+Si la liquidación es antigua y no guardó el desglose por día, el modal lo avisa y muestra solo los totales del periodo.
+
+**Exportar el cálculo antes de guardarlo**
+
+En **Calculadora**, después de revisar el resultado, use **Exportar a Excel** junto a *Calcular quincenas*. Descarga el cálculo con los datos del formulario sin guardarlo en el histórico; funciona igual para un empleado y para una programación completa.
+
+**Histórico**
+
+En **Histórico** filtre por empleado, año y mes; busque por nombre o cédula desde el buscador de la tabla y descargue el Excel completo con las hojas **Liquidaciones**, **Detalle días** y **Segmentos**.
 
 ### 6. Administrar parámetros
 

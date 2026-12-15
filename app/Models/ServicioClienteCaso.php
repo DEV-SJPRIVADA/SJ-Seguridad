@@ -34,7 +34,7 @@ class ServicioClienteCaso extends Model
         'categoria_id',
         'correccion',
         'accion_realizar',
-        'responsable_id',
+        'responsable',
         'dias_habiles',
         'proceso_id',
         'eficacia',
@@ -70,11 +70,6 @@ class ServicioClienteCaso extends Model
     public function categoria(): BelongsTo
     {
         return $this->belongsTo(ServicioClienteCategoria::class, 'categoria_id');
-    }
-
-    public function responsable(): BelongsTo
-    {
-        return $this->belongsTo(ServicioClienteResponsable::class, 'responsable_id');
     }
 
     /**

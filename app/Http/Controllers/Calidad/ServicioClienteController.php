@@ -21,7 +21,6 @@ use App\Models\ServicioClienteCasoObservacion;
 use App\Models\ServicioClienteCategoria;
 use App\Models\ServicioClienteFuente;
 use App\Models\ServicioClienteProceso;
-use App\Models\ServicioClienteResponsable;
 use App\Models\ServicioClienteTipologia;
 use App\Services\Access\ServicioClienteAccessService;
 use App\Services\Calidad\ServicioClienteAdjuntoService;
@@ -150,7 +149,7 @@ class ServicioClienteController extends Controller
         }
 
         $casos = (clone $query)
-            ->with(['tipologia', 'fuente', 'categoria', 'responsable', 'proceso', 'ciudad'])
+            ->with(['tipologia', 'fuente', 'categoria', 'proceso', 'ciudad'])
             ->orderBy('consecutivo')
             ->get();
 
@@ -281,7 +280,6 @@ class ServicioClienteController extends Controller
             'fuente',
             'proceso',
             'categoria',
-            'responsable',
             'ciudad',
             'cliente',
             'observaciones.author',
@@ -579,7 +577,7 @@ class ServicioClienteController extends Controller
             'tipologia_id' => (string) ($filters['tipologia_id'] ?? ''),
             'fuente_id' => (string) ($filters['fuente_id'] ?? ''),
             'proceso_id' => (string) ($filters['proceso_id'] ?? ''),
-            'responsable_id' => (string) ($filters['responsable_id'] ?? ''),
+            'responsable' => (string) ($filters['responsable'] ?? ''),
             'recepcion_desde' => (string) ($filters['recepcion_desde'] ?? ''),
             'recepcion_hasta' => (string) ($filters['recepcion_hasta'] ?? ''),
             'verificacion_desde' => (string) ($filters['verificacion_desde'] ?? ''),
@@ -626,7 +624,6 @@ class ServicioClienteController extends Controller
             'tipologias' => $this->modelOptions(ServicioClienteTipologia::class),
             'fuentes' => $this->modelOptions(ServicioClienteFuente::class),
             'procesos' => $this->modelOptions(ServicioClienteProceso::class),
-            'responsables' => $this->modelOptions(ServicioClienteResponsable::class),
         ];
     }
 
@@ -642,7 +639,6 @@ class ServicioClienteController extends Controller
             'fuentes' => $this->modelOptions(ServicioClienteFuente::class, $caso?->fuente_id),
             'procesos' => $this->modelOptions(ServicioClienteProceso::class, $caso?->proceso_id),
             'categorias' => $this->modelOptions(ServicioClienteCategoria::class, $caso?->categoria_id),
-            'responsables' => $this->modelOptions(ServicioClienteResponsable::class, $caso?->responsable_id),
             'ciudades' => RequisitionCity::query()
                 ->where('is_active', true)
                 ->orWhere('id', $caso?->city_id ?? 0)

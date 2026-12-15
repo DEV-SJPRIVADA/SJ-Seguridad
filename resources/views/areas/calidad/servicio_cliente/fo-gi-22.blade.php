@@ -1,9 +1,9 @@
 <x-app-layout>
     @php
-        $eficaciaActiva = (string) ($filters['eficacia'] ?? 'abierto');
+        $eficaciaActiva = (string) ($filters['eficacia'] ?? 'en_proceso');
         $vencidosActivo = ($filters['vencidos'] ?? '') === '1';
         $hasActiveFilters = collect($filters)->except(['recurrencia', 'eficacia'])->contains(fn ($value) => $value !== null && $value !== '')
-            || ! in_array($eficaciaActiva, ['', 'abierto'], true);
+            || ! in_array($eficaciaActiva, ['', 'en_proceso'], true);
         $queryBase = collect($filters)->except(['eficacia', 'recurrencia', 'vencidos'])->filter(fn ($value) => $value !== null && $value !== '')->all();
     @endphp
 
@@ -88,8 +88,8 @@
                                         <x-searchable-select id="filter_proceso_id" name="proceso_id" :options="$options['procesos']" :value="$filters['proceso_id']" placeholder="Todos" :allow-clear="true" />
                                     </div>
                                     <div class="form-field">
-                                        <label class="form-label" for="filter_responsable_id">Responsable</label>
-                                        <x-searchable-select id="filter_responsable_id" name="responsable_id" :options="$options['responsables']" :value="$filters['responsable_id']" placeholder="Todos" :allow-clear="true" />
+                                        <label class="form-label" for="filter_responsable">Responsable</label>
+                                        <input id="filter_responsable" name="responsable" type="text" class="form-input" maxlength="150" placeholder="Nombre del responsable" value="{{ $filters['responsable'] }}">
                                     </div>
                                 </div>
 
@@ -385,7 +385,7 @@
                 },
                 dom: '<"req-manage-dt-top"lf><"req-manage-table-scroll"t><"req-manage-dt-bottom"ip>',
                 lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
-                pageLength: 25,
+                pageLength: 10,
                 responsive: false,
                 order: [[0, 'desc']],
                 columnDefs: [{ targets: [19], orderable: false, searchable: false }],

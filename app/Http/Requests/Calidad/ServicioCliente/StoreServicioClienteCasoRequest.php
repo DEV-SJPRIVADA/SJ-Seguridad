@@ -36,6 +36,12 @@ class StoreServicioClienteCasoRequest extends FormRequest
         $maxKilobytes = (int) config('servicio_cliente.adjuntos.max_kilobytes', 10240);
         $mimes = implode(',', config('servicio_cliente.adjuntos.mimes', ['pdf', 'jpg', 'jpeg', 'png']));
 
+        // El nombre histórico solo aplica a un caso ya guardado sin vínculo
+        // comercial. En el alta y en casos vinculados se rechaza el campo.
+        $caso = $this->route('caso');
+        $permiteNombreHistorico = $caso instanceof ServicioClienteCaso
+            && blank($caso->commercial_client_id);
+
         return [
             'fecha_recepcion' => ['required', 'date'],
             'fecha_verificacion' => ['nullable', 'date'],
@@ -43,17 +49,24 @@ class StoreServicioClienteCasoRequest extends FormRequest
             'tipologia_id' => ['required', 'integer', 'exists:servicio_cliente_tipologias,id'],
             'fuente_id' => ['required', 'integer', 'exists:servicio_cliente_fuentes,id'],
             'commercial_client_id' => [
-                Rule::requiredIf(fn (): bool => $this->input('tipo_cliente') === ServicioClienteCaso::TIPO_EXTERNO),
+                // El cliente de la matriz es obligatorio salvo que el caso conserve
+                // un nombre histórico (carga inicial sin vínculo comercial).
+                Rule::requiredIf(fn (): bool => $this->input('tipo_cliente') === ServicioClienteCaso::TIPO_EXTERNO
+                    && ! ($permiteNombreHistorico && trim((string) $this->input('cliente_nombre', '')) !== '')),
                 'nullable',
                 'integer',
                 'exists:commercial_clients,id',
             ],
+            // Solo se conserva en un caso histórico ya existente; nunca en el alta.
+            'cliente_nombre' => $permiteNombreHistorico
+                ? ['nullable', 'string', 'max:255']
+                : ['prohibited'],
             'city_id' => ['required', 'integer', 'exists:requisition_cities,id'],
             'descripcion' => ['required', 'string', 'max:5000'],
             'categoria_id' => ['required', 'integer', 'exists:servicio_cliente_categorias,id'],
             'correccion' => ['required', 'string', 'max:5000'],
             'accion_realizar' => ['required', 'string', 'max:5000'],
-            'responsable_id' => ['required', 'integer', 'exists:servicio_cliente_responsables,id'],
+            'responsable' => ['required', 'string', 'max:150'],
             'proceso_id' => ['nullable', 'integer', 'exists:servicio_cliente_procesos,id'],
             'eficacia' => ['required', Rule::in(array_keys(config('servicio_cliente.eficacia', [])))],
             'attachments' => ['nullable', 'array', 'max:'.$maxFiles],
@@ -70,6 +83,7 @@ class StoreServicioClienteCasoRequest extends FormRequest
             'attachments.*.mimes' => 'Tipo de archivo no permitido. Use PDF, JPG o PNG.',
             'attachments.*.max' => 'Cada adjunto no puede superar 10 MB.',
             'commercial_client_id.required' => 'Seleccione el cliente.',
+            'cliente_nombre.prohibited' => 'El nombre del cliente se toma de la matriz comercial.',
         ];
     }
 }

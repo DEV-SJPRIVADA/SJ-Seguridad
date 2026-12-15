@@ -29,6 +29,10 @@ export default function nominaTurnosGrid(config = {}) {
         s2h: '',
         s2m: '00',
         notas: '',
+        // Novedad del día que se registra desde el mismo modal.
+        novedadTipoId: '',
+        novedadHasta: '',
+        novedadNotas: '',
     });
 
     const grid = {
@@ -38,6 +42,13 @@ export default function nominaTurnosGrid(config = {}) {
         dias: Array.isArray(config.dias) ? config.dias : [],
         empleados: Array.isArray(config.empleados) ? config.empleados : [],
         turnos: config.turnos ?? {},
+        // Novedades por empleado y fecha (mismo shape que `turnos`).
+        novedades: config.novedades ?? {},
+        // Tipos de novedad activos para el registro desde el modal.
+        tiposNovedad: Array.isArray(config.tiposNovedad) ? config.tiposNovedad : [],
+        // Catálogo de empleados activos del área para la novedad por rango.
+        empleadosNovedad: Array.isArray(config.empleadosNovedad) ? config.empleadosNovedad : [],
+        novedadDeleteUrl: config.novedadDeleteUrl ?? '',
         guardando: false,
         // Catálogo de empleados activos que aún no están programados en el mes.
         disponibles: Array.isArray(config.disponibles) ? config.disponibles : [],
@@ -64,6 +75,17 @@ export default function nominaTurnosGrid(config = {}) {
             { label: 'L 06–18', entrada: '06:00', salida: '18:00' },
         ],
         form: formularioInicial(),
+
+        /* ---------- Novedad por rango (botón de la barra) ---------- */
+
+        // Estado del modal de novedad por rango de días.
+        novedadRango: {
+            empleadoId: '',
+            tipoId: '',
+            desde: '',
+            hasta: '',
+            notas: '',
+        },
 
         formularioVacio() {
             return formularioInicial();
@@ -125,9 +147,15 @@ export default function nominaTurnosGrid(config = {}) {
             this.ponerHora('e2', segundo.entrada);
             this.ponerHora('s2', segundo.salida);
 
+            // La novedad del día se registra desde este mismo modal.
+            this.form.novedadHasta = fecha;
+
             this.guardando = false;
             this.$dispatch('open-modal', 'nomina-turno-dia');
-            this.$nextTick(() => this.sincronizarSelectores());
+            this.$nextTick(() => {
+                this.sincronizarSelectores();
+                this.sincronizarNovedadSelect();
+            });
         },
 
         /** Cierra el modal del día. */
@@ -164,6 +192,131 @@ export default function nominaTurnosGrid(config = {}) {
             if (componente && typeof componente.value !== 'undefined') {
                 componente.value = String(valor ?? '');
             }
+        },
+
+        /* ---------- Novedad del día (se registra desde el modal) ---------- */
+
+        /** Empuja el tipo elegido al buscador de tipos del modal. */
+        sincronizarNovedadSelect() {
+            this.ponerValorSelect('turno_novedad_tipo', this.form.novedadTipoId ?? '');
+        },
+
+        /** Novedades ya registradas del empleado y fecha abiertos. */
+        get novedadesDia() {
+            return this.novedades[String(this.form.empleadoId)]?.[this.form.fecha] ?? [];
+        },
+
+        /** La novedad se registra sobre el día abierto (o un rango desde él). */
+        get puedeRegistrarNovedad() {
+            return this.form.novedadTipoId !== ''
+                && this.form.fecha !== ''
+                && (this.form.novedadHasta || this.form.fecha) >= this.form.fecha;
+        },
+
+        /** URL de eliminación de una novedad concreta. */
+        urlEliminarNovedad(id) {
+            return String(this.novedadDeleteUrl).replace('__NOVEDAD__', String(id));
+        },
+
+        /** Selecciona el tipo de novedad desde el buscador (evento propio o nativo). */
+        setTipoNovedad(event) {
+            this.form.novedadTipoId = String(event?.detail?.value ?? event?.target?.value ?? '');
+        },
+
+        /** Empleado elegido en el modal de novedad por rango. */
+        setEmpleadoNovedadRango(event) {
+            this.novedadRango.empleadoId = String(event?.detail?.value ?? event?.target?.value ?? '');
+        },
+
+        /** Tipo elegido en el modal de novedad por rango. */
+        setTipoNovedadRango(event) {
+            this.novedadRango.tipoId = String(event?.detail?.value ?? event?.target?.value ?? '');
+        },
+
+        /* ---------- Modal de novedad por rango ---------- */
+
+        /** Abre el modal de novedad por rango dentro del periodo visible. */
+        abrirNovedadRango() {
+            const primerDia = this.dias[0]?.fecha ?? '';
+            const ultimoDia = this.dias[this.dias.length - 1]?.fecha ?? '';
+            // Se sugiere la fecha de hoy cuando el periodo visible la contiene.
+            const hoy = new Date().toISOString().slice(0, 10);
+            const dentroDelMes = hoy >= primerDia && hoy <= ultimoDia;
+            const primerEmpleado = this.empleadosNovedad[0] ?? null;
+
+            this.novedadRango = {
+                empleadoId: primerEmpleado ? String(primerEmpleado.id) : '',
+                tipoId: '',
+                desde: dentroDelMes ? hoy : primerDia,
+                hasta: dentroDelMes ? hoy : ultimoDia,
+                notas: '',
+            };
+
+            this.$dispatch('open-modal', 'nomina-novedad-rango');
+            this.$nextTick(() => {
+                this.ponerValorSelect('novedad_rango_empleado', this.novedadRango.empleadoId);
+                this.ponerValorSelect('novedad_rango_tipo', this.novedadRango.tipoId);
+            });
+        },
+
+        /** Cierra el modal de novedad por rango. */
+        cerrarNovedadRango() {
+            this.$dispatch('close-modal', 'nomina-novedad-rango');
+        },
+
+        /**
+         * Mantiene el rango coherente sin bloquear los campos.
+         *
+         * Los dos selectores de fecha son libres: si el usuario pasa «Desde» más
+         * adelante que «Hasta», la fecha final lo acompaña (un día como mínimo),
+         * y si adelanta «Hasta» por debajo de «Desde», el inicio se ajusta.
+         */
+        normalizarRangoNovedad() {
+            const { desde, hasta } = this.novedadRango;
+
+            if (desde === '' || hasta === '') {
+                return;
+            }
+
+            // La última fecha editada manda; el otro extremo se acomoda.
+            if (desde > hasta) {
+                this.novedadRango.hasta = desde;
+            } else if (hasta < desde) {
+                this.novedadRango.desde = hasta;
+            }
+        },
+
+        /** Rango válido: empleado, tipo y fechas con desde ≤ hasta. */
+        get novedadRangoPuedeGuardar() {
+            return this.novedadRango.empleadoId !== ''
+                && this.novedadRango.tipoId !== ''
+                && this.novedadRango.desde !== ''
+                && this.novedadRango.hasta !== ''
+                && this.novedadRango.desde <= this.novedadRango.hasta;
+        },
+
+        /** Días que abarca el rango (inclusive) para el resumen del modal. */
+        get novedadRangoDias() {
+            if (this.novedadRango.desde === '' || this.novedadRango.hasta === '') {
+                return 0;
+            }
+
+            const desde = new Date(`${this.novedadRango.desde}T00:00:00`);
+            const hasta = new Date(`${this.novedadRango.hasta}T00:00:00`);
+
+            if (Number.isNaN(desde.getTime()) || Number.isNaN(hasta.getTime()) || hasta < desde) {
+                return 0;
+            }
+
+            return Math.round((hasta - desde) / 86400000) + 1;
+        },
+
+        /** Nombre del empleado elegido en el rango (resumen del modal). */
+        get novedadRangoEmpleadoNombre() {
+            const empleado = this.empleadosNovedad
+                .find((item) => String(item.id) === String(this.novedadRango.empleadoId));
+
+            return empleado ? empleado.nombre : '';
         },
 
         /**

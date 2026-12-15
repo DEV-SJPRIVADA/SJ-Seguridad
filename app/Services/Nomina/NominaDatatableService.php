@@ -38,16 +38,18 @@ class NominaDatatableService
 
         $rows = $query->get()->map(function (Liquidacion $liquidacion): array {
             return [
-                'empleado' => (string) ($liquidacion->empleado?->nombre ?? ''),
-                'cedula' => (string) ($liquidacion->empleado?->cedula ?? ''),
+                // Textos escapados: DataTables inyecta el valor como HTML.
+                'empleado' => e((string) ($liquidacion->empleado?->nombre ?? '')),
+                'cedula' => e((string) ($liquidacion->empleado?->cedula ?? '')),
                 'periodo' => sprintf('%04d-%02d', $liquidacion->anio, $liquidacion->mes),
                 'quincena' => 'Q'.$liquidacion->quincena,
                 'modo' => (string) $liquidacion->modo_calculo,
-                'area' => (string) ($liquidacion->area_key ?? '—'),
-                'programacion' => (string) ($liquidacion->programacion_nombre ?? '—'),
+                'area' => e((string) ($liquidacion->area_key ?? '—')),
+                'programacion' => e((string) ($liquidacion->programacion_nombre ?? '—')),
                 't_dev' => (int) $liquidacion->t_dev,
                 'neto' => (int) $liquidacion->neto,
                 'calculado' => $liquidacion->calculado_at?->format('Y-m-d H:i') ?? '—',
+                'acciones' => $this->botonDetalle($liquidacion),
             ];
         })->values()->all();
 
@@ -57,6 +59,29 @@ class NominaDatatableService
             'recordsFiltered' => $recordsFiltered,
             'data' => $rows,
         ]);
+    }
+
+    /**
+     * Botón de la columna Acciones: abre el detalle de la quincena en un modal.
+     */
+    private function botonDetalle(Liquidacion $liquidacion): string
+    {
+        return sprintf(
+            '<button type="button" class="cursos-catalogo-page__icon-btn js-nomina-liquidacion-detalle" '.
+            'data-detalle-url="%s" title="Ver detalle" aria-label="Ver detalle de la liquidación">%s</button>',
+            // URL relativa: el fetch corre en el mismo origen aunque APP_URL
+            // no coincida con el host desde el que se abre la aplicación.
+            e(route('nomina.liquidaciones.show', $liquidacion, absolute: false)),
+            $this->eyeSvg(),
+        );
+    }
+
+    private function eyeSvg(): string
+    {
+        return '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" '
+            .'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+            .'<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/>'
+            .'<circle cx="12" cy="12" r="3"/></svg>';
     }
 
     /**

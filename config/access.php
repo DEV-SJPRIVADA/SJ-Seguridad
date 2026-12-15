@@ -187,7 +187,7 @@ return [
         'cliente_interno.parameters.edit' => 'Permite administrar los catálogos de cliente interno.',
         'servicio_cliente.fo_gi_22.view' => 'Permite ver FO-GI-22, el dashboard, filtrar y exportar a Excel.',
         'servicio_cliente.fo_gi_22.edit' => 'Permite crear, editar y eliminar casos, observaciones y adjuntos.',
-        'servicio_cliente.parameters.edit' => 'Permite administrar tipología, fuente, responsable y categoría.',
+        'servicio_cliente.parameters.edit' => 'Permite administrar tipología, fuente, proceso y categoría.',
         'planeacion.dashboard.view' => 'Permite ver el dashboard de Planeación estratégica. No se otorga al editar indicadores.',
         'planeacion.indicadores.view' => 'Permite listar y consultar los indicadores propios de Planeación estratégica.',
         'planeacion.indicadores.edit' => 'Permite crear, editar, publicar, archivar y restablecer los indicadores propios. Incluye la consulta de la pestaña Indicadores.',

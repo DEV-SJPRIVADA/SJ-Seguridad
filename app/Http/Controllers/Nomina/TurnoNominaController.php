@@ -8,7 +8,9 @@ use App\Http\Requests\Nomina\ImportarTurnosNominaRequest;
 use App\Http\Requests\Nomina\StoreTurnoNominaRequest;
 use App\Models\Nomina\Empleado;
 use App\Models\Nomina\Festivo;
+use App\Models\Nomina\Novedad;
 use App\Models\Nomina\ProgramacionTurno;
+use App\Models\Nomina\TipoNovedad;
 use App\Models\Nomina\Turno;
 use App\Models\Nomina\TurnoProgramacion;
 use App\Services\Nomina\Dto\TurnoNomina;
@@ -149,6 +151,48 @@ class TurnoNominaController extends Controller
             ->get()
             ->groupBy('empleado_id');
 
+        // Novedades del mes por empleado y fecha: se muestran como chip en la
+        // celda y alimentan la sección de novedad del modal del día.
+        $novedadesMes = Novedad::query()
+            ->with(['tipoNovedad:id,nombre,codigo,descuenta_auxilio,afecta_salario,afecta_base_horas,activo'])
+            ->whereIn('empleado_id', $empleados->pluck('id'))
+            ->whereBetween('fecha', [$inicio->toDateString(), $fin->toDateString()])
+            ->orderBy('fecha')
+            ->get();
+
+        $novedadesPayload = [];
+
+        foreach ($novedadesMes as $novedad) {
+            $novedadesPayload[(string) $novedad->empleado_id][$novedad->fecha->toDateString()][] = [
+                'id' => $novedad->id,
+                'tipo_id' => (int) $novedad->tipo_novedad_id,
+                'tipo' => (string) ($novedad->tipoNovedad?->nombre ?? ''),
+                'notas' => (string) ($novedad->notas ?? ''),
+                'descuenta_auxilio' => (bool) $novedad->descuenta_auxilio,
+                'afecta_salario' => (bool) $novedad->afecta_salario,
+                'afecta_base_horas' => (bool) $novedad->afecta_base_horas,
+            ];
+        }
+
+        // Catálogo de tipos activos para el registro de novedades del día.
+        $tiposNovedad = TipoNovedad::query()->activo()->orderBy('orden')->orderBy('nombre')->get();
+
+        // Empleados activos del área para registrar novedades (no solo los programados).
+        $empleadosNovedad = $visibilidad->empleados(Empleado::query())
+            ->where('activo', true)
+            ->orderBy('nombre')
+            ->get(['id', 'cedula', 'nombre']);
+        $tiposNovedadPayload = $tiposNovedad
+            ->map(fn (TipoNovedad $tipo): array => [
+                'id' => $tipo->id,
+                'nombre' => (string) $tipo->nombre,
+                'descuenta_auxilio' => (bool) $tipo->descuenta_auxilio,
+                'afecta_salario' => (bool) $tipo->afecta_salario,
+                'afecta_base_horas' => (bool) $tipo->afecta_base_horas,
+            ])
+            ->values()
+            ->all();
+
         $filas = [];
         $empleadosPayload = [];
         $turnosPayload = [];
@@ -162,14 +206,30 @@ class TurnoNominaController extends Controller
             $porFecha = ($turnos[$empleado->id] ?? collect())
                 ->groupBy(fn (Turno $turno): string => $turno->fecha->toDateString());
 
+            // Novedades del empleado indexadas por fecha (chip compacto en la celda).
+            $novedadesEmpleado = $novedadesMes
+                ->where('empleado_id', $empleado->id)
+                ->groupBy(fn (Novedad $novedad): string => $novedad->fecha->toDateString())
+                ->map(fn (Collection $lista): array => $lista
+                    ->map(fn (Novedad $novedad): array => [
+                        'id' => $novedad->id,
+                        'tipo' => (string) ($novedad->tipoNovedad?->nombre ?? ''),
+                        'codigo' => (string) ($novedad->tipoNovedad?->codigo ?? ''),
+                    ])
+                    ->values()
+                    ->all())
+                ->all();
+
             $celdas = [];
             $minutosEmpleado = 0;
             $payloadEmpleado = [];
 
             foreach ($dias as $dia) {
                 $lista = $porFecha[$dia['fecha']] ?? collect();
+                $novedadesDia = $novedadesEmpleado[$dia['fecha']] ?? [];
 
-                if ($lista->isEmpty()) {
+                // Un día sin turnos ni novedades no se dibuja.
+                if ($lista->isEmpty() && $novedadesDia === []) {
                     continue;
                 }
 
@@ -224,6 +284,8 @@ class TurnoNominaController extends Controller
                 'cargo' => (string) ($empleado->fichaProfile?->position_name ?? ''),
                 'telefono' => (string) ($empleado->fichaProfile?->phone ?? ''),
                 'celdas' => $celdas,
+                // Novedades por fecha: se pintan como chip en la celda y en el modal.
+                'novedades' => $novedadesEmpleado,
                 'minutos' => $minutosEmpleado,
                 'horas' => number_format($minutosEmpleado / 60, 2, ',', '.'),
                 'horas_titulo' => self::formatearDuracion($minutosEmpleado),
@@ -303,10 +365,14 @@ class TurnoNominaController extends Controller
             'series' => $seriesPayload,
             // Catálogo del modal: empleados activos que aún no están en el mes.
             'disponibles' => $disponibles,
+            // Tipos activos para registrar la novedad del día desde el modal.
+            'tiposNovedad' => $tiposNovedad,
+            'empleadosNovedad' => $empleadosNovedad,
             'resumen' => [
                 'empleados' => count($filas),
                 'programados' => $conProgramacion,
                 'horas' => number_format($minutosTotales / 60, 2, ',', '.'),
+                'novedades' => $novedadesMes->count(),
             ],
             'payload' => [
                 'anio' => $anio,
@@ -314,6 +380,19 @@ class TurnoNominaController extends Controller
                 'mesNombre' => ucfirst($inicio->locale('es')->monthName),
                 'empleados' => $empleadosPayload,
                 'turnos' => $turnosPayload,
+                // Novedades por empleado y fecha: chip de la celda y sección del modal.
+                'novedades' => $novedadesPayload,
+                'tiposNovedad' => $tiposNovedadPayload,
+                'novedadDeleteUrl' => route('nomina.novedades.destroy', ['novedad' => '__NOVEDAD__']),
+                // Catálogo completo de activos del área para la novedad por rango.
+                'empleadosNovedad' => $empleadosNovedad
+                    ->map(fn (Empleado $empleado): array => [
+                        'id' => $empleado->id,
+                        'cedula' => (string) $empleado->cedula,
+                        'nombre' => (string) $empleado->nombre,
+                    ])
+                    ->values()
+                    ->all(),
                 'dias' => $dias,
                 'abrir' => $prefill,
                 'disponibles' => $disponibles,

@@ -22,6 +22,11 @@ Route::middleware(['auth', 'active', 'password.changed'])
             ->middleware('can:nomina.calcular')
             ->name('calculadora.calcular');
 
+        // Exporta el cálculo mostrado recalculándolo con los mismos parámetros.
+        Route::get('/calculadora/exportar', [CalculadoraController::class, 'exportar'])
+            ->middleware('can:nomina.exportar')
+            ->name('calculadora.exportar');
+
         Route::get('/empleados', [EmpleadoNominaController::class, 'index'])
             ->middleware('can:nomina.access')
             ->name('empleados.index');
@@ -112,6 +117,11 @@ Route::middleware(['auth', 'active', 'password.changed'])
             ->middleware('can:nomina.access')
             ->name('novedades.index');
 
+        // Listado server-side: solo consulta, con los mismos filtros de la vista.
+        Route::get('/novedades/datatable', [NovedadNominaController::class, 'datatable'])
+            ->middleware('can:nomina.access')
+            ->name('novedades.datatable');
+
         Route::post('/novedades', [NovedadNominaController::class, 'store'])
             ->middleware('can:nomina.calcular')
             ->name('novedades.store');
@@ -156,4 +166,15 @@ Route::middleware(['auth', 'active', 'password.changed'])
         Route::get('/liquidaciones/exportar', [LiquidacionNominaController::class, 'export'])
             ->middleware('can:nomina.exportar')
             ->name('liquidaciones.export');
+
+        // Detalle de una quincena guardada: el JSON vive en `detalle_json`.
+        Route::get('/liquidaciones/{liquidacion}', [LiquidacionNominaController::class, 'show'])
+            ->middleware('can:nomina.access')
+            ->whereNumber('liquidacion')
+            ->name('liquidaciones.show');
+
+        Route::get('/liquidaciones/{liquidacion}/exportar', [LiquidacionNominaController::class, 'exportOne'])
+            ->middleware('can:nomina.exportar')
+            ->whereNumber('liquidacion')
+            ->name('liquidaciones.export-one');
     });

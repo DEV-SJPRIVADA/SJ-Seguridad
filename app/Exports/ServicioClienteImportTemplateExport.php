@@ -13,7 +13,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *
  * Fila 1 = claves internas (las lee el importador), fila 2 = etiquetas visibles.
  * Los catálogos se capturan por nombre y el importador los resuelve; si un
- * valor no existe, la fila se reporta como error sin guardar.
+ * valor no existe, la fila se reporta como error sin guardar. El responsable
+ * es texto libre y no se valida contra catálogo.
  * Solo se crean casos nuevos: no se actualizan registros existentes.
  */
 class ServicioClienteImportTemplateExport
@@ -31,7 +32,7 @@ class ServicioClienteImportTemplateExport
             'tipo_cliente' => 'Tipo de cliente (Interno / Externo)',
             'tipologia' => 'Tipología',
             'fuente' => 'Fuente',
-            'cliente' => 'Nombre del cliente (solo Externo)',
+            'cliente' => 'Nombre del cliente (solo Externo; si no está en la matriz comercial se guarda como histórico)',
             'ciudad' => 'Ciudad',
             'descripcion' => 'Descripción de la situación',
             'categoria' => 'Categoría',

@@ -4,13 +4,13 @@ namespace Tests\Feature\Calidad;
 
 use App\Exports\ServicioClienteImportTemplateExport;
 use App\Models\CommercialClient;
+use App\Models\CommercialService;
 use App\Models\RequisitionCity;
 use App\Models\ServicioClienteCaso;
 use App\Models\ServicioClienteCasoAdjunto;
 use App\Models\ServicioClienteCategoria;
 use App\Models\ServicioClienteFuente;
 use App\Models\ServicioClienteProceso;
-use App\Models\ServicioClienteResponsable;
 use App\Models\ServicioClienteTipologia;
 use App\Models\User;
 use App\Services\Calidad\ServicioClienteImportService;
@@ -51,12 +51,6 @@ class ServicioClienteImportTest extends TestCase
         ServicioClienteCategoria::query()->create([
             'code' => 'SERVICIO',
             'name' => 'SERVICIO',
-            'is_active' => true,
-            'sort_order' => 1,
-        ]);
-        ServicioClienteResponsable::query()->create([
-            'code' => 'COORDINADOR',
-            'name' => 'COORDINADOR DE CALIDAD',
             'is_active' => true,
             'sort_order' => 1,
         ]);
@@ -138,6 +132,7 @@ class ServicioClienteImportTest extends TestCase
         $this->assertSame('SJSEGURIDAD', $caso->cliente_nombre);
         $this->assertSame('SITUACION REPORTADA POR EL CLIENTE', $caso->descripcion);
         $this->assertSame('CORRECCION INMEDIATA APLICADA', $caso->correccion);
+        $this->assertSame('COORDINADOR DE CALIDAD', $caso->responsable);
         $this->assertSame('2026-11-10', $caso->fecha_recepcion->toDateString());
         $this->assertSame($this->editor->id, $caso->created_by);
     }
@@ -199,7 +194,7 @@ class ServicioClienteImportTest extends TestCase
             'categoria_id' => ServicioClienteCategoria::query()->value('id'),
             'correccion' => 'correccion inmediata',
             'accion_realizar' => 'accion a realizar',
-            'responsable_id' => ServicioClienteResponsable::query()->value('id'),
+            'responsable' => 'COORDINADOR DE CALIDAD',
             'eficacia' => 'abierto',
         ], $overrides);
     }
@@ -289,6 +284,221 @@ class ServicioClienteImportTest extends TestCase
 
         $this->assertSame(0, $stats['imported']);
         $this->assertSame(0, ServicioClienteCaso::query()->count());
+    }
+
+    /**
+     * Carga inicial histórica: el nombre viejo se escribe distinto (tildes,
+     * puntos, S.A.S.) y aun así se vincula al cliente de la matriz comercial.
+     */
+    public function test_import_matches_client_name_tolerating_punctuation_and_legal_suffix(): void
+    {
+        $client = CommercialClient::query()->create([
+            'nit' => '900123',
+            'name' => 'COMERCIALIZADORA ANDINA SAS',
+            'created_by' => $this->editor->id,
+            'updated_by' => $this->editor->id,
+        ]);
+
+        $path = $this->makeFile([$this->baseRow([
+            'tipo_cliente' => 'Externo',
+            'cliente' => 'Comercializadora Andina S.A.S.',
+        ])]);
+
+        try {
+            $stats = app(ServicioClienteImportService::class)->import($path, $this->editor);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(1, $stats['imported']);
+        $caso = ServicioClienteCaso::query()->firstOrFail();
+        $this->assertSame($client->id, (int) $caso->commercial_client_id);
+        $this->assertSame('COMERCIALIZADORA ANDINA SAS', $caso->cliente_nombre);
+    }
+
+    /**
+     * Con la bandera activa, un cliente que no existe en la matriz entra sin
+     * vínculo comercial y conserva el nombre del Excel en el caso.
+     */
+    public function test_import_allows_unknown_client_without_commercial_link(): void
+    {
+        config()->set('servicio_cliente.import.cliente_sin_matriz', true);
+
+        $path = $this->makeFile([$this->baseRow([
+            'tipo_cliente' => 'Externo',
+            'cliente' => 'cliente histórico sin nit',
+        ])]);
+
+        try {
+            $stats = app(ServicioClienteImportService::class)->import($path, $this->editor);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(1, $stats['imported']);
+        $this->assertSame(0, $stats['skipped']);
+
+        $caso = ServicioClienteCaso::query()->firstOrFail();
+        $this->assertNull($caso->commercial_client_id);
+        $this->assertSame('CLIENTE HISTÓRICO SIN NIT', $caso->cliente_nombre);
+    }
+
+    /**
+     * Con la bandera apagada vuelve el comportamiento estricto: el cliente
+     * debe existir en la matriz comercial.
+     */
+    public function test_import_rejects_unknown_client_when_flag_is_off(): void
+    {
+        config()->set('servicio_cliente.import.cliente_sin_matriz', false);
+
+        $path = $this->makeFile([$this->baseRow([
+            'tipo_cliente' => 'Externo',
+            'cliente' => 'CLIENTE INEXISTENTE',
+        ])]);
+
+        try {
+            $stats = app(ServicioClienteImportService::class)->import($path, $this->editor);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(0, $stats['imported']);
+        $this->assertSame(1, $stats['skipped']);
+        $this->assertSame(0, ServicioClienteCaso::query()->count());
+        $this->assertStringContainsString('no existe en la matriz comercial', $stats['errors'][0]);
+        // El reporte apunta a la columna Cliente, no a Tipología.
+        $this->assertSame('Cliente', $stats['failures'][0]['identifier_label']);
+        $this->assertSame('cliente', $stats['failures'][0]['field']);
+    }
+
+    /**
+     * Dos clientes que colapsan a la misma clave no se resuelven al azar:
+     * la fila se reporta para revisión manual.
+     */
+    public function test_import_reports_ambiguous_client_instead_of_guessing(): void
+    {
+        foreach (['ACME SAS', 'ACME S.A.S.'] as $index => $name) {
+            CommercialClient::query()->create([
+                'nit' => '90012'.$index,
+                'name' => $name,
+                'created_by' => $this->editor->id,
+                'updated_by' => $this->editor->id,
+            ]);
+        }
+
+        $path = $this->makeFile([$this->baseRow([
+            'tipo_cliente' => 'Externo',
+            'cliente' => 'ACME S.A.S.',
+        ])]);
+
+        try {
+            $stats = app(ServicioClienteImportService::class)->import($path, $this->editor);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(0, $stats['imported']);
+        $this->assertSame(0, ServicioClienteCaso::query()->count());
+        $this->assertStringContainsString('más de un cliente', $stats['errors'][0]);
+    }
+
+    /**
+     * Duplicado del mismo cliente en la matriz: una ficha con servicios activos
+     * y otra sin ellos. Gana la activa, que es la que muestra Comercial.
+     */
+    public function test_import_picks_the_active_client_when_a_duplicate_exists(): void
+    {
+        $inactivo = CommercialClient::query()->create([
+            'nit' => '900111',
+            'name' => 'Conjunto Residencial Mixto Cayaru',
+            'created_by' => $this->editor->id,
+            'updated_by' => $this->editor->id,
+        ]);
+
+        $activo = CommercialClient::query()->create([
+            'nit' => '900222',
+            'name' => 'CONJUNTO RESIDENCIAL MIXTO CAYARÚ',
+            'created_by' => $this->editor->id,
+            'updated_by' => $this->editor->id,
+        ]);
+
+        CommercialService::query()->create([
+            'commercial_client_id' => $activo->id,
+            'portfolio' => CommercialService::PORTFOLIO_SEG_FISICA,
+            'is_active' => true,
+        ]);
+
+        $path = $this->makeFile([$this->baseRow([
+            'tipo_cliente' => 'Externo',
+            'cliente' => 'CONJUNTO RESIDENCIAL MIXTO CAYARU',
+        ])]);
+
+        try {
+            $stats = app(ServicioClienteImportService::class)->import($path, $this->editor);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(1, $stats['imported']);
+        $this->assertSame(0, $stats['skipped']);
+
+        $caso = ServicioClienteCaso::query()->firstOrFail();
+        $this->assertSame($activo->id, (int) $caso->commercial_client_id);
+        $this->assertNotSame($inactivo->id, (int) $caso->commercial_client_id);
+    }
+
+    /**
+     * Si las dos fichas están activas, el empate persiste y la fila se reporta.
+     */
+    public function test_import_reports_ambiguity_when_both_duplicates_are_active(): void
+    {
+        foreach (['900333', '900444'] as $nit) {
+            $client = CommercialClient::query()->create([
+                'nit' => $nit,
+                'name' => 'ACME SAS',
+                'created_by' => $this->editor->id,
+                'updated_by' => $this->editor->id,
+            ]);
+
+            CommercialService::query()->create([
+                'commercial_client_id' => $client->id,
+                'portfolio' => CommercialService::PORTFOLIO_SEG_FISICA,
+                'is_active' => true,
+            ]);
+        }
+
+        $path = $this->makeFile([$this->baseRow([
+            'tipo_cliente' => 'Externo',
+            'cliente' => 'ACME S.A.S.',
+        ])]);
+
+        try {
+            $stats = app(ServicioClienteImportService::class)->import($path, $this->editor);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(0, $stats['imported']);
+        $this->assertStringContainsString('más de un cliente', $stats['errors'][0]);
+    }
+
+    /**
+     * El reporte de errores señala el campo real de la fila fallida.
+     */
+    public function test_import_failure_points_to_the_real_field(): void
+    {
+        $path = $this->makeFile([$this->baseRow(['fuente' => 'FUENTE INEXISTENTE'])]);
+
+        try {
+            $stats = app(ServicioClienteImportService::class)->import($path, $this->editor);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertSame(1, $stats['skipped']);
+        $this->assertSame('fuente', $stats['failures'][0]['field']);
+        $this->assertSame('Fuente', $stats['failures'][0]['identifier_label']);
+        $this->assertSame('FUENTE INEXISTENTE', $stats['failures'][0]['identifier']);
     }
 
     public function test_template_and_import_require_edit_permission(): void

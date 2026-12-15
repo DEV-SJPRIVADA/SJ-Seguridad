@@ -2,12 +2,16 @@
 
 namespace App\Http\Requests\Nomina;
 
+use App\Http\Requests\Concerns\UppercasesValidatedText;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class StoreNovedadNominaRequest extends FormRequest
 {
+    // Las notas son texto libre: se persisten en MAYÚSCULAS.
+    use UppercasesValidatedText;
+
     public function authorize(): bool
     {
         return $this->user()?->can('nomina.calcular') ?? false;

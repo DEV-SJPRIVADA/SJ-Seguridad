@@ -1,0 +1,78 @@
+/* Nómina / Novedades — capa 128
+   Listado de solo consulta: filtros por empleado, tipo y rango de fechas, y
+   DataTable server-side. La captura de novedades vive en Turnos (capa 126).
+   No redefine chrome compartido: extiende .nomina-page solo aquí.
+*/
+
+/* Ancho fijo para los dos campos de fecha del filtro. */
+.nomina-novedades-page .nomina-page__field--fecha {
+    flex: 0 0 9.5rem;
+    min-width: 9.5rem;
+}
+
+/* El listado crece con su contenido: no se recorta dentro del shell. */
+.nomina-novedades-page__table-wrap {
+    min-height: 14rem;
+}
+
+/* ---------- Nota de captura ---------- */
+
+.nomina-novedades-page__nota {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin: 0;
+    font-size: 0.74rem;
+    color: var(--color-text-soft);
+}
+
+.nomina-novedades-page__nota svg {
+    flex-shrink: 0;
+    color: var(--brand-blue);
+}
+
+/* ---------- Celdas de la tabla ---------- */
+
+/* Pills de las banderas copiadas del tipo al registrar la novedad. */
+.nomina-novedades-page__efecto {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.45rem;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.nomina-novedades-page__efecto--salario {
+    border-color: color-mix(in srgb, var(--brand-blue) 25%, #fff);
+    background: var(--brand-blue-soft);
+    color: var(--brand-blue);
+}
+
+.nomina-novedades-page__efecto--horas {
+    border-color: #fde68a;
+    background: #fef3c7;
+    color: #92400e;
+}
+
+/* Guion de celda sin dato. */
+.nomina-novedades-page__vacio {
+    color: var(--color-text-soft);
+}
+
+/* Acciones de fila alineadas como en el resto de listados del módulo. */
+.nomina-novedades-page__table-wrap .table-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+@media (max-width: 640px) {
+    .nomina-novedades-page .nomina-page__field--fecha {
+        flex-basis: 100%;
+    }
+}

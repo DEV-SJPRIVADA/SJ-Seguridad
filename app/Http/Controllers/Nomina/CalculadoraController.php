@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Nomina;
 
 use App\Enums\Nomina\ModoCalculo;
 use App\Enums\Nomina\TipoUso;
+use App\Exports\NominaCalculoExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Nomina\CalcularNominaRequest;
 use App\Models\Nomina\Empleado;
@@ -17,7 +18,10 @@ use App\Services\Nomina\NominaAuditService;
 use App\Services\Nomina\NominaVisibility;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CalculadoraController extends Controller
 {
@@ -100,6 +104,156 @@ class CalculadoraController extends Controller
                 'guardar' => $request->boolean('guardar'),
             ],
         ));
+    }
+
+    /**
+     * Exporta a Excel el cálculo de la calculadora sin guardar en el histórico.
+     *
+     * Se recalcula con los mismos parámetros del formulario porque el resultado
+     * no se persiste entre peticiones; el archivo es idéntico al que se ve en
+     * pantalla (mismo motor, mismos parámetros vigentes por día).
+     */
+    public function exportar(
+        Request $request,
+        LiquidadorNomina $liquidador,
+        NominaAuditService $audit,
+    ): StreamedResponse|RedirectResponse {
+        abort_unless($request->user()?->can('nomina.exportar'), 403);
+
+        $datos = $request->validate([
+            'tipo_liquidacion' => ['nullable', 'string', Rule::in(['empleado', 'programacion'])],
+            'empleado_id' => ['nullable', 'integer', Rule::exists('nomina_empleados', 'id')],
+            'programacion_id' => ['nullable', 'integer', Rule::exists('nomina_programaciones', 'id')],
+            'anio' => ['required', 'integer', 'min:2020', 'max:2100'],
+            'mes' => ['required', 'integer', 'min:1', 'max:12'],
+            'modo' => ['required', 'string', Rule::in(array_keys(ModoCalculo::options()))],
+            'tvf_primera' => ['nullable', 'integer', 'min:0', 'max:999999999'],
+            'tvf_segunda' => ['nullable', 'integer', 'min:0', 'max:999999999'],
+        ], [
+            'anio.required' => 'Indique el año del cálculo a exportar.',
+            'mes.required' => 'Indique el mes del cálculo a exportar.',
+            'modo.required' => 'Indique el modo de cálculo a exportar.',
+        ]);
+
+        $user = $request->user();
+        $visibilidad = NominaVisibility::forUser($user);
+        $esProgramacion = ($datos['tipo_liquidacion'] ?? 'empleado') === 'programacion';
+        $modo = ModoCalculo::from($datos['modo']);
+        $anio = (int) $datos['anio'];
+        $mes = (int) $datos['mes'];
+
+        // El identificador del modo elegido es obligatorio para exportar.
+        if ($esProgramacion && blank($datos['programacion_id'] ?? null)) {
+            return back()->withErrors(['exportar' => 'Seleccione la programación que desea exportar.']);
+        }
+
+        if (! $esProgramacion && blank($datos['empleado_id'] ?? null)) {
+            return back()->withErrors(['exportar' => 'Seleccione el empleado que desea exportar.']);
+        }
+
+        // El área que valida sale del usuario, igual que en el cálculo en pantalla.
+        $areaKey = $visibilidad->sinRestriccion() ? null : $visibilidad->areaKey();
+
+        $resultados = [];
+        $programacionNombre = null;
+
+        if ($esProgramacion) {
+            $programacion = $visibilidad
+                ->programaciones(ProgramacionTurno::query())
+                ->findOrFail((int) ($datos['programacion_id'] ?? 0));
+
+            $programacionNombre = (string) $programacion->nombre;
+
+            $registros = $visibilidad
+                ->porEmpleado(TurnoProgramacion::query())
+                ->where('programacion_id', $programacion->id)
+                ->with('empleado')
+                ->orderBy('orden')
+                ->orderBy('id')
+                ->get();
+
+            foreach ($registros as $registro) {
+                $empleado = $registro->empleado;
+
+                if (! $empleado instanceof Empleado || ! $empleado->activo) {
+                    continue;
+                }
+
+                try {
+                    $resultados[] = $liquidador->calcular(
+                        empleadoId: $empleado->id,
+                        anio: $anio,
+                        mes: $mes,
+                        modo: $modo,
+                        areaKey: $areaKey,
+                        guardar: false,
+                        userId: $user?->id,
+                        programacionId: $programacion->id,
+                        programacionNombre: (string) $programacion->nombre,
+                    );
+                } catch (\RuntimeException) {
+                    // Un empleado sin salario vigente no bloquea la exportación del grupo.
+                    continue;
+                }
+            }
+
+            if ($resultados === []) {
+                return back()->withErrors([
+                    'exportar' => 'No hay empleados liquidables en la programación para ese periodo.',
+                ]);
+            }
+        } else {
+            $empleado = $visibilidad->empleados(Empleado::query())->find((int) ($datos['empleado_id'] ?? 0));
+            abort_unless($empleado instanceof Empleado, 403, 'El empleado no pertenece a su área.');
+
+            try {
+                $resultados[] = $liquidador->calcular(
+                    empleadoId: $empleado->id,
+                    anio: $anio,
+                    mes: $mes,
+                    modo: $modo,
+                    areaKey: $areaKey,
+                    guardar: false,
+                    userId: $user?->id,
+                );
+            } catch (\RuntimeException $exception) {
+                return back()->withErrors(['exportar' => $exception->getMessage()]);
+            }
+        }
+
+        $audit->calcular('exportar_calculo', [
+            'tipo_liquidacion' => $esProgramacion ? 'programacion' : 'empleado',
+            'empleado_id' => $esProgramacion ? null : (int) ($datos['empleado_id'] ?? 0),
+            'programacion' => $programacionNombre,
+            'anio' => $anio,
+            'mes' => $mes,
+            'modo' => $modo->value,
+            'empleados' => count($resultados),
+        ], $user?->id);
+
+        $archivo = $esProgramacion
+            ? sprintf('nomina_calculo_%s_%04d-%02d.xlsx', Str::slug($programacionNombre ?? 'programacion'), $anio, $mes)
+            : sprintf(
+                'nomina_calculo_%s_%04d-%02d.xlsx',
+                preg_replace('/[^A-Za-z0-9\-]/', '', (string) ($resultados[0]->empleado->cedula ?? 'empleado')),
+                $anio,
+                $mes,
+            );
+
+        $titulo = $esProgramacion
+            ? sprintf('Cálculo de nómina · %s · %04d-%02d', $programacionNombre, $anio, $mes)
+            : sprintf(
+                'Cálculo de nómina · %s · %04d-%02d',
+                (string) ($resultados[0]->empleado->nombre ?? ''),
+                $anio,
+                $mes,
+            );
+
+        return (new NominaCalculoExport($resultados, $archivo, $titulo, [
+            'tipo_liquidacion' => $esProgramacion ? 'programacion' : 'empleado',
+            'programacion' => $programacionNombre,
+            'area_key' => $areaKey,
+        ]))->download();
     }
 
     /**
