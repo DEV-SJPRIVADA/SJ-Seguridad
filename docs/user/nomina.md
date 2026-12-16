@@ -53,6 +53,8 @@ El módulo respeta el área del usuario (`area_key` del usuario). Cada persona v
 | Exportación (`nomina.exportar`) | Descargar el Excel de liquidaciones. |
 | Liquidación oficial (`nomina.liquidar`) | Reservado para la liquidación oficial futura. |
 
+Un administrador asigna estos perfiles en **Administración → Usuarios → Acceso y permisos**, en el grupo **Simulador Nómina** de *Funcionalidades transversales*. Se combinan con el área base del usuario, que es la que limita los datos que ve.
+
 ## Desarrollo
 
 ### 1. Registrar empleados

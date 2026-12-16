@@ -72,6 +72,8 @@ Definidos en `config/access.system_permissions`:
 | `nomina.exportar` | Descargar el Excel de liquidaciones |
 | `nomina.liquidar` | Reservado para la liquidación oficial futura (Admin y Financiero) |
 
+Asignación desde UI: el formulario **Administración → Usuarios** los muestra en el grupo **Simulador Nómina** de *Funcionalidades transversales* (`config/access.php` → `admin_ui.global_groups.nomina`). Cada permiso tiene su explicación en `permission_help`. El módulo no usa tableros (`view.board.*`) ni subgrupos por área: el alcance de datos lo define `users.area_key` (`NominaVisibility`).
+
 Los gates `nomina.access`, `nomina.calcular`, `nomina.parametros` y `nomina.exportar` se definen en `AppServiceProvider` y delegan en `NominaAccessService`. `super-admin` pasa todos por `Gate::before`. `nomina.exportar` es el único gate que se llama igual que el permiso: dentro de `canExport()` se consulta `hasPermissionTo()` para no reentrar en el gate (bucle de memoria).
 
 ## Aislamiento por área

@@ -249,6 +249,12 @@ return [
         'comercial.parameters.edit' => 'Permite administrar los catálogos comerciales.',
 
         'matrices.manage' => 'Permite crear matrices dinámicas, definir y versionar sus campos, publicarlas, compartirlas y archivarlas.',
+
+        'nomina.view' => 'Permite entrar al Simulador Nómina y consultar la calculadora, el histórico de liquidaciones y sus detalles. El usuario solo ve los datos de su área base.',
+        'nomina.validar' => 'Permite calcular y guardar liquidaciones de validación, registrar turnos y novedades, importar turnos y aplicar series de turnos.',
+        'nomina.parametros.edit' => 'Permite administrar los parámetros de nómina, festivos, tipos de novedad y empleados del módulo.',
+        'nomina.exportar' => 'Permite descargar a Excel el cálculo en vivo y las liquidaciones guardadas.',
+        'nomina.liquidar' => 'Reservado para la liquidación oficial de Admin y Financiero. Aún no habilita pantallas por sí solo.',
     ],
 
     'areas' => [
@@ -668,6 +674,18 @@ return [
                 'label' => 'Documentos de Calidad',
                 'permissions' => [
                     'manage.quality.documents',
+                ],
+            ],
+            // Simulador de nómina: módulo transversal, sin tablero por área.
+            // El alcance de datos lo define users.area_key (NominaVisibility).
+            'nomina' => [
+                'label' => 'Simulador Nómina',
+                'permissions' => [
+                    'nomina.view',
+                    'nomina.validar',
+                    'nomina.parametros.edit',
+                    'nomina.exportar',
+                    'nomina.liquidar',
                 ],
             ],
         ],

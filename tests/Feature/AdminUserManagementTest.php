@@ -116,6 +116,7 @@ class AdminUserManagementTest extends TestCase
         $response->assertSee('Suministros — Compras (catálogo)');
         $response->assertSee('Suministros — Seguimiento');
         $response->assertSee('Documentos de Calidad');
+        $response->assertSee('Simulador Nómina');
         $response->assertDontSee('Biblioteca en Operaciones');
         $response->assertSee('Compras');
         $response->assertSee('Gestión Humana');
@@ -166,6 +167,27 @@ class AdminUserManagementTest extends TestCase
             $missing->isEmpty(),
             'Permisos sin explicación: '.$missing->pluck('name')->implode(', ')
         );
+    }
+
+    public function test_permission_form_builder_exposes_nomina_module_in_global_groups(): void
+    {
+        $form = app(UserPermissionFormBuilder::class)->build();
+
+        $nominaGroup = collect($form['sections']['global']['groups'] ?? [])
+            ->firstWhere('key', 'nomina');
+
+        $this->assertNotNull($nominaGroup, 'El grupo Simulador Nómina debe existir en funcionalidades transversales.');
+        $this->assertSame('Simulador Nómina', $nominaGroup['label']);
+
+        $names = collect($nominaGroup['permissions'])->pluck('name')->all();
+
+        $this->assertSame([
+            'nomina.view',
+            'nomina.validar',
+            'nomina.parametros.edit',
+            'nomina.exportar',
+            'nomina.liquidar',
+        ], $names);
     }
 
     public function test_permission_form_builder_lists_global_requisition_actions_once(): void
