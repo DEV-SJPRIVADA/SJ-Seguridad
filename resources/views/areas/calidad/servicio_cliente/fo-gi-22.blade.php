@@ -161,8 +161,8 @@
                                 title="Exportar a Excel (respeta filtros)"
                                 aria-label="Exportar a Excel"
                             />
-                            @if ($canEdit)
-                                {{-- Carga masiva: plantilla e importación solo para quienes pueden editar. --}}
+                            @if ($canImport)
+                                {{-- Carga masiva: plantilla e importación con permiso propio. --}}
                                 <button
                                     type="button"
                                     class="req-manage-filters__icon-btn req-manage-filters__icon-btn--ghost"
@@ -172,6 +172,8 @@
                                 >
                                     <x-lucide-upload width="18" height="18" aria-hidden="true" />
                                 </button>
+                            @endif
+                            @if ($canEdit)
                                 <a href="{{ route('calidad.servicio-cliente.fo-gi-22.create') }}" class="req-manage-filters__icon-btn req-manage-filters__icon-btn--primary" title="Nuevo caso" aria-label="Nuevo caso">
                                     <x-lucide-plus width="18" height="18" aria-hidden="true" />
                                 </a>
@@ -179,7 +181,7 @@
                         </div>
                     </div>
 
-                    <div class="data-table-wrap data-table-wrap--booting">
+                    <div class="data-table-wrap req-manage-shell__table data-table-wrap--booting">
                         <table
                             class="data-table js-fo-gi-22-datatable"
                             data-dt-url="{{ $datatableUrl }}"
@@ -217,7 +219,7 @@
         </div>
 
         {{-- Modal de carga masiva: plantilla Excel e importación de altas. --}}
-        @if ($canEdit)
+        @if ($canImport)
             <x-modal name="fo-gi-22-masivos" maxWidth="lg" focusable>
                 <div class="modal-card ficha-empleados-masivos-modal">
                     <div class="ficha-empleados-masivos-modal__header">
@@ -293,27 +295,29 @@
             </x-modal>
         @endif
 
-        {{-- Confirmación de borrado definitivo. --}}
-        <div class="cursos-registros-page__modal" x-show="deleteOpen" x-cloak @keydown.escape.window="deleteOpen = false">
-            <div class="cursos-registros-page__modal-backdrop" @click="deleteOpen = false"></div>
-            <div class="modal-card ficha-empleados-masivos-modal" role="dialog" aria-modal="true" aria-labelledby="fo-gi-22-delete-title">
-                <div class="ficha-empleados-masivos-modal__header">
-                    <div>
-                        <h3 id="fo-gi-22-delete-title" class="ficha-empleados-masivos-modal__title">Eliminar caso <span x-text="deleteLabel"></span></h3>
-                        <p class="ficha-empleados-masivos-modal__lead">El caso, sus observaciones y sus archivos se borran de la base. Esta acción queda en el log de auditoría.</p>
+        {{-- Confirmación de borrado definitivo: solo con permiso de eliminar. --}}
+        @if ($canDelete)
+            <div class="cursos-registros-page__modal" x-show="deleteOpen" x-cloak @keydown.escape.window="deleteOpen = false">
+                <div class="cursos-registros-page__modal-backdrop" @click="deleteOpen = false"></div>
+                <div class="modal-card ficha-empleados-masivos-modal" role="dialog" aria-modal="true" aria-labelledby="fo-gi-22-delete-title">
+                    <div class="ficha-empleados-masivos-modal__header">
+                        <div>
+                            <h3 id="fo-gi-22-delete-title" class="ficha-empleados-masivos-modal__title">Eliminar caso <span x-text="deleteLabel"></span></h3>
+                            <p class="ficha-empleados-masivos-modal__lead">El caso, sus observaciones y sus archivos se borran de la base. Esta acción queda en el log de auditoría.</p>
+                        </div>
+                        <button type="button" class="ficha-empleados-masivos-modal__close" aria-label="Cerrar" @click="deleteOpen = false">
+                            <x-lucide-x width="18" height="18" aria-hidden="true" />
+                        </button>
                     </div>
-                    <button type="button" class="ficha-empleados-masivos-modal__close" aria-label="Cerrar" @click="deleteOpen = false">
-                        <x-lucide-x width="18" height="18" aria-hidden="true" />
-                    </button>
+                    <form method="POST" :action="deleteUrl" class="ficha-empleados-masivos-modal__footer">
+                        @csrf
+                        @method('DELETE')
+                        <button type="button" class="btn btn--secondary" @click="deleteOpen = false">Cancelar</button>
+                        <button type="submit" class="btn btn--primary">Eliminar definitivamente</button>
+                    </form>
                 </div>
-                <form method="POST" :action="deleteUrl" class="ficha-empleados-masivos-modal__footer">
-                    @csrf
-                    @method('DELETE')
-                    <button type="button" class="btn btn--secondary" @click="deleteOpen = false">Cancelar</button>
-                    <button type="submit" class="btn btn--primary">Eliminar definitivamente</button>
-                </form>
             </div>
-        </div>
+        @endif
 
         <x-modal name="fo-gi-22-historial" maxWidth="2xl" focusable>
             <div class="modal-card ficha-empleados-masivos-modal rn-historial-modal">
@@ -407,6 +411,58 @@
                     },
                 }));
             });
+
+            // Tabla hasta el borde inferior: el scroll queda en .req-manage-table-scroll
+            // y el thead se mantiene fijo mientras se recorre el listado.
+            (function setupFoGi22TableScroll() {
+                const $shell = $table.closest('.req-manage-shell');
+                const $wrapper = $table.closest('.dataTables_wrapper');
+                const $scroll = $wrapper.find('.req-manage-table-scroll').first();
+                const $bottom = $wrapper.find('.req-manage-dt-bottom').first();
+
+                if (! $scroll.length) {
+                    return;
+                }
+
+                const updateScrollArea = function () {
+                    const bottomHeight = $bottom.outerHeight(true) || 0;
+                    const rect = $scroll[0].getBoundingClientRect();
+                    const available = Math.max(220, Math.floor(window.innerHeight - rect.top - bottomHeight - 16));
+
+                    $scroll.css({
+                        height: available + 'px',
+                        maxHeight: available + 'px',
+                    });
+                };
+
+                const debounce = function (fn, wait) {
+                    let timer = null;
+
+                    return function () {
+                        if (timer) {
+                            clearTimeout(timer);
+                        }
+
+                        timer = setTimeout(fn, wait);
+                    };
+                };
+
+                updateScrollArea();
+                setTimeout(updateScrollArea, 0);
+                setTimeout(updateScrollArea, 200);
+                $(window).on('resize orientationchange', debounce(updateScrollArea, 100));
+                api.on('draw.dt', debounce(updateScrollArea, 50));
+
+                const $filtersPanel = $shell.find('.req-manage-shell__filters').first();
+
+                if ($filtersPanel.length) {
+                    $filtersPanel.on('toggle', debounce(updateScrollArea, 50));
+                }
+
+                if (typeof ResizeObserver !== 'undefined') {
+                    new ResizeObserver(debounce(updateScrollArea, 100)).observe($shell[0]);
+                }
+            })();
         });
 
         // Carga masiva: el input real está oculto y se dispara desde la etiqueta.

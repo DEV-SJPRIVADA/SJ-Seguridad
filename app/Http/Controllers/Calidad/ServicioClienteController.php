@@ -104,6 +104,8 @@ class ServicioClienteController extends Controller
             'subTabs' => $this->getServicioClienteSubTabs('fo_gi_22'),
             'filters' => $filters,
             'canEdit' => $canEdit,
+            'canDelete' => $this->access->canDeleteFoGi22(auth()->user()),
+            'canImport' => $this->access->canImportFoGi22(auth()->user()),
             'options' => $this->filterOptions(),
             'datatableUrl' => route('calidad.servicio-cliente.fo-gi-22.datatable', $activeQuery),
             'exportUrl' => route('calidad.servicio-cliente.fo-gi-22.export', $activeQuery),
@@ -130,6 +132,7 @@ class ServicioClienteController extends Controller
             $request,
             $this->datatable->listFiltersFromRequest($request),
             $this->access->canEditFoGi22(auth()->user()),
+            $this->access->canDeleteFoGi22(auth()->user()),
         );
     }
 
@@ -178,7 +181,7 @@ class ServicioClienteController extends Controller
      */
     public function importTemplate(): StreamedResponse
     {
-        abort_unless($this->access->canEditFoGi22(auth()->user()), 403);
+        abort_unless($this->access->canImportFoGi22(auth()->user()), 403);
 
         return (new ServicioClienteImportTemplateExport)->download();
     }
@@ -241,7 +244,7 @@ class ServicioClienteController extends Controller
     public function downloadImportReport(Request $request, string $token): StreamedResponse
     {
         $user = $request->user();
-        abort_unless($user !== null && $this->access->canEditFoGi22($user), 403);
+        abort_unless($user !== null && $this->access->canImportFoGi22($user), 403);
 
         return $this->downloadImportFailureReport($user, $token, 'servicio_cliente');
     }
@@ -310,7 +313,7 @@ class ServicioClienteController extends Controller
 
     public function destroy(ServicioClienteCaso $caso): RedirectResponse
     {
-        abort_unless($this->access->canEditFoGi22(auth()->user()), 403);
+        abort_unless($this->access->canDeleteFoGi22(auth()->user()), 403);
 
         $consecutivo = $caso->consecutivo;
         $this->casos->delete($caso, (int) auth()->id());

@@ -44,6 +44,8 @@ class ServicioClienteImportTest extends TestCase
         $this->editor->givePermissionTo([
             'view.board.calidad.servicio_cliente',
             'servicio_cliente.fo_gi_22.edit',
+            'servicio_cliente.fo_gi_22.delete',
+            'servicio_cliente.fo_gi_22.import',
         ]);
 
         $this->city = RequisitionCity::query()->create(['name' => 'CALI', 'is_active' => true, 'sort_order' => 1]);
@@ -501,7 +503,7 @@ class ServicioClienteImportTest extends TestCase
         $this->assertSame('FUENTE INEXISTENTE', $stats['failures'][0]['identifier']);
     }
 
-    public function test_template_and_import_require_edit_permission(): void
+    public function test_template_and_import_require_the_import_permission(): void
     {
         $viewer = User::factory()->create(['is_active' => true, 'must_change_password' => false]);
         $viewer->givePermissionTo([
@@ -512,6 +514,35 @@ class ServicioClienteImportTest extends TestCase
         $this->actingAs($viewer)
             ->get(route('calidad.servicio-cliente.fo-gi-22.plantilla'))
             ->assertForbidden();
+
+        // Editar casos no habilita la carga masiva: es un permiso propio.
+        $editorSinImport = User::factory()->create(['is_active' => true, 'must_change_password' => false]);
+        $editorSinImport->givePermissionTo([
+            'view.board.calidad.servicio_cliente',
+            'servicio_cliente.fo_gi_22.edit',
+        ]);
+
+        $this->actingAs($editorSinImport)
+            ->get(route('calidad.servicio-cliente.fo-gi-22.plantilla'))
+            ->assertForbidden();
+
+        $path = $this->makeFile([$this->baseRow()]);
+
+        try {
+            $this->actingAs($editorSinImport)
+                ->post(route('calidad.servicio-cliente.fo-gi-22.import'), [
+                    'import_file' => new UploadedFile($path, 'casos.xlsx', null, null, true),
+                ])
+                ->assertForbidden();
+        } finally {
+            @unlink($path);
+        }
+
+        // El listado no ofrece la carga masiva a quien solo edita (el modal ni siquiera se renderiza).
+        $this->actingAs($editorSinImport)
+            ->get(route('calidad.servicio-cliente.fo-gi-22.index'))
+            ->assertOk()
+            ->assertDontSee('fo-gi-22-masivos', false);
 
         $this->actingAs($this->editor)
             ->get(route('calidad.servicio-cliente.fo-gi-22.plantilla'))

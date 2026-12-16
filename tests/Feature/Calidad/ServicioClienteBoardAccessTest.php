@@ -33,11 +33,47 @@ class ServicioClienteBoardAccessTest extends TestCase
         $this->assertTrue($names->contains('view.board.calidad.servicio_cliente'));
         $this->assertTrue($names->contains('servicio_cliente.fo_gi_22.view'));
         $this->assertTrue($names->contains('servicio_cliente.fo_gi_22.edit'));
+        $this->assertTrue($names->contains('servicio_cliente.fo_gi_22.delete'));
+        $this->assertTrue($names->contains('servicio_cliente.fo_gi_22.import'));
         $this->assertTrue($names->contains('servicio_cliente.parameters.edit'));
         $this->assertFalse($names->contains('view.board.gestion_humana.servicio_cliente'));
         $this->assertSame('Servicio al cliente', config('access.boards.servicio_cliente'));
         $this->assertSame('calidad', config('access.board_canonical_areas.servicio_cliente.home'));
         $this->assertSame('Servicio al cliente', config('audit.modules.servicio_cliente.label'));
+    }
+
+    public function test_edit_does_not_imply_delete_or_import(): void
+    {
+        $servicio = app(ServicioClienteAccessService::class);
+
+        $editor = $this->userWith([
+            'view.board.calidad.servicio_cliente',
+            'servicio_cliente.fo_gi_22.view',
+            'servicio_cliente.fo_gi_22.edit',
+        ]);
+
+        $this->assertTrue($servicio->canEditFoGi22($editor));
+        $this->assertFalse($servicio->canDeleteFoGi22($editor));
+        $this->assertFalse($servicio->canImportFoGi22($editor));
+
+        // Eliminar y cargar masivamente no abren la edición del formulario.
+        $borrador = $this->userWith([
+            'view.board.calidad.servicio_cliente',
+            'servicio_cliente.fo_gi_22.delete',
+        ]);
+        $this->assertTrue($servicio->canDeleteFoGi22($borrador));
+        $this->assertTrue($servicio->canViewFoGi22($borrador));
+        $this->assertFalse($servicio->canEditFoGi22($borrador));
+        $this->assertFalse($servicio->canImportFoGi22($borrador));
+
+        $importador = $this->userWith([
+            'view.board.calidad.servicio_cliente',
+            'servicio_cliente.fo_gi_22.import',
+        ]);
+        $this->assertTrue($servicio->canImportFoGi22($importador));
+        $this->assertTrue($servicio->canViewFoGi22($importador));
+        $this->assertFalse($servicio->canEditFoGi22($importador));
+        $this->assertFalse($servicio->canDeleteFoGi22($importador));
     }
 
     public function test_catalog_seed(): void

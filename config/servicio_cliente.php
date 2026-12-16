@@ -11,8 +11,13 @@ return [
         'cerrado' => 'Cerrado',
     ],
 
+    /*
+    | Tipos de cliente del caso. `interno` y `usuario` comparten el mismo efecto:
+    | el nombre del cliente queda fijo en SJSEGURIDAD y sin vínculo comercial.
+    */
     'tipos_cliente' => [
         'interno' => 'Interno',
+        'usuario' => 'Usuario',
         'externo' => 'Externo',
     ],
 

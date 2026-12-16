@@ -28,11 +28,25 @@ function numericLabels(enabled) {
     };
 }
 
+/**
+ * Alto real (px) del contenedor del gráfico.
+ * Apex interpreta `height: '100%'` contra el padre; en el panel de recurrencia ese
+ * padre también contiene la lista de clientes, así que el SVG crecía demás y la
+ * tabla se dibujaba sobre las barras. Con píxeles, el canvas mide exactamente su caja.
+ */
+function resolveChartHeight(el, fallback) {
+    const measured = Math.round(el.clientHeight);
+
+    return measured > 0 ? measured : fallback;
+}
+
 function renderBars(key, elementId, payload, color) {
     const el = document.querySelector(elementId);
     if (!el) {
         return;
     }
+
+    const height = resolveChartHeight(el, 260);
 
     destroyChart(key);
     const labels = payload?.labels?.length ? payload.labels : ['Sin datos'];
@@ -41,7 +55,7 @@ function renderBars(key, elementId, payload, color) {
 
     chartInstances[key] = new ApexCharts(el, {
         ...sharedChart,
-        chart: { ...sharedChart.chart, type: 'bar', height: '100%', parentHeightOffset: 0 },
+        chart: { ...sharedChart.chart, type: 'bar', height, parentHeightOffset: 0 },
         series: [{ name: 'Casos', data: series }],
         plotOptions: {
             bar: {
@@ -87,6 +101,10 @@ function renderRecurrencia(elementId, payload) {
         el.style.height = '';
     }
 
+    // Alto en píxeles: la caja del gráfico se mide ya con el estilo aplicado y así
+    // Apex no hereda el alto del panel completo (que también contiene la lista).
+    const height = resolveChartHeight(el, manyBuckets ? 240 : 210);
+
     // Conteo de clientes: con pocos casos el eje se fija en enteros para no repetir marcas con decimales.
     const yaxisBase = {
         min: 0,
@@ -95,7 +113,7 @@ function renderRecurrencia(elementId, payload) {
 
     chartInstances.recurrencia = new ApexCharts(el, {
         ...sharedChart,
-        chart: { ...sharedChart.chart, type: 'bar', height: '100%', parentHeightOffset: 0 },
+        chart: { ...sharedChart.chart, type: 'bar', height, parentHeightOffset: 0 },
         series: [{ name: 'Clientes recurrentes', data: series }],
         plotOptions: {
             bar: {

@@ -27,7 +27,9 @@ class ServicioClienteAccessService
         }
 
         return $user->can('servicio_cliente.fo_gi_22.view')
-            || $user->can('servicio_cliente.fo_gi_22.edit');
+            || $this->canEditFoGi22($user)
+            || $this->canDeleteFoGi22($user)
+            || $this->canImportFoGi22($user);
     }
 
     public function canEditFoGi22(User $user): bool
@@ -37,6 +39,30 @@ class ServicioClienteAccessService
         }
 
         return $user->can('servicio_cliente.fo_gi_22.edit');
+    }
+
+    /**
+     * Eliminar casos del listado es una acción propia: no se deriva de `edit`.
+     */
+    public function canDeleteFoGi22(User $user): bool
+    {
+        if ($this->isAdminBypass($user)) {
+            return true;
+        }
+
+        return $user->can('servicio_cliente.fo_gi_22.delete');
+    }
+
+    /**
+     * Carga masiva (plantilla, importación y reporte de errores) también es propia.
+     */
+    public function canImportFoGi22(User $user): bool
+    {
+        if ($this->isAdminBypass($user)) {
+            return true;
+        }
+
+        return $user->can('servicio_cliente.fo_gi_22.import');
     }
 
     public function canEditParameters(User $user): bool

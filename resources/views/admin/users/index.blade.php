@@ -107,6 +107,8 @@
                                         'page' => $users->currentPage(),
                                     ])) }}"
                                     class="users-list-item {{ $selectedUser?->id === $user->id ? 'users-list-item--active' : '' }}"
+                                    data-edit-url="{{ route('admin.users.edit', $user) }}"
+                                    title="Clic para ver el resumen · doble clic para editar el usuario"
                                 >
                                     <div class="users-list-item__top">
                                         <div>
@@ -275,9 +277,30 @@
                     sessionStorage.removeItem(storageKey);
                 }
 
+                // Temporizador para distinguir clic simple (seleccionar) de doble clic (editar).
+                let clickTimer = null;
+
                 list.querySelectorAll('a.users-list-item').forEach((link) => {
-                    link.addEventListener('click', () => {
+                    // Un clic simple selecciona el usuario (resumen); doble clic abre la edición.
+                    link.addEventListener('click', (event) => {
+                        event.preventDefault();
                         sessionStorage.setItem(storageKey, String(list.scrollTop));
+
+                        // Segundo clic del doble clic: cancela la selección y va a editar.
+                        if (event.detail >= 2) {
+                            clearTimeout(clickTimer);
+                            clickTimer = null;
+                            if (link.dataset.editUrl) {
+                                window.location.href = link.dataset.editUrl;
+                            }
+
+                            return;
+                        }
+
+                        clearTimeout(clickTimer);
+                        clickTimer = setTimeout(() => {
+                            window.location.href = link.href;
+                        }, 300);
                     });
                 });
             });

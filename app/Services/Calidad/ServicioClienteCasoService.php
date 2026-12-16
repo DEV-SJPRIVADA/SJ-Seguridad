@@ -304,7 +304,7 @@ class ServicioClienteCasoService
             : null;
         $plazo = $this->businessDays->addBusinessDays($recepcion, (int) config('servicio_cliente.plazo_dias_habiles', 10));
 
-        if (($data['tipo_cliente'] ?? '') === ServicioClienteCaso::TIPO_INTERNO) {
+        if (in_array($data['tipo_cliente'] ?? '', [ServicioClienteCaso::TIPO_INTERNO, ServicioClienteCaso::TIPO_USUARIO], true)) {
             $clientId = null;
             $nombre = (string) config('servicio_cliente.cliente_interno_nombre', 'SJSEGURIDAD');
         } elseif (filled($data['commercial_client_id'] ?? null)) {

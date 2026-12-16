@@ -96,7 +96,8 @@ final class ServicioClienteDatatableService
     public function applyFilters(Builder $query, array $filters): void
     {
         $tipo = (string) ($filters['tipo_cliente'] ?? '');
-        if (in_array($tipo, [ServicioClienteCaso::TIPO_INTERNO, ServicioClienteCaso::TIPO_EXTERNO], true)) {
+        // El filtro acepta cualquier tipo vigente en la configuración (interno, usuario, externo).
+        if (array_key_exists($tipo, config('servicio_cliente.tipos_cliente', []))) {
             $query->where('tipo_cliente', $tipo);
         }
 
@@ -135,7 +136,7 @@ final class ServicioClienteDatatableService
     /**
      * @param  array<string, mixed>  $filters
      */
-    public function respond(Request $request, array $filters, bool $canEdit): JsonResponse
+    public function respond(Request $request, array $filters, bool $canEdit, bool $canDelete = false): JsonResponse
     {
         $draw = (int) $request->input('draw', 1);
         $start = max(0, (int) $request->input('start', 0));
@@ -153,7 +154,7 @@ final class ServicioClienteDatatableService
             $query->skip($start)->take(max(1, min(100, $length)));
         }
 
-        $data = $query->get()->map(fn (ServicioClienteCaso $caso): array => $this->formatRow($caso, $canEdit))->all();
+        $data = $query->get()->map(fn (ServicioClienteCaso $caso): array => $this->formatRow($caso, $canEdit, $canDelete))->all();
 
         return response()->json([
             'draw' => $draw,
@@ -250,7 +251,7 @@ final class ServicioClienteDatatableService
     /**
      * @return list<string>
      */
-    private function formatRow(ServicioClienteCaso $caso, bool $canEdit): array
+    private function formatRow(ServicioClienteCaso $caso, bool $canEdit, bool $canDelete = false): array
     {
         $showUrl = route('calidad.servicio-cliente.fo-gi-22.show', $caso);
 
@@ -276,7 +277,7 @@ final class ServicioClienteDatatableService
             e($caso->eficaciaLabel()),
         ];
 
-        $cells[] = $this->formatActionsCell($caso, $showUrl, $canEdit);
+        $cells[] = $this->formatActionsCell($caso, $showUrl, $canEdit, $canDelete);
 
         return $cells;
     }
@@ -292,7 +293,7 @@ final class ServicioClienteDatatableService
         return mb_strlen($value) > 80 ? mb_substr($value, 0, 77).'…' : $value;
     }
 
-    private function formatActionsCell(ServicioClienteCaso $caso, string $showUrl, bool $canEdit): string
+    private function formatActionsCell(ServicioClienteCaso $caso, string $showUrl, bool $canEdit, bool $canDelete = false): string
     {
         $openLabel = $canEdit ? 'Editar' : 'Consultar';
         $icon = $canEdit
@@ -304,7 +305,8 @@ final class ServicioClienteDatatableService
             '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'.$icon.'</svg>'.
             '</a>';
 
-        if ($canEdit) {
+        // La papelera depende del permiso de eliminar, no del de editar.
+        if ($canDelete) {
             $html .= '<button type="button" class="cursos-catalogo-page__icon-btn cursos-catalogo-page__icon-btn--danger js-fo-gi-22-delete" '.
                 'data-delete-url="'.e(route('calidad.servicio-cliente.fo-gi-22.destroy', $caso)).'" '.
                 'data-delete-label="'.e('N° '.$caso->consecutivo).'" title="Eliminar" aria-label="Eliminar">'.

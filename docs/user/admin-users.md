@@ -54,6 +54,7 @@ Queda fuera de alcance de este modulo la gestion de contenido de otros tableros 
 2. Por defecto solo se muestran usuarios **activos**.
 3. Marque **Mostrar usuarios inactivos** si necesita ver cuentas deshabilitadas.
 4. Seleccione un usuario del listado para ver su resumen y permisos efectivos.
+5. **Doble clic** sobre un usuario del listado abre directamente su formulario de edición.
 
 ### Crear un usuario
 
@@ -71,7 +72,7 @@ Queda fuera de alcance de este modulo la gestion de contenido de otros tableros 
 ### Editar un usuario
 
 1. Seleccione al usuario en el listado.
-2. Pulse el icono de lápiz (**Editar usuario**) junto a Nuevo.
+2. Pulse el icono de lápiz (**Editar usuario**) junto a Nuevo, o haga **doble clic** sobre el usuario en el listado.
 3. Modifique datos personales, área, rol o estado activo según necesite.
 4. Ajuste permisos en la pestaña **Qué puede hacer**. Cada permiso muestra debajo la explicacion de lo que permite hacer al activarlo.
 5. Guarde los cambios.
@@ -94,6 +95,7 @@ Queda fuera de alcance de este modulo la gestion de contenido de otros tableros 
 
 | Version | Fecha | Autor | Descripcion del cambio |
 | --- | --- | --- | --- |
+| 1.10 | 2026-12-16 | Agent | En el listado, **doble clic** sobre un usuario abre su formulario de edición (el clic simple sigue mostrando el resumen). |
 | 1.9 | 2026-11-13 | Agent | Cada usuario sube su firma manuscrita en Mi perfil; Admin no la carga por él. |
 | 1.8 | 2026-11-06 | Agent | Acceso y permisos: cada permiso muestra debajo una explicacion de lo que permite hacer; el buscador tambien filtra por esa explicacion. |
 | 1.7 | 2026-10-08 | Agent | Editar usuario: acciones Volver/Guardar/Cancelar/Sedes/Copiar acceso como iconos. |

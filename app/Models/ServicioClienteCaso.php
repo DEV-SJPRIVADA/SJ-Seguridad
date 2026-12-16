@@ -10,6 +10,9 @@ class ServicioClienteCaso extends Model
 {
     public const TIPO_INTERNO = 'interno';
 
+    /** Tipo «Usuario»: mismo efecto que Interno (cliente fijo SJSEGURIDAD). */
+    public const TIPO_USUARIO = 'usuario';
+
     public const TIPO_EXTERNO = 'externo';
 
     public const EFICACIA_ABIERTO = 'abierto';

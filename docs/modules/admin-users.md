@@ -63,6 +63,7 @@ Cada permiso del formulario lleva una explicacion visible debajo del titulo:
 
 | Version | Fecha | Descripcion |
 | --- | --- | --- |
+| 1.9 | 2026-12-16 | Listado: **doble clic** en un usuario abre su edición (`data-edit-url` + `edit/{id}`); el clic simple conserva la selección del resumen |
 | 1.8 | 2026-12-16 | Grupo transversal **Simulador Nómina** (`nomina.view`, `nomina.validar`, `nomina.parametros.edit`, `nomina.exportar`, `nomina.liquidar`) con explicación visible |
 | 1.7 | 2026-11-13 | Firma manuscrita: fuera de Admin; el usuario la carga en Mi perfil ([`user-signatures.md`](user-signatures.md)) |
 | 1.6 | 2026-11-09 | Grupo transversal **Suministros — Seguimiento** (`supply.tab.seguimiento`) |

@@ -14,7 +14,7 @@ class ImportServicioClienteCasosRequest extends FormRequest
     {
         $user = $this->user();
 
-        return $user !== null && app(ServicioClienteAccessService::class)->canEditFoGi22($user);
+        return $user !== null && app(ServicioClienteAccessService::class)->canImportFoGi22($user);
     }
 
     /**

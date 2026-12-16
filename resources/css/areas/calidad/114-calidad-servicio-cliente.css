@@ -328,3 +328,13 @@
 .servicio-cliente-form__textarea {
     min-height: 150px;
 }
+
+/* Listado FO-GI-22 con encabezado fijo.
+   El sticky del thead ya lo aporta areas/compras/041-compras.css a todo `.req-manage-page`;
+   lo que faltaba aquí era acotar el alto del área de scroll (lo hace el JS de la vista,
+   igual que Cursos) y evitar que el encabezado del consolidado y la toolbar se compriman
+   cuando la tabla se queda con el alto restante del panel. */
+.servicio-cliente-page .servicio-cliente-page__consolidado,
+.servicio-cliente-page .cursos-registros-page__table-toolbar {
+    flex-shrink: 0;
+}

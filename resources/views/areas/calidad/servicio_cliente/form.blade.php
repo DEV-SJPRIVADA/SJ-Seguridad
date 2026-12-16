@@ -111,7 +111,7 @@
                                     <span class="req-form__section-step">2</span>
                                     <div>
                                         <h4 class="req-form__section-title">Cliente y ciudad</h4>
-                                        <p class="req-form__section-desc">Interno queda fijo en SJSEGURIDAD. Externo se elige de la matriz comercial.</p>
+                                        <p class="req-form__section-desc">Interno y Usuario quedan fijos en SJSEGURIDAD. Externo se elige de la matriz comercial.</p>
                                     </div>
                                 </header>
 
@@ -149,10 +149,11 @@
                                             </div>
                                         @endif
                                     </div>
-                                    <div class="form-field req-form__field-span" x-show="tipo === 'interno'" x-cloak>
+                                    {{-- Interno y Usuario comparten el nombre fijo: no se elige cliente comercial. --}}
+                                    <div class="form-field req-form__field-span" x-show="['interno', 'usuario'].includes(tipo)" x-cloak>
                                         <x-input-label for="cliente_interno_fijo" value="Nombre del cliente" />
                                         <input id="cliente_interno_fijo" type="text" class="form-input" readonly value="SJSEGURIDAD">
-                                        <p class="req-form__hint">Personal interno: el nombre no se cambia.</p>
+                                        <p class="req-form__hint">Interno o usuario: el nombre no se cambia.</p>
                                     </div>
                                 </div>
                             </section>
@@ -460,7 +461,7 @@
                         subtitle="Verifique estos puntos para no devolver el caso."
                         icon="list-checks"
                         :items="[
-                            'Interno: el cliente queda SJSEGURIDAD.',
+                            'Interno o Usuario: el cliente queda SJSEGURIDAD.',
                             'Externo: elija el cliente por nombre en la matriz comercial.',
                             'El plazo son 10 días hábiles después de la recepción.',
                             'Cerrar exige al menos un PDF, JPG o PNG.',

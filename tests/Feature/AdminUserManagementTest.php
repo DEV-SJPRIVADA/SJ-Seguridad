@@ -314,6 +314,7 @@ class AdminUserManagementTest extends TestCase
         $response->assertOk();
         $response->assertSee('El rol super-admin otorga acceso total al sistema');
         $response->assertSee('id="user-list-item-'.$admin->id.'"', false);
+        $response->assertSee('data-edit-url="'.route('admin.users.edit', $admin).'"', false);
         $response->assertSee('users-list-item--active', false);
         $response->assertSee('admin-users-list-scroll', false);
     }

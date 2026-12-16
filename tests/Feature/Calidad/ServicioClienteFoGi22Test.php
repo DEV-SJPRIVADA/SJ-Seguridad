@@ -47,6 +47,7 @@ class ServicioClienteFoGi22Test extends TestCase
         $this->editor->givePermissionTo([
             'view.board.calidad.servicio_cliente',
             'servicio_cliente.fo_gi_22.edit',
+            'servicio_cliente.fo_gi_22.delete',
         ]);
 
         $this->city = RequisitionCity::query()->create(['name' => 'CALI', 'is_active' => true, 'sort_order' => 1]);
@@ -114,6 +115,69 @@ class ServicioClienteFoGi22Test extends TestCase
             ->assertRedirect();
 
         $this->assertSame(857, ServicioClienteCaso::query()->max('consecutivo'));
+    }
+
+    /**
+     * El tipo «Usuario» comparte el efecto de «Interno»: nombre fijo y sin
+     * vínculo en la matriz comercial, aunque el payload traiga un cliente.
+     */
+    public function test_usuario_case_behaves_like_interno(): void
+    {
+        $client = CommercialClient::query()->create([
+            'nit' => '900123456-7',
+            'name' => 'CLIENTE AJENO',
+            'created_by' => $this->editor->id,
+            'updated_by' => $this->editor->id,
+        ]);
+
+        $this->actingAs($this->editor)
+            ->post(route('calidad.servicio-cliente.fo-gi-22.store'), $this->payload([
+                'tipo_cliente' => ServicioClienteCaso::TIPO_USUARIO,
+                'commercial_client_id' => $client->id,
+            ]))
+            ->assertRedirect(route('calidad.servicio-cliente.fo-gi-22.index'));
+
+        $caso = ServicioClienteCaso::query()->firstOrFail();
+
+        $this->assertSame(ServicioClienteCaso::TIPO_USUARIO, $caso->tipo_cliente);
+        $this->assertSame('SJSEGURIDAD', $caso->cliente_nombre);
+        $this->assertNull($caso->commercial_client_id);
+        $this->assertSame('Usuario', $caso->tipoClienteLabel());
+    }
+
+    /**
+     * El filtro del listado acepta el tipo «Usuario» sin exigir código extra.
+     */
+    public function test_tipo_usuario_is_in_the_form_and_filters_the_listing(): void
+    {
+        $this->actingAs($this->editor)
+            ->get(route('calidad.servicio-cliente.fo-gi-22.create'))
+            ->assertOk()
+            ->assertSee('Usuario');
+
+        $this->actingAs($this->editor)
+            ->post(route('calidad.servicio-cliente.fo-gi-22.store'), $this->payload([
+                'tipo_cliente' => ServicioClienteCaso::TIPO_USUARIO,
+            ]))
+            ->assertRedirect();
+
+        $this->actingAs($this->editor)
+            ->getJson(route('calidad.servicio-cliente.fo-gi-22.datatable', [
+                'draw' => 1,
+                'eficacia' => 'todos',
+                'tipo_cliente' => ServicioClienteCaso::TIPO_USUARIO,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('data.0.2', 'Usuario');
+
+        $this->actingAs($this->editor)
+            ->getJson(route('calidad.servicio-cliente.fo-gi-22.datatable', [
+                'draw' => 1,
+                'eficacia' => 'todos',
+                'tipo_cliente' => ServicioClienteCaso::TIPO_INTERNO,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('recordsFiltered', 0);
     }
 
     public function test_proceso_is_a_catalog_select_with_filter_and_column(): void
@@ -351,6 +415,62 @@ class ServicioClienteFoGi22Test extends TestCase
 
         $this->assertSame(0, ServicioClienteCaso::query()->count());
         $this->assertTrue(AuditLog::query()->where('module', 'servicio_cliente')->where('action', 'delete')->exists());
+    }
+
+    public function test_list_wraps_the_table_in_a_scrollable_shell_with_fixed_header(): void
+    {
+        $this->actingAs($this->editor)
+            ->get(route('calidad.servicio-cliente.fo-gi-22.index'))
+            ->assertOk()
+            // El wrap debe llevar req-manage-shell__table: sin esa clase el alto del
+            // área de scroll no se acota y el thead sticky se pierde al bajar.
+            ->assertSee('data-table-wrap req-manage-shell__table', false)
+            ->assertSee('setupFoGi22TableScroll', false);
+    }
+
+    public function test_delete_requires_the_delete_permission(): void
+    {
+        $this->actingAs($this->editor)
+            ->post(route('calidad.servicio-cliente.fo-gi-22.store'), $this->payload())
+            ->assertRedirect();
+
+        $caso = ServicioClienteCaso::query()->firstOrFail();
+
+        // Con `edit` pero sin `delete`: ni la papelera ni el endpoint están disponibles.
+        $editorSinDelete = User::factory()->create(['must_change_password' => false]);
+        $editorSinDelete->givePermissionTo([
+            'view.board.calidad.servicio_cliente',
+            'servicio_cliente.fo_gi_22.edit',
+        ]);
+
+        $this->actingAs($editorSinDelete)
+            ->getJson(route('calidad.servicio-cliente.fo-gi-22.datatable', ['draw' => 1, 'eficacia' => 'abierto']))
+            ->assertOk()
+            ->assertDontSee('js-fo-gi-22-delete', false);
+
+        $this->actingAs($editorSinDelete)
+            ->delete(route('calidad.servicio-cliente.fo-gi-22.destroy', $caso))
+            ->assertForbidden();
+
+        $this->assertSame(1, ServicioClienteCaso::query()->count());
+
+        // Con `delete` la papelera aparece y el borrado procede.
+        $borrador = User::factory()->create(['must_change_password' => false]);
+        $borrador->givePermissionTo([
+            'view.board.calidad.servicio_cliente',
+            'servicio_cliente.fo_gi_22.delete',
+        ]);
+
+        $this->actingAs($borrador)
+            ->getJson(route('calidad.servicio-cliente.fo-gi-22.datatable', ['draw' => 1, 'eficacia' => 'abierto']))
+            ->assertOk()
+            ->assertSee('js-fo-gi-22-delete', false);
+
+        $this->actingAs($borrador)
+            ->delete(route('calidad.servicio-cliente.fo-gi-22.destroy', $caso))
+            ->assertRedirect(route('calidad.servicio-cliente.fo-gi-22.index'));
+
+        $this->assertSame(0, ServicioClienteCaso::query()->count());
     }
 
     public function test_datatable_and_export_respect_eficacia_filter(): void
