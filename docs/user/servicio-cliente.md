@@ -80,3 +80,4 @@ Tablero **Servicio al cliente** en el área **Calidad**, con tres pestañas:
 | 2026-12-11 | Título del consolidado (Diciembre 2026, Versión 4) arriba de Filtros. Filtros en dos líneas con las acciones al extremo derecho. Nueva **Carga masiva** de casos (solo altas) con plantilla, observaciones por `|` y reporte de errores. |
 | 2026-12-15 | **Responsable** deja de ser catálogo: se escribe como texto en el caso y se filtra con un campo de texto en el listado y el dashboard. Los casos existentes conservan su responsable. |
 | 2026-12-16 | Nuevo **Tipo de cliente** «Usuario» en el alta y la edición: mismo efecto que **Interno** (el cliente queda en SJSEGURIDAD, sin vínculo a la matriz comercial). |
+| 2026-12-16 | Dashboard: **Filtrar** y **Limpiar filtros** pasan al extremo derecho de la fila de filtros. Los gráficos se reordenan en tres filas: tipo de solicitud + estado de proceso, fuente + categoría, y Recurrencia sola a todo el ancho. |

@@ -96,14 +96,14 @@ function renderRecurrencia(elementId, payload) {
 
     // Con etiquetas inclinadas hace falta más alto: el eje de periodos se come el área de barras.
     if (manyBuckets) {
-        el.style.height = crowdedBuckets ? '260px' : '240px';
+        el.style.height = crowdedBuckets ? '280px' : '260px';
     } else {
         el.style.height = '';
     }
 
     // Alto en píxeles: la caja del gráfico se mide ya con el estilo aplicado y así
     // Apex no hereda el alto del panel completo (que también contiene la lista).
-    const height = resolveChartHeight(el, manyBuckets ? 240 : 210);
+    const height = resolveChartHeight(el, manyBuckets ? 240 : 260);
 
     // Conteo de clientes: con pocos casos el eje se fija en enteros para no repetir marcas con decimales.
     const yaxisBase = {

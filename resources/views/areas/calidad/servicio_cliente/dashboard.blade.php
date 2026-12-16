@@ -89,31 +89,25 @@
             </div>
 
             <div class="gh-area-dashboard-page__charts">
-                <div class="gh-area-dashboard-page__charts-row gh-area-dashboard-page__charts-row--top">
-                    @foreach ([
-                        'tipologia' => 'Cantidad por tipo de solicitud',
-                        'categoria' => 'Cantidad por categoría',
-                        'eficacia' => 'Cantidad por estado de proceso',
-                    ] as $key => $title)
-                        <div class="panel">
-                            <div class="panel__header">
-                                <h3 class="panel-title">{{ $title }}</h3>
+                {{-- Fila 1 y 2: dos gráficos por fila; Recurrencia va sola en la fila final. --}}
+                @foreach ([
+                    ['tipologia' => 'Cantidad por tipo de solicitud', 'eficacia' => 'Cantidad por estado de proceso'],
+                    ['fuente' => 'Cantidad por fuente', 'categoria' => 'Cantidad por categoría'],
+                ] as $chartRow)
+                    <div class="gh-area-dashboard-page__charts-row servicio-cliente-dashboard-page__charts-row--two">
+                        @foreach ($chartRow as $key => $title)
+                            <div class="panel">
+                                <div class="panel__header">
+                                    <h3 class="panel-title">{{ $title }}</h3>
+                                </div>
+                                <div class="panel__body">
+                                    <div id="servicio-cliente-chart-{{ $key }}" class="cursos-dashboard-page__chart"></div>
+                                </div>
                             </div>
-                            <div class="panel__body">
-                                <div id="servicio-cliente-chart-{{ $key }}" class="cursos-dashboard-page__chart"></div>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-                <div class="gh-area-dashboard-page__charts-row servicio-cliente-dashboard-page__charts-row--two">
-                    <div class="panel">
-                        <div class="panel__header">
-                            <h3 class="panel-title">Cantidad por fuente</h3>
-                        </div>
-                        <div class="panel__body">
-                            <div id="servicio-cliente-chart-fuente" class="cursos-dashboard-page__chart"></div>
-                        </div>
+                        @endforeach
                     </div>
+                @endforeach
+                <div class="gh-area-dashboard-page__charts-row servicio-cliente-dashboard-page__charts-row--single">
                     <div class="panel">
                         <div class="panel__header">
                             <h3 class="panel-title">Recurrencia</h3>

@@ -96,9 +96,28 @@
     }
 }
 
-/* Dashboard Servicio al cliente: 6 KPI en fila y gráficos 3+2, como el informe de GH. */
+/* Dashboard Servicio al cliente: 6 KPI en fila y gráficos de dos por fila. */
 .servicio-cliente-dashboard-page.gh-area-dashboard-page .servicio-cliente-dashboard-page__kpi-grid {
     grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+/* Filtros del dashboard: fila flexible con las acciones (Filtrar / Limpiar) al extremo derecho.
+   El contenedor compartido es una grilla auto-fit, que dejaba los botones a media fila. */
+.servicio-cliente-dashboard-page .cursos-dashboard-page__filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+}
+
+.servicio-cliente-dashboard-page .cursos-dashboard-page__filters > .form-field {
+    flex: 1 1 10.5rem;
+    min-width: 0;
+}
+
+.servicio-cliente-dashboard-page .cursos-dashboard-page__filters > .cursos-dashboard-page__filter-actions {
+    flex: 0 0 auto;
+    margin-left: auto;
+    justify-content: flex-end;
 }
 
 .servicio-cliente-dashboard-page a.cursos-dashboard-page__kpi {
@@ -126,6 +145,12 @@
     height: 260px;
 }
 
+/* Recurrencia ocupa su propia fila a todo el ancho: algo más de alto para las barras. */
+.servicio-cliente-dashboard-page__charts-row--single {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+}
+
 .servicio-cliente-dashboard-page__recurrencia-body {
     /* Gráfico y listado apilados: la lista nunca se monta sobre las barras. */
     display: flex;
@@ -134,12 +159,12 @@
     min-height: 0;
 }
 
-.servicio-cliente-dashboard-page__charts-row--two .servicio-cliente-dashboard-page__chart--recurrencia {
+.servicio-cliente-dashboard-page__chart--recurrencia {
     flex: 0 0 auto;
     position: relative;
     width: 100%;
-    min-height: 200px;
-    height: 210px;
+    min-height: 240px;
+    height: 260px;
     /* El JS sube la altura cuando hay muchos periodos; las etiquetas inclinadas no se recortan. */
     overflow: visible;
 }
