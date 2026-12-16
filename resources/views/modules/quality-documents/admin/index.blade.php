@@ -13,7 +13,7 @@
                 <div class="panel__header panel__header--compact">
                     <div class="calidad-documentos-page__header-row">
                         <div>
-                            <h3 class="panel-title">Listado Maestro de Documentos y Matrices - Diciembre de 2026 - Versión 12</h3>
+                            <h3 class="panel-title">Listado Maestro de Documentos y Matrices - Diciembre del 2026 - Versión 12.0</h3>
                             <p class="panel-text calidad-documentos-page__subtitle">
                                 Publica archivos o enlaces y define áreas o usuarios que pueden consultarlos.
                             </p>
