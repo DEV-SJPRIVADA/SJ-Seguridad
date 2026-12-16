@@ -32,6 +32,7 @@ return [
         'perfil_cargo' => 'Perfil de cargo',
         'formulario' => 'Formulario',
         'plan' => 'Plan',
+        'matriz' => 'Matriz',
     ],
 
     'origins' => [

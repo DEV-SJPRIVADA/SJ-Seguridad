@@ -569,7 +569,7 @@ return [
     'quality_document_tabs' => [
         'biblioteca' => 'Documentos',
         'mis_documentos' => 'Mis documentos',
-        'administrar' => 'Administrar',
+        'administrar' => 'FO-GI-01 Administrar',
     ],
 
     'quality_document_types' => [

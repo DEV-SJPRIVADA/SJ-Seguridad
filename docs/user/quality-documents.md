@@ -22,6 +22,7 @@ Tipos de recurso: archivo (Word/Excel) o enlace externo.
 | Mis documentos | Documentos asignados a usted como persona, no a toda un area. |
 | Codigo documental | Identificador del documento en el sistema de calidad. |
 | Proceso | Clasificacion del documento segun proceso de calidad (SST, gestion documental, etc.). |
+| Tipo | Clasificacion documental: procedimiento, formato, matriz, manual, plan, etc. |
 | Estado del documento | Elaboracion, revision o aprobado (ciclo documental). |
 | Activo / inactivo | Si el documento es visible para consulta en biblioteca. |
 | Tipo de almacenamiento | Digital, impreso o ambos (metadata, no el tipo de archivo). |
@@ -57,7 +58,7 @@ El boton de **Exportar Excel** de la biblioteca descarga exactamente lo que qued
 
 1. Entre al area **Calidad** y abra Documentos → **Administrar**.
 2. Use el panel **Filtros** para acotar por busqueda, area con acceso, proceso, tipo, recurso, origen, rango de fechas, estado documental, estado de actividad y publicacion (activo/inactivo). Los botones de estado se aplican al pulsarlos.
-3. Pulse **Nuevo documento**.
+3. Pulse el ícono **+** de la barra superior de la tabla (a la derecha del export Excel) para crear un documento.
 4. Complete codigo, nombre, proceso, tipo, origen, estados y version.
 5. Suba archivo o indique URL externa.
 6. Marque las **areas** y/o **usuarios** que pueden verlo.
@@ -67,9 +68,9 @@ El boton de **Exportar Excel** descarga exactamente los documentos que quedaron 
 
 ### Editar o inactivar
 
-1. En Administrar, localice el documento.
+1. En Administrar, localice el documento y use los íconos de la columna **Acciones**: lápiz (editar), encendido/apagado (activar o inactivar) y papelera (eliminar).
 2. Edite metadata o reemplace archivo/enlace.
-3. Use **Inactivar** para ocultarlo sin borrar el registro.
+3. Use el ícono de apagado para ocultarlo sin borrar el registro.
 
 ## Control de cambios
 
@@ -78,3 +79,6 @@ El boton de **Exportar Excel** descarga exactamente los documentos que quedaron 
 | 1.0 | 2026-07-22 | Alineacion documental | Version inicial guia de usuario |
 | 1.1 | 2026-08-03 | Navegacion canonica | Documentos en area asignada y Calidad (no repetido en todas las areas) |
 | 1.2 | 2026-11-30 | Biblioteca con filtros | Panel de filtros (proceso, tipo, recurso, origen, estados, fechas) y export filtrado |
+| 1.3 | 2026-12-16 | Acciones icon-only | Alta con ícono + junto al export; editar, activar/inactivar y eliminar como íconos en la tabla |
+| 1.4 | 2026-12-16 | Formulario más compacto | La sección Identificación muestra 3 campos por fila en portátil y pantallas mayores |
+| 1.5 | 2026-12-16 | Catálogo de tipos | Se agrega **Matriz** a las opciones del campo Tipo |

@@ -82,6 +82,16 @@ Ambas pestanas comparten el partial [`partials/filters.blade.php`](c:/laragon/ww
 - Layout: primera franja con Buscar, (Area), Proceso, Tipo, Recurso, Origen, Actualizado desde/hasta y Filtrar/Limpiar. Segunda franja con `document_status`, `activity_status` y —en Administrar— `is_active`, como **botones tipo pill** (radios dentro del mismo formulario) que se aplican al elegirlos.
 - Estilos en `resources/css/areas/calidad/124-calidad-documentos-biblioteca.css` (clases `calidad-documentos-*`), compartidos por Biblioteca y Administrar.
 
+### Acciones icon-only (Administrar)
+
+- Toolbar de la tabla: `.calidad-documentos-toolbar__actions` con **export Excel** (`--ghost`) y, a su derecha, **Nuevo documento** (`--primary` + `<x-lucide-plus>`), ambos con `.req-manage-filters__icon-btn`.
+- Acciones de fila dentro de `.calidad-documentos-admin-table__actions`: editar (`<x-lucide-pencil>`), activar/inactivar (`<x-lucide-power-off>` / `<x-lucide-power>` con `--danger` / `--success`) y eliminar (`<x-lucide-trash-2>` + `--danger`), con `.cursos-catalogo-page__icon-btn`. Todas llevan `title` y `aria-label`.
+
+### Formulario alta/edición
+
+- El bloque **Identificación** usa `.doc-form__grid` (además de `form-grid form-grid--two`): 3 campos por fila desde portátil (≥1024 px, `repeat(3, minmax(0, 1fr))`), 2 por fila en tablet (≤1023 px) y 1 por fila en móvil (≤767 px).
+- Las reglas viven en `124-calidad-documentos-biblioteca.css`; no modificar `.form-grid--two` global de `base/030-base.css`.
+
 ## Rutas
 
 Definidas en [`routes/modules/quality-documents.php`](c:/laragon/www/SJSEGURIDAD/routes/modules/quality-documents.php):
@@ -116,7 +126,7 @@ Definidas en [`routes/modules/quality-documents.php`](c:/laragon/www/SJSEGURIDAD
 Archivo principal: [`config/quality-documents.php`](c:/laragon/www/SJSEGURIDAD/config/quality-documents.php)
 
 - `processes` — procesos de calidad (gestion gerencial, SST, gestion documental, etc.)
-- `types` — tipos de documento (procedimiento, formato, manual, plan, etc.)
+- `types` — tipos de documento (procedimiento, formato, manual, plan, matriz, etc.)
 - `origins` — interno / externo
 - `document_statuses` — elaboracion / revision / aprobado
 - `activity_statuses` — pendiente / en proceso / actualizada

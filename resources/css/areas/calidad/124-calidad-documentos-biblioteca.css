@@ -18,14 +18,6 @@
     line-height: 1.4;
 }
 
-/* Acciones del encabezado (Nuevo documento en Administrar). */
-.calidad-documentos-page__header-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex: 0 0 auto;
-}
-
 /* Filtros: una sola franja de campos + franja de estados debajo. */
 .calidad-documentos-filters__form {
     display: flex;
@@ -159,6 +151,33 @@
 
 .calidad-documentos-empty {
     margin: 0.75rem 0.15rem;
+}
+
+/* Acciones de fila (editar / activar-inactivar / eliminar) en icon-only. */
+.calidad-documentos-admin-table__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+/* Formulario alta/edición — bloque Identificación: 3 campos por fila en portátil. */
+.doc-form .doc-form__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem 1.15rem;
+}
+
+/* Tablet horizontal/vertical: dos campos por fila. */
+@media (max-width: 1023px) {
+    .doc-form .doc-form__grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Móvil: un campo por fila. */
+@media (max-width: 767px) {
+    .doc-form .doc-form__grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 /* Portátil: la fila de campos puede partirse en dos sin perder orden. */

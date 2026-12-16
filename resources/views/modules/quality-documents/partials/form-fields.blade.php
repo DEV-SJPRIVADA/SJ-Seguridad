@@ -9,7 +9,8 @@
     <div class="doc-form__section">
         <h4 class="doc-form__section-title">Identificación</h4>
 
-        <div class="form-grid form-grid--two">
+        {{-- Identificación: 3 campos por fila desde portátil; 2 en tablet y 1 en móvil. --}}
+        <div class="form-grid form-grid--two doc-form__grid">
             <div class="form-field">
                 <label class="form-label" for="code">Código</label>
                 <input type="text" name="code" id="code" class="form-input" value="{{ old('code', $document->code ?? '') }}" placeholder="Ej. SG-FR-001" required>

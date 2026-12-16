@@ -13,15 +13,10 @@
                 <div class="panel__header panel__header--compact">
                     <div class="calidad-documentos-page__header-row">
                         <div>
-                            <h3 class="panel-title">Administración de documentos</h3>
+                            <h3 class="panel-title">Listado Maestro de Documentos y Matrices - Diciembre de 2026 - Versión 12</h3>
                             <p class="panel-text calidad-documentos-page__subtitle">
                                 Publica archivos o enlaces y define áreas o usuarios que pueden consultarlos.
                             </p>
-                        </div>
-                        <div class="calidad-documentos-page__header-actions">
-                            <a href="{{ route('quality-documents.admin.create', ['module' => $module]) }}" class="btn btn--primary">
-                                Nuevo documento
-                            </a>
                         </div>
                     </div>
                 </div>
@@ -34,7 +29,7 @@
                         'hasActiveFilters' => $hasActiveFilters,
                     ])
 
-                    {{-- Toolbar: conteo del filtro + export Excel de lo filtrado (mismo query string). --}}
+                    {{-- Toolbar: conteo del filtro + acciones icon-only (export Excel de lo filtrado y alta de documento). --}}
                     <div class="calidad-documentos-toolbar">
                         <p class="req-manage-filters__meta">
                             <strong>{{ number_format($documents->count()) }}</strong>
@@ -52,6 +47,15 @@
                                 title="Exportar Excel de los documentos filtrados"
                                 aria-label="Exportar Excel de los documentos filtrados"
                             />
+                            {{-- Alta de documento: icono + a la derecha del export. --}}
+                            <a
+                                href="{{ route('quality-documents.admin.create', ['module' => $module]) }}"
+                                class="req-manage-filters__icon-btn req-manage-filters__icon-btn--primary"
+                                title="Nuevo documento"
+                                aria-label="Nuevo documento"
+                            >
+                                <x-lucide-plus width="18" height="18" aria-hidden="true" />
+                            </a>
                         </div>
                     </div>
 
@@ -114,21 +118,40 @@
                                                 </span>
                                             </td>
                                             <td class="table-actions">
-                                                <a href="{{ route('quality-documents.admin.edit', ['module' => $module, 'qualityDocument' => $document->id]) }}" class="btn btn--secondary btn--sm">
-                                                    Editar
-                                                </a>
-                                                <form action="{{ route('quality-documents.admin.toggle', ['module' => $module, 'qualityDocument' => $document->id]) }}" method="POST" style="display: inline;">
-                                                    @csrf
-                                                    @method('PATCH')
-                                                    <button type="submit" class="btn btn--info btn--sm">
-                                                        {{ $document->is_active ? 'Inactivar' : 'Activar' }}
-                                                    </button>
-                                                </form>
-                                                <form action="{{ route('quality-documents.admin.destroy', ['module' => $module, 'qualityDocument' => $document->id]) }}" method="POST" style="display: inline;" onsubmit="return confirm('¿Eliminar este documento?');">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="submit" class="btn btn--danger btn--sm">Eliminar</button>
-                                                </form>
+                                                {{-- Acciones de fila icon-only: editar, activar/inactivar y eliminar. --}}
+                                                <div class="calidad-documentos-admin-table__actions">
+                                                    <a
+                                                        href="{{ route('quality-documents.admin.edit', ['module' => $module, 'qualityDocument' => $document->id]) }}"
+                                                        class="cursos-catalogo-page__icon-btn"
+                                                        title="Editar"
+                                                        aria-label="Editar"
+                                                    >
+                                                        <x-lucide-pencil width="16" height="16" aria-hidden="true" />
+                                                    </a>
+                                                    <form action="{{ route('quality-documents.admin.toggle', ['module' => $module, 'qualityDocument' => $document->id]) }}" method="POST" class="cursos-catalogo-page__delete-form">
+                                                        @csrf
+                                                        @method('PATCH')
+                                                        <button
+                                                            type="submit"
+                                                            class="cursos-catalogo-page__icon-btn {{ $document->is_active ? 'cursos-catalogo-page__icon-btn--danger' : 'cursos-catalogo-page__icon-btn--success' }}"
+                                                            title="{{ $document->is_active ? 'Inactivar' : 'Activar' }}"
+                                                            aria-label="{{ $document->is_active ? 'Inactivar' : 'Activar' }}"
+                                                        >
+                                                            @if ($document->is_active)
+                                                                <x-lucide-power-off width="16" height="16" aria-hidden="true" />
+                                                            @else
+                                                                <x-lucide-power width="16" height="16" aria-hidden="true" />
+                                                            @endif
+                                                        </button>
+                                                    </form>
+                                                    <form action="{{ route('quality-documents.admin.destroy', ['module' => $module, 'qualityDocument' => $document->id]) }}" method="POST" class="cursos-catalogo-page__delete-form" onsubmit="return confirm('¿Eliminar este documento?');">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="submit" class="cursos-catalogo-page__icon-btn cursos-catalogo-page__icon-btn--danger" title="Eliminar" aria-label="Eliminar">
+                                                            <x-lucide-trash-2 width="16" height="16" aria-hidden="true" />
+                                                        </button>
+                                                    </form>
+                                                </div>
                                             </td>
                                         </tr>
                                     @endforeach
