@@ -71,6 +71,7 @@ Serie mensual en [`docs/informes/`](c:/laragon/www/SJSEGURIDAD/docs/informes/).
 
 | Periodo | Informe tecnico | Informe gerencial |
 | --- | --- | --- |
+| Diciembre 2026 (corte 16-dic) | — | [`informe-gerencial-2026-12.md`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-gerencial-2026-12.md) · [`DOCX`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-gerencial-master360-2026-12.docx) · [`PPTX`](c:/laragon/www/SJSEGURIDAD/docs/informes/presentacion-gerencial-master360-2026-12.pptx) |
 | Octubre 2026 | [`informe-tecnico-2026-10.md`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-tecnico-2026-10.md) · [`DOCX`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-tecnico-statflow-2026-10.docx) | [`informe-gerencial-2026-10.md`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-gerencial-2026-10.md) · [`DOCX`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-gerencial-statflow-2026-10.docx) |
 | Noviembre 2026 | — | [`informe-gerencial-2026-11.md`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-gerencial-2026-11.md) · [`DOCX`](c:/laragon/www/SJSEGURIDAD/docs/informes/informe-gerencial-statflow-2026-11.docx) |
 | Cierre área GH (nov 2026) | [`cierre-observaciones-gestion-humana-2026-11-04.md`](c:/laragon/www/SJSEGURIDAD/docs/informes/cierre-observaciones-gestion-humana-2026-11-04.md) | [`cierre-operativo-gestion-humana-2026-11-04.md`](c:/laragon/www/SJSEGURIDAD/docs/informes/cierre-operativo-gestion-humana-2026-11-04.md) |

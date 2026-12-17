@@ -170,6 +170,28 @@ php artisan calidad:seed-demo --force
 - Los archivos se almacenan en `storage/app/private/quality-documents`; al eliminar un documento se borra el archivo fisico.
 - Documentos migrados desde `root_process` pueden requerir revision manual si el proceso no tenia equivalente en el nuevo catalogo.
 
+## Carga masiva del listado maestro (FO-GI-01 + FO-GI-02)
+
+Procedimiento **manual por SQL** (phpMyAdmin) para unificar en `quality_documents` el
+contenido de los dos listados maestros de Calidad. No hay comando artisan ni importador
+web para esto: es un procedimiento de DBA asistido.
+
+- Guia completa: [`docs/README-CARGA-LISTADO-MAESTRO.md`](../README-CARGA-LISTADO-MAESTRO.md)
+- Scripts: `docs/01-respaldo.sql` … `docs/10-limpieza-staging.sql` (ejecutar en orden)
+- Volumen verificado: 811 filas crudas → **711 documentos únicos**; 11 quedan inactivos.
+- Solo se carga texto: `type = 'file'` con `file_path = NULL`, sin adjuntos ni enlaces.
+- Homologaciones de catálogo sin crear claves nuevas: `Aprobación`/`Realizado` → `aprobado`,
+  `Modificación` → `revision`, `Eliminado` → `aprobado` + `is_active = 0`,
+  `Comercial` (FO-GI-02) → proceso `comercial_servicios_conexos`.
+- Visibilidad: el área se deriva del proceso (mapa en el README). Tres perfiles de cargo
+  sin proceso en el origen quedan sin área.
+- `FO-GF-05` se excluye: ya existe con archivo adjunto propio.
+
+**Pendiente de UI asociado:** con `type = 'file'` y sin `file_path`, el botón *Descargar*
+de la biblioteca responde 404 (`streamFileDownload` aborta si no hay archivo). Falta
+condicionar las acciones de fila a la existencia real de archivo o URL.
+
+
 ## Pendientes (v2)
 
 - Categorias o etiquetas de documentos.
