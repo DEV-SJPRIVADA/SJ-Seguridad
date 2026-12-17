@@ -571,7 +571,7 @@ class ServicioClienteImportTest extends TestCase
         $this->actingAs($this->editor)
             ->get(route('calidad.servicio-cliente.fo-gi-22.index'))
             ->assertOk()
-            ->assertSee('CONSOLIDADO DE PETICIONES, QUEJAS, RECLAMOS, SUGERENCIAS Y FELICITACIONES', false)
+            ->assertSee('PETICIONES, QUEJAS, RECLAMOS, SUGERENCIAS Y FELICITACIONES', false)
             ->assertSee('Carga masiva', false)
             ->assertSee('Descargar plantilla', false);
     }

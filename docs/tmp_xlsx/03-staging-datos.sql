@@ -421,7 +421,7 @@ VALUES
   ('FO-GI-02', 'Calidad y SC', 18, 'FO-GI-15', 'Acta de entrega del puesto de trabajo', 'FO-GI-15 Acta de entrega del puesto de trabajo', 'Gestión integral y Servicio al Cliente', NULL, NULL, 'Aprobación', 'Actualizada', 'Digital', '2', '2025-01-01', 'Indefinido', 'N.A.'),
   ('FO-GI-02', 'Calidad y SC', 19, 'FO-GI-17', 'Acta de Reunión general', 'FO-GI-17 Acta de Reunión general', 'Gestión integral y Servicio al Cliente', NULL, NULL, 'Aprobación', 'Actualizada', 'Digital', '5', '2026-01-01', 'Indefinido', 'N.A.'),
   ('FO-GI-02', 'Calidad y SC', 20, 'FO-GI-20', 'Evaluacion de desempeño Auditores', 'FO-GI-20 Evaluacion de desempeño Auditores', 'Gestión integral y Servicio al Cliente', NULL, NULL, 'Aprobación', 'Actualizada', 'Digital', '2', '2026-02-01', 'Indefinido', 'N.A.'),
-  ('FO-GI-02', 'Calidad y SC', 21, 'FO-GI-22', 'Consolidado de Peticiones, Quejas, Reclamos, Sugerencias y Felicitaciones', 'FO-GI-22 Consolidado de Peticiones, Quejas, Reclamos, Sugerencias y Felicitaciones', 'Gestión integral y Servicio al Cliente', NULL, NULL, 'Aprobación', 'Actualizada', 'Digital', '5', '2026-11-01', '10 años', 'Eliminar');
+  ('FO-GI-02', 'Calidad y SC', 21, 'FO-GI-22', ' Peticiones, Quejas, Reclamos, Sugerencias y Felicitaciones', 'FO-GI-22 Peticiones, Quejas, Reclamos, Sugerencias y Felicitaciones', 'Gestión integral y Servicio al Cliente', NULL, NULL, 'Aprobación', 'Actualizada', 'Digital', '5', '2026-11-01', '10 años', 'Eliminar');
 
 INSERT INTO tmp_listado_maestro
   (archivo, hoja, fila_origen, codigo, nombre, texto_crudo, proceso, tipo, origen,

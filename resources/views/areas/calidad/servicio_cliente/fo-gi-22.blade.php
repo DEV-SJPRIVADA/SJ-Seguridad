@@ -53,7 +53,7 @@
                 <div class="panel__body panel__body--compact req-manage-shell">
                     {{-- Encabezado del informe consolidado: versión vigente del formato. --}}
                     <header class="servicio-cliente-page__consolidado">
-                        <h2 class="servicio-cliente-page__consolidado-title">CONSOLIDADO DE PETICIONES, QUEJAS, RECLAMOS, SUGERENCIAS Y FELICITACIONES — Diciembre del 2026 — Versión 5.0 </h2>
+                        <h2 class="servicio-cliente-page__consolidado-title">PETICIONES, QUEJAS, RECLAMOS, SUGERENCIAS Y FELICITACIONES — Diciembre del 2026 — Versión 5.0 </h2>
                     </header>
 
                     <details class="req-manage-shell__filters req-manage-filters req-manage-filters__panel" @if ($hasActiveFilters) open @endif>
