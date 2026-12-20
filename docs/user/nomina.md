@@ -61,6 +61,12 @@ Un administrador asigna estos perfiles en **Administración → Usuarios → Acc
 
 En **Empleados**, registre cédula, nombre, salario mensual, deducción fija por quincena y fecha de vigencia. El módulo es independiente de la ficha de Gestión Humana: puede validar sin esperar a que la ficha esté completa.
 
+Con `nomina.parametros.edit` cada fila ofrece tres acciones:
+
+- **Editar (lápiz):** abre el modal con nombre, notas, área (solo el administrador la puede mover), salario, deducción fija y fecha de vigencia. La **cédula no se edita**: identifica a la persona en toda la empresa. Si cambia el salario o la deducción y elige una fecha posterior a la vigencia actual, el sistema cierra el tramo anterior el día previo y guarda una **nueva vigencia**, así los periodos ya liquidados conservan su salario. Si solo corrige el nombre o la fecha no cambia, no se crea un registro nuevo.
+- **Activar / inactivar (ícono de usuario):** retira al empleado de los listados sin borrar nada.
+- **Eliminar (papelera):** pide confirmación y borra el empleado junto con sus turnos, novedades, TVF y vigencias de salario. **No se permite si el empleado ya tiene liquidaciones en el Histórico**: en ese caso la papelera aparece deshabilitada y el sistema sugiere inactivarlo para conservar las validaciones guardadas.
+
 ### 2. Programar turnos del mes
 
 En **Turnos** la pantalla muestra la programación completa del mes: una fila por **empleado programado** en ese mes con su cédula, nombre, cargo y teléfono, y una columna por día (1 al 31) más la columna **HRS** con el total de horas. Los meses son independientes: programar a alguien en enero no lo muestra en febrero.
@@ -140,6 +146,8 @@ En **Calculadora** elija primero qué desea liquidar en el campo **Liquidar**:
 
 El resultado muestra el neto del mes, recargos + extras, deducciones y, para cada quincena, salario, valor hora, recargos, extras, auxilio, TVF, IBC, salud + pensión, otras deducciones, T-DEV y el detalle por día (básica, recargos, extras y total trabajado).
 
+**Cómo se reparte la base de horas:** la quincena se liquida en dos bloques (semana 1: días 1 al 7; semana 2: días 8 al 14) más el día 15 suelto. Cada semana consume únicamente sus propias `horas base semana` configuradas en Parámetros: al completarlas, las horas siguientes de esa misma semana se pagan como extra. Una semana **no** hereda horas de la otra, así que un excedente en la primera no reduce la base de la segunda. Es el mismo criterio de la hoja del simulador.
+
 **Programación completa**
 
 1. En **Liquidar** elija **Programación completa**.
@@ -164,6 +172,15 @@ Si falta un dato obligatorio, el mensaje aparece en rojo arriba y también debaj
 
 Si la liquidación es antigua y no guardó el desglose por día, el modal lo avisa y muestra solo los totales del periodo.
 
+**Eliminar una quincena del histórico**
+
+1. En **Histórico**, ubique la fila del periodo que quedó mal guardado.
+2. Pulse el **ícono de la papelera** de la columna **Acciones** (solo aparece si puede calcular y guardar validaciones).
+3. Confirme en el aviso: se indica el empleado, el periodo y la quincena, y se advierte que la acción no se puede deshacer.
+4. La fila desaparece del histórico y el sistema deja el registro en la auditoría. Si necesita el cálculo de nuevo, vuelva a generarlo desde la **Calculadora**.
+
+Solo se puede eliminar registros de su área; los de otra área no aparecen ni se pueden borrar por enlace.
+
 **Exportar el cálculo antes de guardarlo**
 
 En **Calculadora**, después de revisar el resultado, use **Exportar a Excel** junto a *Calcular quincenas*. Descarga el cálculo con los datos del formulario sin guardarlo en el histórico; funciona igual para un empleado y para una programación completa.
@@ -174,17 +191,24 @@ En **Histórico** filtre por empleado, año y mes; busque por nombre o cédula d
 
 ### 6. Administrar parámetros
 
-En **Parámetros** registre una nueva vigencia cuando cambie el SMMLV, el auxilio, los porcentajes o los divisores. No se edita el pasado: cada periodo usa la vigencia que corresponde a sus fechas. También puede agregar o eliminar festivos.
+En **Parámetros** registre una nueva vigencia cuando cambie el SMMLV, el auxilio, los porcentajes o los divisores. Cada periodo usa la vigencia que corresponde a sus fechas.
+
+Si una vigencia quedó mal digitada, corríjala o elimínela desde la columna **Acciones** de la tabla:
+
+- **Editar (lápiz):** abre una ventana con todos los valores de esa vigencia (fechas, SMMLV, auxilio, jornada, porcentajes, IBC, TVF y notas). Guarde con **Guardar cambios**.
+- **Eliminar (papelera):** pide confirmación y borra la vigencia. Úselo solo para filas creadas por error.
+
+Las liquidaciones que ya están en el **Histórico** no cambian: cada una guardó los parámetros con los que se calculó. Después de editar o eliminar una vigencia, vuelva a calcular la quincena si necesita reflejar los valores nuevos. También puede agregar o eliminar festivos.
 
 En la sección **Tipos de novedad** puede crear tipos nuevos y editar sus banderas (descuenta auxilio, afecta salario, afecta base de horas, activo y orden). Los cambios aplican solo a novedades nuevas: las ya registradas conservan las banderas con las que se crearon.
 
 ### 7. Cómo moverse por las pantallas
 
 - **Filtros:** se abren con la franja **Filtros** sobre la tabla. Los desplegables (empleado, mes) traen buscador; el botón de la lupa aplica y la **X** limpia.
-- **Empleados:** la barra superior permite buscar por cédula o nombre y filtrar por estado (Todos / Activos / Inactivos) sin recargar; el botón `+` abre el formulario de registro y la **X** lo cierra.
+- **Empleados:** la barra superior permite buscar por cédula o nombre y filtrar por estado (Todos / Activos / Inactivos) sin recargar; el botón `+` abre el formulario de registro y la **X** lo cierra. Cada fila tiene lápiz (editar), ícono de usuario (activar/inactivar) y papelera (eliminar, deshabilitada si el empleado tiene histórico).
 - **Parámetros:** use las pestañas **Vigencias**, **Festivos** y **Tipos de novedad**; cada pestaña muestra su contador.
 - **Calculadora:** el resultado aparece como tarjetas de resumen (neto, T-DEV, recargos + extras, deducciones) y, por quincena, un bloque de devengos y otro de deducciones con el detalle por día en «Ver detalle por día».
-- **Acciones de fila:** el ícono de usuario activa o inactiva un empleado; la papelera elimina un festivo; el disquete guarda los cambios de un tipo de novedad.
+- **Acciones de fila:** el lápiz edita (en **Empleados**, abre la ventana de edición; en **Vigencias**, la vigencia); el ícono de usuario activa o inactiva un empleado; la papelera elimina un empleado sin histórico o una vigencia de parámetros; el disquete guarda los cambios de un tipo de novedad.
 
 ## Control de cambios
 
@@ -200,3 +224,10 @@ En la sección **Tipos de novedad** puede crear tipos nuevos y editar sus bander
 | 2026-12-11 | El IBC ya no incluye el TVF: se calcula solo con salario de la quincena, recargos y horas extras. |
 | 2026-12-11 | Las pantallas de Calculadora, Empleados, Parámetros e Histórico estrenan el mismo diseño de Turnos: filtros plegables, pestañas, tarjetas de resumen y tablas con acciones por fila. |
 | 2026-12-14 | El simulador queda aislado por **área**: cada usuario ve y edita solo los empleados, turnos, novedades, programaciones y liquidaciones de su área; un administrador ve todas. Parámetros, festivos y tipos de novedad siguen siendo de toda la empresa. Si el usuario no tiene área, la pantalla lo avisa y no lista registros. Una liquidación ya validada por otra área no se sobrescribe. |
+| 2026-12-17 | **La base de horas se liquida por semana**: cada bloque (semana 1 y semana 2) consume su propio presupuesto de `horas_base_semana` y lo que excede es hora extra; una semana ya no arrastra horas a la siguiente. Corrige el desfase frente a la hoja del simulador en turnos de 12 h con descansos. |
+| 2026-12-17 | **IBC corregido:** el piso y el tope se interpretan como múltiplos del SMMLV (1 y 25). Antes se leían como porcentaje y casi todas las quincenas quedaban topadas en el mismo valor, subestimando salud y pensión. Las liquidaciones guardadas conservan su cálculo: vuelva a calcular la quincena para tomar el valor corregido. |
+| 2026-12-17 | El detalle por día marca **Descanso** en todo día sin turnos ni novedad (antes solo si además era festivo). |
+| 2026-12-17 | Una novedad que afecta la base de horas descuenta solo la semana a la que pertenece el día. |
+| 2026-12-17 | El **Histórico** permite eliminar una quincena guardada desde la papelera de la fila (permiso `nomina.validar`, solo dentro del área propia). La eliminación pide confirmación, queda en la auditoría y no afecta turnos, novedades ni parámetros. |
+| 2026-12-17 | En **Parámetros → Vigencias** puede editar (lápiz) o eliminar (papelera) una vigencia registrada. Editar abre una ventana con todos los valores; eliminar pide confirmación. Las liquidaciones ya guardadas conservan los parámetros con los que se calcularon. |
+| 2026-12-17 | En **Empleados** cada fila permite **editar** (lápiz) y **eliminar** (papelera). La edición cambia nombre, notas, área (solo administrador) y salario; si el salario cambia con fecha posterior se guarda una nueva vigencia y el tramo anterior queda en el historial. La cédula no se edita. El borrado se bloquea cuando el empleado tiene liquidaciones en el Histórico y, en ese caso, se sugiere inactivarlo. |

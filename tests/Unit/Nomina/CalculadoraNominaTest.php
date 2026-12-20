@@ -54,8 +54,8 @@ class CalculadoraNominaTest extends TestCase
     #[Test]
     public function el_ajuste_de_base_reparte_el_objetivo_semanal_antes_de_pagar_extras(): void
     {
-        // 9 días hábiles de 12 horas = 108 h en A+B; objetivo 44+44 = 88 h.
-        // Por lo tanto 88 h quedan como base y 20 h como HED.
+        // 9 días hábiles de 12 horas = 108 h repartidas en A+B; cada semana
+        // tiene su propio objetivo de 44 h, sin arrastre entre bloques.
         $dias = ['2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08', '2026-01-09', '2026-01-10', '2026-01-12', '2026-01-13', '2026-01-14'];
 
         $turnos = array_map(
@@ -65,8 +65,10 @@ class CalculadoraNominaTest extends TestCase
 
         $resultado = $this->calcular(turnos: $turnos);
 
-        $this->assertSame(88 * 60, $resultado->sumatoria->unidadesBasicas);
-        $this->assertSame(20 * 60, $resultado->sumatoria->categoria(CategoriaHora::Hed));
+        // Semana 1 (5 al 10 de enero): 72 h trabajadas contra 44 h de base.
+        // Semana 2 (12 al 14): 36 h trabajadas, por debajo de sus 44 h.
+        $this->assertSame(44 * 60 + 36 * 60, $resultado->sumatoria->unidadesBasicas);
+        $this->assertSame(28 * 60, $resultado->sumatoria->categoria(CategoriaHora::Hed));
     }
 
     #[Test]

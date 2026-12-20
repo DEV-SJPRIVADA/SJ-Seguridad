@@ -58,28 +58,6 @@ final class DiaLiquidado
         return $this->unidadesCategoria[$categoria->value] ?? 0;
     }
 
-    /**
-     * Mueve unidades de una categoría extra a otra (ajuste de base).
-     * Devuelve las unidades realmente movidas.
-     */
-    public function moverCategoria(CategoriaHora $desde, ?CategoriaHora $hacia, int $unidades): int
-    {
-        $disponibles = $this->categoria($desde);
-        $mover = min(max(0, $unidades), $disponibles);
-
-        if ($mover === 0) {
-            return 0;
-        }
-
-        $this->unidadesCategoria[$desde->value] = $disponibles - $mover;
-
-        if ($hacia instanceof CategoriaHora) {
-            $this->sumarCategoria($hacia, $mover);
-        }
-
-        return $mover;
-    }
-
     public function totalExtras(): int
     {
         $total = 0;

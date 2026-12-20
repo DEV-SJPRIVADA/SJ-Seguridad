@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Nomina;
 
+use App\Models\AuditLog;
 use App\Models\Nomina\Empleado;
 use App\Models\Nomina\EmpleadoSalario;
 use App\Models\Nomina\Liquidacion;
@@ -52,6 +53,106 @@ class LiquidacionDetalleTest extends TestCase
             route('nomina.liquidaciones.show', $liquidacion, absolute: false),
             $acciones,
         );
+    }
+
+    #[Test]
+    public function el_datatable_expone_el_boton_de_eliminar_con_permiso_de_captura(): void
+    {
+        $empleado = $this->empleadoDe('comercial', '1001', 'EMPLEADO COMERCIAL');
+        $liquidacion = $this->liquidacion($empleado, 'comercial');
+
+        $respuesta = $this->actingAs($this->usuarioDeArea('comercial'))
+            ->getJson(route('nomina.liquidaciones.datatable', ['anio' => 2026]));
+
+        $acciones = (string) $respuesta->json('data.0.acciones');
+        $this->assertStringContainsString('js-confirm-delete', $acciones);
+        $this->assertStringContainsString(
+            route('nomina.liquidaciones.destroy', $liquidacion, absolute: false),
+            $acciones,
+        );
+    }
+
+    #[Test]
+    public function el_datatable_no_expone_el_boton_de_eliminar_sin_permiso_de_captura(): void
+    {
+        $empleado = $this->empleadoDe('comercial', '1001', 'EMPLEADO COMERCIAL');
+        $this->liquidacion($empleado, 'comercial');
+
+        // Solo consulta: ve el detalle, no puede borrar del histórico.
+        $respuesta = $this->actingAs($this->usuarioDeArea('comercial', ['nomina.view']))
+            ->getJson(route('nomina.liquidaciones.datatable', ['anio' => 2026]));
+
+        $acciones = (string) $respuesta->json('data.0.acciones');
+        $this->assertStringContainsString('js-nomina-liquidacion-detalle', $acciones);
+        $this->assertStringNotContainsString('js-confirm-delete', $acciones);
+    }
+
+    #[Test]
+    public function eliminar_una_liquidacion_la_borra_del_historico_y_la_audita(): void
+    {
+        $empleado = $this->empleadoDe('comercial', '1001', 'EMPLEADO COMERCIAL');
+        $liquidacion = $this->liquidacion($empleado, 'comercial');
+        $user = $this->usuarioDeArea('comercial');
+
+        $this->actingAs($user)
+            ->delete(route('nomina.liquidaciones.destroy', $liquidacion))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('nomina_liquidaciones', ['id' => $liquidacion->id]);
+
+        $log = AuditLog::query()
+            ->where('module', 'nomina')
+            ->where('event_type', 'nomina_liquidaciones')
+            ->where('action', 'eliminar')
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertSame($liquidacion->id, $log->metadata['liquidacion_id'] ?? null);
+        $this->assertSame('1001', $log->metadata['cedula'] ?? null);
+        $this->assertSame(2026, $log->metadata['anio'] ?? null);
+        $this->assertSame(1, $log->metadata['quincena'] ?? null);
+        $this->assertSame('comercial', $log->metadata['area_key'] ?? null);
+    }
+
+    #[Test]
+    public function eliminar_exige_el_permiso_de_captura(): void
+    {
+        $empleado = $this->empleadoDe('comercial', '1001', 'EMPLEADO COMERCIAL');
+        $liquidacion = $this->liquidacion($empleado, 'comercial');
+
+        $this->actingAs($this->usuarioDeArea('comercial', ['nomina.view']))
+            ->delete(route('nomina.liquidaciones.destroy', $liquidacion))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('nomina_liquidaciones', ['id' => $liquidacion->id]);
+    }
+
+    #[Test]
+    public function no_se_puede_eliminar_una_liquidacion_de_otra_area(): void
+    {
+        $ajeno = $this->empleadoDe('operaciones', '2002', 'EMPLEADO OPERACIONES');
+        $liquidacion = $this->liquidacion($ajeno, 'operaciones');
+
+        $this->actingAs($this->usuarioDeArea('comercial'))
+            ->delete(route('nomina.liquidaciones.destroy', $liquidacion))
+            ->assertNotFound();
+
+        $this->assertDatabaseHas('nomina_liquidaciones', ['id' => $liquidacion->id]);
+    }
+
+    #[Test]
+    public function se_puede_eliminar_una_liquidacion_de_tipo_oficial(): void
+    {
+        $empleado = $this->empleadoDe('comercial', '1001', 'EMPLEADO COMERCIAL');
+        $liquidacion = $this->liquidacion($empleado, 'comercial');
+        $liquidacion->update(['tipo_uso' => Liquidacion::TIPO_USO_OFICIAL]);
+
+        $this->actingAs($this->usuarioDeArea('comercial'))
+            ->delete(route('nomina.liquidaciones.destroy', $liquidacion))
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('nomina_liquidaciones', ['id' => $liquidacion->id]);
     }
 
     #[Test]

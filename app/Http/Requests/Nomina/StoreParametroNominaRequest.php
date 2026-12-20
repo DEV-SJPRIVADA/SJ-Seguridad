@@ -2,14 +2,31 @@
 
 namespace App\Http\Requests\Nomina;
 
+use App\Http\Requests\Concerns\UppercasesValidatedText;
+use App\Models\Nomina\Parametro;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StoreParametroNominaRequest extends FormRequest
 {
+    // Las notas son texto libre: se guardan en mayúsculas como el resto del sistema.
+    use UppercasesValidatedText;
+
     public function authorize(): bool
     {
         return $this->user()?->can('nomina.parametros') ?? false;
+    }
+
+    /**
+     * Vigencia que se está editando (null en el alta).
+     *
+     * La reutiliza `UpdateParametroNominaRequest` para no chocar con su propia fila.
+     */
+    protected function parametroEnEdicion(): ?Parametro
+    {
+        $parametro = $this->route('parametro');
+
+        return $parametro instanceof Parametro ? $parametro : null;
     }
 
     /**
@@ -17,8 +34,24 @@ class StoreParametroNominaRequest extends FormRequest
      */
     public function rules(): array
     {
+        $ignorarId = $this->parametroEnEdicion()?->id;
+
         return [
-            'vigente_desde' => ['required', 'date', Rule::unique('nomina_parametros', 'vigente_desde')],
+            'vigente_desde' => [
+                'required',
+                'date',
+                // whereDate compara solo el día: MySQL guarda DATE y SQLite TEXT con hora.
+                function (string $attribute, mixed $value, Closure $fail) use ($ignorarId): void {
+                    $duplicada = Parametro::query()
+                        ->whereDate('vigente_desde', (string) $value)
+                        ->when($ignorarId, fn ($query) => $query->whereKeyNot($ignorarId))
+                        ->exists();
+
+                    if ($duplicada) {
+                        $fail('Ya existe una vigencia de parámetros con esa fecha.');
+                    }
+                },
+            ],
             'vigente_hasta' => ['nullable', 'date', 'after_or_equal:vigente_desde'],
             'dias_base_quincena' => ['required', 'integer', 'min:1', 'max:31'],
             'horas_base_semana_1' => ['required', 'integer', 'min:1', 'max:168'],

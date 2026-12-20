@@ -1,6 +1,10 @@
 @php
     $actual = $parametros->first();
-    $valor = fn (string $campo, $default = 0) => old($campo, $actual?->{$campo} ?? $default);
+    // Si el error viene del modal de edición, el formulario de alta no debe heredar esos valores.
+    $editandoConError = old('formulario') === 'editar';
+    $valor = fn (string $campo, $default = 0) => $editandoConError
+        ? ($actual?->{$campo} ?? $default)
+        : old($campo, $actual?->{$campo} ?? $default);
 
     $camposHoras = [
         'dias_base_quincena' => 'Días base quincena',
@@ -28,10 +32,49 @@
         'ibc_piso_smmlv' => 'IBC piso (SMMLV)',
         'ibc_tope_smmlv' => 'IBC tope (SMMLV)',
     ];
+
+    // Copia de las vigencias para el modal de edición (una sola instancia Alpine).
+    $parametrosEdicion = $parametros->map(fn ($parametro) => [
+        'id' => $parametro->id,
+        'vigente_desde' => $parametro->vigente_desde?->toDateString(),
+        'vigente_hasta' => $parametro->vigente_hasta?->toDateString() ?? '',
+        'smmlv' => (int) $parametro->smmlv,
+        'auxilio_transporte' => (int) $parametro->auxilio_transporte,
+        'dias_base_quincena' => (int) $parametro->dias_base_quincena,
+        'horas_base_semana_1' => (int) $parametro->horas_base_semana_1,
+        'horas_base_semana_2' => (int) $parametro->horas_base_semana_2,
+        'horas_base_semana_3' => (int) $parametro->horas_base_semana_3,
+        'horas_base_semana_4' => (int) $parametro->horas_base_semana_4,
+        'horas_base_dia_suelto' => (int) $parametro->horas_base_dia_suelto,
+        'divisor_horas' => (int) $parametro->divisor_horas,
+        'divisor_dias' => (int) $parametro->divisor_dias,
+        'nocturno_inicio' => (int) $parametro->nocturno_inicio,
+        'nocturno_fin' => (int) $parametro->nocturno_fin,
+        'pct_rn' => (string) $parametro->pct_rn,
+        'pct_rfd' => (string) $parametro->pct_rfd,
+        'pct_rfn' => (string) $parametro->pct_rfn,
+        'pct_hed' => (string) $parametro->pct_hed,
+        'pct_hen' => (string) $parametro->pct_hen,
+        'pct_hefd' => (string) $parametro->pct_hefd,
+        'pct_hefn' => (string) $parametro->pct_hefn,
+        'pct_salud' => (string) $parametro->pct_salud,
+        'pct_pension' => (string) $parametro->pct_pension,
+        'ibc_piso_smmlv' => (string) $parametro->ibc_piso_smmlv,
+        'ibc_tope_smmlv' => (string) $parametro->ibc_tope_smmlv,
+        'tvf_constitutivo_salario' => (bool) $parametro->tvf_constitutivo_salario,
+        'notas' => (string) ($parametro->notas ?? ''),
+    ])->values()->all();
 @endphp
 
 <x-app-layout>
-    <div class="page-section req-manage-page nomina-page nomina-page--parametros" x-data="{ tab: 'vigencias' }">
+    <div
+        class="page-section req-manage-page nomina-page nomina-page--parametros"
+        x-data="nominaParametros(@js([
+            'parametros' => $parametrosEdicion,
+            'urlBase' => route('nomina.parametros.index'),
+            'edicion' => $edicion,
+        ]))"
+    >
         <div class="app-container">
             @if (session('success'))
                 <div class="alert alert--success" role="alert">{{ session('success') }}</div>
@@ -52,8 +95,8 @@
                     <div>
                         <h3 class="panel-title">Parámetros de nómina</h3>
                         <p class="panel-text">
-                            Los cambios de ley se registran como una nueva vigencia. No se edita el pasado:
-                            cada día del periodo usa la fila vigente en su fecha.
+                            Cada día del periodo usa la fila vigente en su fecha. Registre una nueva vigencia
+                            cuando cambie la ley; si una fila se digitó mal, edítela o elimínela desde la tabla.
                         </p>
                     </div>
                     <div class="nomina-page__actions">
@@ -155,6 +198,7 @@
                                             <th class="nomina-page__cell-right">Días base</th>
                                             <th class="nomina-page__cell-center">Estado</th>
                                             <th>Notas</th>
+                                            @if ($puedeEditar)<th class="nomina-page__cell-center">Acciones</th>@endif
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -180,6 +224,35 @@
                                                     @endif
                                                 </td>
                                                 <td>{{ $parametro->notas ?: '—' }}</td>
+                                                @if ($puedeEditar)
+                                                    {{-- Editar abre el modal compartido; eliminar usa el confirm corporativo. --}}
+                                                    <td class="nomina-page__cell-center">
+                                                        <div class="nomina-page__row-actions">
+                                                            <button
+                                                                type="button"
+                                                                class="cursos-catalogo-page__icon-btn"
+                                                                title="Editar vigencia"
+                                                                aria-label="Editar vigencia"
+                                                                x-on:click="abrirEdicion({{ $parametro->id }})"
+                                                            >
+                                                                <x-lucide-pencil width="16" height="16" aria-hidden="true" />
+                                                            </button>
+                                                            <form
+                                                                method="POST"
+                                                                action="{{ route('nomina.parametros.destroy', $parametro) }}"
+                                                                class="nomina-page__inline-form js-confirm-delete"
+                                                                data-confirm-title="Eliminar vigencia"
+                                                                data-confirm-message="Se eliminará la vigencia desde {{ $parametro->vigente_desde?->format('d/m/Y') }}. Las liquidaciones ya guardadas conservan sus parámetros. Esta acción no se puede deshacer."
+                                                            >
+                                                                @csrf
+                                                                @method('DELETE')
+                                                                <button type="submit" class="cursos-catalogo-page__icon-btn cursos-catalogo-page__icon-btn--danger" title="Eliminar vigencia" aria-label="Eliminar vigencia">
+                                                                    <x-lucide-trash-2 width="16" height="16" aria-hidden="true" />
+                                                                </button>
+                                                            </form>
+                                                        </div>
+                                                    </td>
+                                                @endif
                                             </tr>
                                         @endforeach
                                     </tbody>
@@ -290,6 +363,117 @@
                             </form>
                         </div>
                     </div>
+                @endif
+
+                {{-- Modal compartido: edita la vigencia elegida en la tabla. --}}
+                @if ($puedeEditar)
+                    <x-modal name="nomina-parametro-editar" maxWidth="4xl" focusable>
+                        <div class="modal-card ficha-empleados-masivos-modal nomina-turno-modal">
+                            <div class="ficha-empleados-masivos-modal__header nomina-turno-modal__header">
+                                <div class="ficha-empleados-masivos-modal__heading">
+                                    <span class="ficha-empleados-masivos-modal__heading-icon nomina-turno-modal__icon" aria-hidden="true">
+                                        <x-lucide-pencil width="18" height="18" aria-hidden="true" />
+                                    </span>
+                                    <div>
+                                        <p class="nomina-turno-modal__eyebrow">Parámetros de nómina</p>
+                                        <h3 class="ficha-empleados-masivos-modal__title">Editar vigencia</h3>
+                                        <p class="ficha-empleados-masivos-modal__lead">
+                                            Las liquidaciones ya guardadas conservan los parámetros con los que se calcularon.
+                                        </p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    class="ficha-empleados-masivos-modal__close"
+                                    aria-label="Cerrar"
+                                    x-on:click="cerrarEdicion()"
+                                >
+                                    <x-lucide-x width="18" height="18" aria-hidden="true" />
+                                </button>
+                            </div>
+
+                            <form method="POST" x-bind:action="accionFormulario" class="nomina-turno-modal__form">
+                                @csrf
+                                @method('PUT')
+                                {{-- Marca el origen del formulario: la vista reabre el modal si la validación falla. --}}
+                                <input type="hidden" name="formulario" value="editar">
+                                <input type="hidden" name="parametro_id" x-bind:value="editando ? editando.id : ''">
+
+                                <div class="nomina-turno-modal__body">
+                                    <fieldset class="nomina-turno-modal__fieldset">
+                                        <legend class="nomina-turno-modal__legend">Vigencia y bases salariales</legend>
+                                        <div class="nomina-page__grid">
+                                            <div class="form-field nomina-page__col-3">
+                                                <label class="form-label" for="editar_vigente_desde">Vigente desde</label>
+                                                <input class="form-input" type="date" id="editar_vigente_desde" name="vigente_desde" x-model="form.vigente_desde" required>
+                                            </div>
+                                            <div class="form-field nomina-page__col-3">
+                                                <label class="form-label" for="editar_vigente_hasta">Vigente hasta (opcional)</label>
+                                                <input class="form-input" type="date" id="editar_vigente_hasta" name="vigente_hasta" x-model="form.vigente_hasta">
+                                            </div>
+                                            <div class="form-field nomina-page__col-3">
+                                                <label class="form-label" for="editar_smmlv">SMMLV</label>
+                                                <input class="form-input" type="number" min="0" step="1" id="editar_smmlv" name="smmlv" x-model="form.smmlv" required>
+                                            </div>
+                                            <div class="form-field nomina-page__col-3">
+                                                <label class="form-label" for="editar_auxilio_transporte">Auxilio de transporte</label>
+                                                <input class="form-input" type="number" min="0" step="1" id="editar_auxilio_transporte" name="auxilio_transporte" x-model="form.auxilio_transporte" required>
+                                            </div>
+                                        </div>
+                                    </fieldset>
+
+                                    <fieldset class="nomina-turno-modal__fieldset">
+                                        <legend class="nomina-turno-modal__legend">Jornada y horas base</legend>
+                                        <div class="nomina-page__grid">
+                                            @foreach ($camposHoras as $campo => $etiqueta)
+                                                <div class="form-field nomina-page__col-3">
+                                                    <label class="form-label" for="editar_{{ $campo }}">{{ $etiqueta }}</label>
+                                                    <input class="form-input" type="number" min="0" step="1" id="editar_{{ $campo }}" name="{{ $campo }}" x-model="form.{{ $campo }}" required>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    </fieldset>
+
+                                    <fieldset class="nomina-turno-modal__fieldset">
+                                        <legend class="nomina-turno-modal__legend">Recargos, seguridad social e IBC</legend>
+                                        <div class="nomina-page__grid">
+                                            @foreach ($porcentajes as $campo => $etiqueta)
+                                                <div class="form-field nomina-page__col-3">
+                                                    <label class="form-label" for="editar_{{ $campo }}">{{ $etiqueta }}</label>
+                                                    <input class="form-input" type="number" min="0" step="0.01" id="editar_{{ $campo }}" name="{{ $campo }}" x-model="form.{{ $campo }}" required>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    </fieldset>
+
+                                    <fieldset class="nomina-turno-modal__fieldset">
+                                        <legend class="nomina-turno-modal__legend">Notas y TVF</legend>
+                                        <div class="nomina-page__grid">
+                                            <div class="form-field nomina-page__col-4 nomina-page__field--end">
+                                                <label class="nomina-page__check">
+                                                    <input type="checkbox" name="tvf_constitutivo_salario" value="1" x-model="form.tvf_constitutivo_salario">
+                                                    TVF constituye salario
+                                                </label>
+                                            </div>
+                                            <div class="form-field nomina-page__col-8">
+                                                <label class="form-label" for="editar_notas">Notas</label>
+                                                <input class="form-input" id="editar_notas" name="notas" maxlength="2000" x-model="form.notas">
+                                            </div>
+                                        </div>
+                                    </fieldset>
+                                </div>
+
+                                <div class="ficha-empleados-masivos-modal__footer nomina-turno-modal__footer">
+                                    <button type="button" class="btn btn--secondary btn--sm" x-on:click="cerrarEdicion()">
+                                        Cancelar
+                                    </button>
+                                    <button type="submit" class="btn btn--primary btn--sm">
+                                        Guardar cambios
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </x-modal>
                 @endif
             </div>
 

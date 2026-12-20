@@ -26,14 +26,17 @@ use App\Support\Nomina\Horas;
  * categoría antes de valorar.
  *
  * Reglas implementadas:
- *  - La base semanal se reparte cronológicamente entre los bloques A+B (Q1) o
- *    C+D (Q2). Lo que excede el objetivo es hora extra.
+ *  - Cada bloque tiene su propio presupuesto de base: A (semana 1) y B
+ *    (semana 2) en Q1, C y D en Q2. La base se llena cronológicamente dentro
+ *    del bloque y lo que excede su presupuesto es hora extra. Una semana no
+ *    hereda horas de la otra.
  *  - Los días 15, 30 y 31 son bloques sueltos con su propia base diaria.
  *  - Un turno que cruza medianoche pertenece al bloque de su fecha de inicio,
  *    pero cada minuto clasifica festivo y nocturno con su fecha y hora reales.
  *  - Festivo = domingo o fecha registrada en `nomina_festivos`.
  *  - Una novedad con `afecta_base_horas` excluye su día del cómputo y libera
- *    su parte de la base para que no se convierta en hora extra.
+ *    su parte de la base del bloque al que pertenece, para que ese tiempo no
+ *    se convierta en hora extra.
  */
 final class CalculadoraNomina
 {
@@ -84,19 +87,9 @@ final class CalculadoraNomina
             ];
         }
 
-        $objetivoPar = $this->objetivoAjusteMinutos();
+        $presupuestos = $this->presupuestosPorBloque($efectosNovedad);
 
-        foreach ($efectosNovedad['base'] as $fecha => $minutos) {
-            $bloque = $this->calendario->bloqueDeFecha($fecha);
-
-            if ($bloque instanceof BloqueCalendario && $bloque->esSemana) {
-                $objetivoPar -= $minutos;
-            }
-        }
-
-        $objetivoPar = max(0, $objetivoPar);
-
-        $this->procesarBloques($buckets, $turnosPorFecha, $objetivoPar, $efectosNovedad);
+        $this->procesarBloques($buckets, $turnosPorFecha, $presupuestos, $efectosNovedad);
 
         $dias = [];
         $sumatoria = new ResumenCategorias($this->modo);
@@ -109,7 +102,11 @@ final class CalculadoraNomina
                 fecha: $fecha,
                 esDomingo: $this->calendario->esDomingo($fecha),
                 esFestivo: $this->calendario->esFestivo($fecha, $this->festivos),
-                esDescanso: ($this->calendario->esFestivo($fecha, $this->festivos) && $bucket['base'] === 0 && $this->sinExtras($bucket)),
+                // Descanso: el día no tiene turnos registrados ni novedad. Antes
+                // exigía ser festivo, así que los días Z entre semana nunca se
+                // marcaban en la grilla.
+                esDescanso: ! isset($efectosNovedad['excluidas'][$fecha]) && $novedades === []
+                    && ($turnosPorFecha[$fecha] ?? []) === [],
                 tieneNovedad: $novedades !== [],
                 turnos: array_map(
                     static fn (TurnoNomina $turno): string => $turno->entrada.'-'.$turno->salida,
@@ -207,23 +204,52 @@ final class CalculadoraNomina
     }
 
     /**
-     * @param  array<string, array{base:int, cats:array<string,int>, segments:list<SegmentoDia>}>  $buckets
-     * @param  array<string, list<TurnoNomina>>  $turnosPorFecha
+     * Presupuesto de base de cada bloque, en minutos.
+     *
+     * Cada semana usa su propia `horas_base_semana_N` y los días sueltos su
+     * `horas_base_dia_suelto`. Las novedades que afectan la base descuentan
+     * del bloque al que pertenece la fecha, no de una bolsa compartida.
+     *
      * @param  array{base:array<string,int>, excluidas:array<string,true>, diasAuxilio:int, diasSalario:int}  $efectosNovedad
+     * @return array<string, int>
      */
-    private function procesarBloques(array &$buckets, array $turnosPorFecha, int $objetivoPar, array $efectosNovedad): void
+    private function presupuestosPorBloque(array $efectosNovedad): array
     {
-        $remaining = $objetivoPar;
+        $presupuestos = [];
 
         foreach ($this->calendario->bloques() as $bloque) {
-            if ($bloque->esSemana) {
-                $this->procesarBloque($buckets, $bloque, $turnosPorFecha, $remaining, $efectosNovedad);
+            $parametros = $this->parametrosPara($bloque->primerDia());
 
+            $presupuestos[$bloque->codigo] = $bloque->esSemana
+                ? $parametros->horasBaseSemana((int) $bloque->numeroSemana) * 60
+                : $parametros->horasBaseDiaSuelto * 60;
+        }
+
+        foreach ($efectosNovedad['base'] as $fecha => $minutos) {
+            $bloque = $this->calendario->bloqueDeFecha($fecha);
+
+            if (! $bloque instanceof BloqueCalendario) {
                 continue;
             }
 
-            $remainingDia = $this->parametrosPara($bloque->primerDia())->horasBaseDiaSuelto * 60;
-            $this->procesarBloque($buckets, $bloque, $turnosPorFecha, $remainingDia, $efectosNovedad);
+            $presupuestos[$bloque->codigo] = max(0, ($presupuestos[$bloque->codigo] ?? 0) - $minutos);
+        }
+
+        return $presupuestos;
+    }
+
+    /**
+     * @param  array<string, array{base:int, cats:array<string,int>, segments:list<SegmentoDia>}>  $buckets
+     * @param  array<string, list<TurnoNomina>>  $turnosPorFecha
+     * @param  array<string, int>  $presupuestos  Presupuesto de base por código de bloque
+     * @param  array{base:array<string,int>, excluidas:array<string,true>, diasAuxilio:int, diasSalario:int}  $efectosNovedad
+     */
+    private function procesarBloques(array &$buckets, array $turnosPorFecha, array $presupuestos, array $efectosNovedad): void
+    {
+        foreach ($this->calendario->bloques() as $bloque) {
+            $remaining = $presupuestos[$bloque->codigo] ?? 0;
+
+            $this->procesarBloque($buckets, $bloque, $turnosPorFecha, $remaining, $efectosNovedad);
         }
     }
 
@@ -383,25 +409,6 @@ final class CalculadoraNomina
     }
 
     /**
-     * Objetivo del ajuste de base en minutos (A+B o C+D).
-     */
-    private function objetivoAjusteMinutos(): int
-    {
-        if ($this->modo->esCompatible()) {
-            return 88 * 60;
-        }
-
-        $minutos = 0;
-
-        foreach ($this->calendario->bloquesSemana() as $bloque) {
-            $parametros = $this->parametrosPara($bloque->primerDia());
-            $minutos += $parametros->horasBaseSemana((int) $bloque->numeroSemana) * 60;
-        }
-
-        return $minutos;
-    }
-
-    /**
      * @param  list<TurnoNomina>  $turnos
      * @return array<string, list<TurnoNomina>>
      */
@@ -530,20 +537,6 @@ final class CalculadoraNomina
         }
 
         return $minutos;
-    }
-
-    /**
-     * @param  array{base:int, cats:array<string,int>, segments:list<SegmentoDia>}  $bucket
-     */
-    private function sinExtras(array $bucket): bool
-    {
-        foreach ([CategoriaHora::Hed, CategoriaHora::Hen, CategoriaHora::Hefd, CategoriaHora::Hefn] as $categoria) {
-            if (($bucket['cats'][$categoria->value] ?? 0) > 0) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /**

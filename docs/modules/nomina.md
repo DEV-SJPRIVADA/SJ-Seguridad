@@ -105,10 +105,11 @@ Entrada estática en `config/access.navigation` con el grupo **Nómina** y seis 
 
 ### Calendario y base
 
-- Q1 agrupa los bloques **A** (días 1–8) y **B** (días 9–15); Q2 agrupa **C** (16–23) y **D** (24–30). El día 15, 30 y 31 tienen base propia cuando existen.
+- Q1 agrupa los bloques **A** (días 1–7) y **B** (días 8–14); Q2 agrupa **C** (16–22) y **D** (23–29). El día 15, 30 y 31 son bloques sueltos con base propia cuando existen.
 - Las bases semanales salen de `horas_base_semana_1..4` y `horas_base_dia_suelto`.
+- **Cada bloque liquida su propio presupuesto de base.** La semana 1 usa `horas_base_semana_1` y la semana 2 `horas_base_semana_2`; la base se llena cronológicamente dentro del bloque y lo que excede su presupuesto es hora extra. Una semana **no** arrastra horas ni sobrantes a la siguiente (`CalculadoraNomina::presupuestosPorBloque()`).
 - Un turno que cruza medianoche pertenece al bloque de su fecha de inicio, pero cada minuto se clasifica con su fecha calendario real (festivo/domingo correcto).
-- Los descansos y festivos se detectan con `CalendarioQuincena` y `nomina_festivos`.
+- Los descansos y festivos se detectan con `CalendarioQuincena` y `nomina_festivos`. Un día se marca como **descanso** cuando no tiene turnos registrados ni novedad; no se exige que sea festivo.
 
 ### Clasificación
 
@@ -116,13 +117,13 @@ Cada minuto se clasifica en: `RN` (recargo nocturno), `RFD` (recargo festivo diu
 
 ### Valoración
 
-- `valor_hora = salario / divisor_horas` (220 por defecto).
+- `valor_hora = salario / divisor_horas` (210 con la jornada de 42 h vigente desde diciembre de 2026; 220 antes).
 - Recargos: se pagan **solo el porcentaje adicional** (la base ya está en el salario).
 - Extras: se pagan **completas** con su porcentaje.
 - `salario_quincena = salario * dias_base_quincena / divisor_dias` (15/30); los días con novedad que **afecta salario** reducen `dias_base_quincena` antes de dividir.
 - Auxilio de transporte: `auxilio * (dias_base_quincena - dias_novedad) / divisor_dias`; solo si `salario <= 2 * SMMLV`.
 - `T-DEV = salario_quincena + recargos + extras + TVF constitutivo`.
-- `IBC = salario_quincena + recargos + extras` (sin TVF), acotado entre piso y tope proporcionales a la quincena; salud y pensión se calculan sobre el IBC.
+- `IBC = salario_quincena + recargos + extras` (sin TVF), acotado entre piso y tope proporcionales a la quincena; salud y pensión se calculan sobre el IBC. `ibc_piso_smmlv` e `ibc_tope_smmlv` son **múltiplos del SMMLV** (1 y 25), no porcentajes: `piso = SMMLV * ibc_piso_smmlv * dias_base_quincena / divisor_dias`.
 - Deducciones fijas: en modo exacto aplican en las dos quincenas; en modo compatible solo en Q1 (igual que el Excel).
 - `neto = T-DEV + TVF no constitutivo + auxilio - salud - pensión - deducciones fijas`.
 
@@ -145,10 +146,10 @@ Cada tipo de novedad (`nomina_tipos_novedad`) trae tres banderas y la novedad gu
 | Bandera | Efecto |
 | --- | --- |
 | `descuenta_auxilio` | El día entra en `diasNovedad` y reduce el auxilio de transporte. |
-| `afecta_base_horas` | El día se marca como **excluido**: sus turnos no se procesan (`minutosTrabajados = 0`, sin recargos ni extras) y su parte de la base se resta del objetivo semanal, para que ese tiempo no se convierta en hora extra. |
+| `afecta_base_horas` | El día se marca como **excluido**: sus turnos no se procesan (`minutosTrabajados = 0`, sin recargos ni extras) y su parte de la base se resta del presupuesto del **bloque al que pertenece la fecha**, para que ese tiempo no se convierta en hora extra ni afecte a la otra semana. |
 | `afecta_salario` | El día entra en `diasNovedadSalario` y reduce `dias_base_quincena` del `salario_quincena`. |
 
-La base diaria que libera una novedad de `afecta_base_horas` se calcula con `baseDiariaMinutos()`: `horas_base_semana` repartidas entre los días del bloque en semanas, y `horas_base_dia_suelto` en los días 15, 30 y 31.
+La base diaria que libera una novedad de `afecta_base_horas` se calcula con `baseDiariaMinutos()`: `horas_base_semana` repartidas entre los días del bloque en semanas, y `horas_base_dia_suelto` en los días 15, 30 y 31. El descuento se aplica al presupuesto de ese bloque en `presupuestosPorBloque()`.
 
 Los tipos se administran en **Parámetros → Tipos de novedad** con el permiso `nomina.parametros.edit`. La tabla permite editar `codigo`, `nombre`, las tres banderas, `activo` y `orden` en línea (`PUT nomina/parametros/tipos/{tipo}`) y crear tipos nuevos (`POST nomina/parametros/tipos`). Código y nombre se guardan en mayúsculas; el código solo admite letras, números y guion bajo y es único. Cada mutación se audita como `nomina_parametros / tipo_crear` o `tipo_actualizar` con el antes/después de las banderas.
 
@@ -166,7 +167,7 @@ La grilla pinta cada novedad como chip ámbar (`nomina-turnos-page__novedad`) en
 ### Modos
 
 - **Exacto:** minutos enteros y bcmath escala 12; redondeo final a peso (half-up).
-- **Compatible:** convierte a décimas de hora con redondeo half-even antes de valorar, replicando el Excel. Sirve para conciliar contra el archivo original.
+- **Compatible:** convierte a décimas de hora con redondeo half-even antes de valorar, replicando el Excel. Sirve para conciliar contra el archivo original. Usa los mismos presupuestos por bloque que el modo exacto; no fija 88 h.
 
 ### TVF
 
@@ -185,6 +186,18 @@ Se captura por quincena. Si `tvf_constitutivo_salario` está activo entra al T-D
 ## Listado server-side
 
 `NominaDatatableService` responde el histórico con búsqueda por empleado/cédula/área, filtros por empleado, año y mes, y orden por columna. La vista usa DataTables `serverSide: true`. Cada fila trae en `acciones` un botón `js-nomina-liquidacion-detalle` con `data-detalle-url`; el clic se atiende por delegación (`$table.on('click', …)`) porque DataTables inyecta el HTML de la fila.
+
+La celda **Acciones** se arma en `NominaDatatableService::acciones()`: el detalle siempre, y el botón de eliminar solo con `nomina.calcular` (`nomina.validar`). Los dos botones van dentro de `.nomina-page__row-actions` (flex) y el de borrar es un formulario `DELETE` con el modal corporativo `.js-confirm-delete` (mismo patrón de Novedades y Turnos).
+
+### Eliminar una liquidación del histórico (`DELETE nomina/liquidaciones/{liquidacion}`)
+
+`LiquidacionNominaController@destroy` corrige una validación mal guardada; el cálculo se puede volver a generar desde la calculadora.
+
+- **Permiso:** `nomina.validar` (gate `nomina.calcular`); sin él responde **403**.
+- **Aislamiento:** reutiliza `autorizado()`, así que una liquidación de otra área responde **404** y no se elimina.
+- **Alcance:** aplica a cualquier `tipo_uso` (validación u oficial); no hay borrado masivo ni por filtro.
+- **Auditoría:** registra `nomina / nomina_liquidaciones / eliminar` con `liquidacion_id`, empleado, cédula, periodo, quincena, `tipo_uso`, `area_key`, programación y neto, porque el `detalle_json` deja de existir.
+- **Retorno:** `redirect()->back()` con mensaje de confirmación, conservando los filtros del histórico.
 
 ### Detalle de una liquidación (`GET nomina/liquidaciones/{liquidacion}`)
 
@@ -214,10 +227,31 @@ Las cinco pantallas de trabajo —**Calculadora**, **Empleados**, **Parámetros*
 - **Chrome:** cabecera con título, texto guía y acciones; filtros dentro de `<details class="req-manage-filters__panel">`; toolbar con icon-buttons canónicos (`req-manage-filters__icon-btn` en chrome y filtros, `cursos-catalogo-page__icon-btn` en acciones de fila); tablas `.data-table` dentro de `.data-table-wrap`.
 - **Controles:** todos los selectores usan `<x-searchable-select>` (sin `<select>` nativo ni Select2); las fechas de tabla usan `<x-date-table>` (`d/m/y`); la exportación usa `<x-export-excel>`.
 - **Calculadora:** formulario en **dos tarjetas lado a lado** («Empleado y periodo» a la izquierda, «Validación y conceptos adicionales» a la derecha con `grid-template-columns: 1.45fr 1fr`, apiladas por debajo de 1280 px), cuatro tarjetas KPI del resultado (neto del mes, T-DEV, recargos + extras, deducciones) y una tarjeta por quincena con los grupos **Devengos** y **Deducciones y bases**, más un desplegable con el detalle por día (festivo/descanso marcados con badge).
-- **Empleados:** filtro local por texto y estado (sin recargar la página) con contador de visibles; tabla con badges Activo/Inactivo y acción de fila para activar o inactivar; el formulario de registro se abre con el botón `+` de la barra (arranca abierto si no hay empleados o si hay errores de validación).
-- **Parámetros:** pestañas Alpine (Vigencias / Festivos / Tipos de novedad) con contadores; las vigencias muestran KPIs del parámetro actual; la tabla de tipos conserva la edición en línea con `form="tipo-novedad-{id}"` y el botón de guardar por fila, patrón que valida `TiposNovedadConfigTest`.
-- **Histórico:** filtros plegables con empleado y mes por buscador y año numérico, resumen del periodo activo, DataTable server-side intacto (`data-dt-url`) y exportación en la barra de herramientas.
+- **Empleados:** filtro local por texto y estado (sin recargar la página) con contador de visibles; tabla con badges Activo/Inactivo y acciones de fila para editar, activar/inactivar y eliminar; el formulario de registro se abre con el botón `+` de la barra (arranca abierto si no hay empleados o si hay errores de validación del alta).
+- **Parámetros:** pestañas Alpine (Vigencias / Festivos / Tipos de novedad) con contadores; las vigencias muestran KPIs del parámetro actual y una columna **Acciones** con editar y eliminar por fila; la tabla de tipos conserva la edición en línea con `form="tipo-novedad-{id}"` y el botón de guardar por fila, patrón que valida `TiposNovedadConfigTest`.
+- **Histórico:** filtros plegables con empleado y mes por buscador y año numérico, resumen del periodo activo, DataTable server-side intacto (`data-dt-url`) y exportación en la barra de herramientas. Con `nomina.validar` cada fila trae también el botón de papelera para eliminar esa quincena del histórico.
 - **Novedades:** listado de solo consulta (sin formulario de alta) con filtros plegables de empleado, tipo de novedad y rango `desde`/`hasta` (por defecto el mes en curso), contador del filtro alimentado por `recordsFiltered`, DataTable server-side y pills de efectos (`nomina-novedades-page__efecto--salario` / `--horas`). Su capa de estilos es `resources/css/modules/nomina/128-nomina-novedades.css` (capa 128).
+
+## Edición y eliminación de vigencias de parámetros
+
+La pestaña **Vigencias** permite corregir una fila mal registrada o borrarla. El alta sigue igual: una nueva vigencia cierra la anterior el día previo.
+
+- **Editar** (`PUT nomina/parametros/{parametro}`): abre un modal compartido (`nomina-parametro-editar`) con todos los campos de la vigencia. El botón de lápiz de la fila carga la copia enviada desde Blade en el componente Alpine `nominaParametros` (`resources/js/components/nomina-parametros.js`), que arma la URL del `PUT` con el id elegido. `UpdateParametroNominaRequest` hereda las reglas de `StoreParametroNominaRequest`; la validación de fecha duplicada se hace con `whereDate` e ignora la propia fila, porque en SQLite la columna `date` se guarda como texto con hora.
+- **Eliminar** (`DELETE nomina/parametros/{parametro}`): usa el modal corporativo `.js-confirm-delete` con título y mensaje propios. Borra la fila y deja auditoría `nomina_parametros / eliminar` con la fecha y los valores principales.
+- **Histórico intacto:** `nomina_liquidaciones.parametros_snapshot` guarda la copia de los parámetros usados en cada cálculo, de modo que editar o eliminar una vigencia no altera liquidaciones ya guardadas.
+- **Errores de validación:** el formulario envía `formulario=editar` y `parametro_id`; `ParametroNominaController::index()` reconstruye la edición con `edicionDesdeOld()` y la vista reabre el modal con lo digitado.
+- **Permisos:** ambas acciones exigen `nomina.parametros.edit` (gate `nomina.parametros`). Sin él la columna **Acciones** no se renderiza.
+
+## Edición y eliminación de empleados del catálogo
+
+Además del alta (`POST nomina/empleados`) y del cambio de estado (`POST nomina/empleados/{empleado}/estado`), el catálogo admite corregir y borrar registros.
+
+- **Editar** (`PUT nomina/empleados/{empleado}` → `EmpleadoNominaController@update`): el lápiz de la fila abre el modal `nomina-empleado-editar` y carga los datos de la fila desde atributos `data-empleado-*` (la vista no renderiza un formulario por empleado). `UpdateEmpleadoNominaRequest` valida nombre, notas, área, salario, deducción fija y fecha de vigencia; **la cédula no se edita** porque identifica a la persona en toda la empresa. Los textos se guardan en mayúsculas (`UppercasesValidatedText`) y el área solo la puede mover un administrador (`NominaVisibility::sinRestriccion()`).
+- **Salario con historial:** `guardarSalario()` compara contra la vigencia más reciente. Si salario/deducción no cambian, la vigencia queda intacta (editar el nombre no mueve fechas). Si cambian y la fecha es **posterior** al inicio actual, cierra la vigencia anterior con `vigente_hasta = fecha - 1 día` y crea una nueva, de modo que los periodos ya liquidados conservan su salario. Si cambian con la misma fecha o una anterior, corrige la vigencia en el mismo registro (es un ajuste del tramo).
+- **Eliminar** (`DELETE nomina/empleados/{empleado}` → `EmpleadoNominaController@destroy`): usa el modal corporativo `.js-confirm-delete`. Se **rechaza con `session('error')`** cuando el empleado tiene liquidaciones (`nomina_liquidaciones.empleado_id` es `restrictOnDelete`); en ese caso la fila muestra la papelera deshabilitada y el mensaje sugiere inactivarlo. Sin histórico, el borrado arrastra salarios, turnos, novedades, TVF y programación por `cascadeOnDelete`.
+- **Alcance:** ambas acciones respetan el área (`NominaVisibility::puedeOperarEmpleado()`; 403 si el empleado es de otra área) y exigen `nomina.parametros.edit`.
+- **Errores de validación:** el formulario envía `empleado_edit_id`; la vista reabre el modal con lo digitado y deja cerrado el panel de alta.
+- **Auditoría:** `nomina_empleados / editar` (antes/después, salario, `nueva_vigencia`) y `nomina_empleados / eliminar` (conteos de registros dependientes y datos del empleado, porque ya no se podrá consultar).
 
 ## Programación mensual de turnos (grilla)
 
@@ -307,6 +341,9 @@ El ciclo se repite sobre **todos los días calendario**, incluidos domingos y fe
 
 | Ruta | Método | Permiso |
 | --- | --- | --- |
+| `nomina/parametros` | POST | `nomina.parametros.edit` |
+| `nomina/parametros/{parametro}` | PUT | `nomina.parametros.edit` |
+| `nomina/parametros/{parametro}` | DELETE | `nomina.parametros.edit` |
 | `nomina/series` | POST | `nomina.parametros.edit` |
 | `nomina/series/{serie}` | PUT | `nomina.parametros.edit` |
 | `nomina/series/{serie}` | DELETE | `nomina.parametros.edit` |
@@ -327,8 +364,8 @@ Front: la lógica Alpine vive en `resources/js/components/nomina-series-turnos.j
 | `nomina_turnos` | `guardar`, `eliminar`, `vaciar_dia`, `eliminar_seleccion`, `importar`, `programar`, `quitar_empleado`, `aplicar_serie` |
 | `nomina_programaciones` | `crear`, `actualizar`, `eliminar` |
 | `nomina_novedades` | `crear`, `eliminar` |
-| `nomina_empleados` | `crear`, `activar`, `inactivar` |
-| `nomina_parametros` | `crear`, `festivo_crear`, `festivo_eliminar`, `tipo_crear`, `tipo_actualizar`, `serie_crear`, `serie_actualizar`, `serie_eliminar` |
+| `nomina_empleados` | `crear`, `editar`, `activar`, `inactivar`, `eliminar` |
+| `nomina_parametros` | `crear`, `actualizar`, `eliminar`, `festivo_crear`, `festivo_eliminar`, `tipo_crear`, `tipo_actualizar`, `serie_crear`, `serie_actualizar`, `serie_eliminar` |
 
 El módulo está registrado en `config/audit.php` con `area = null` porque es transversal.
 
@@ -344,7 +381,7 @@ Los cuatro se ejecutan desde `DatabaseSeeder`.
 ## Pruebas
 
 - `tests/Unit/Nomina`: motor puro (`CalculadoraNominaTest`, incluye efectos de novedad en base/salario y exclusión del TVF del IBC), validaciones (`ValidadorTurnosTest`) y aritmética (`DecimalNominaTest`).
-- `tests/Feature/Nomina`: acceso por permisos, cálculo y guardado de dos quincenas, turno de año nuevo (RN/RFD/RFN), importación CSV, plantilla, DataTable, export, grilla mensual de turnos con borrado múltiple (`TurnosGridTest`), series de turnos (`SeriesTurnosTest`: CRUD, validación, previsualización y aplicación mes/año), copia de banderas de novedad (`NovedadAfectaFlagsTest`), configuración de tipos de novedad (`TiposNovedadConfigTest`), listado de novedades y su captura desde Turnos (`NovedadesListadoTest`) y aislamiento por área (`NominaAislamientoTest`: visibilidad, escritura cruzada, conflicto de liquidación, usuario sin área y bypass de administrador).
+- `tests/Feature/Nomina`: acceso por permisos, cálculo y guardado de dos quincenas, turno de año nuevo (RN/RFD/RFN), importación CSV, plantilla, DataTable, export, grilla mensual de turnos con borrado múltiple (`TurnosGridTest`), series de turnos (`SeriesTurnosTest`: CRUD, validación, previsualización y aplicación mes/año), copia de banderas de novedad (`NovedadAfectaFlagsTest`), configuración de tipos de novedad (`TiposNovedadConfigTest`), listado de novedades y su captura desde Turnos (`NovedadesListadoTest`) y aislamiento por área (`NominaAislamientoTest`: visibilidad, escritura cruzada, conflicto de liquidación, usuario sin área y bypass de administrador). La edición y el borrado del catálogo los cubre `EmpleadoNominaEdicionTest` (vigencia salarial nueva, corrección sin duplicar, bloqueo con histórico, alcance por área y auditoría).
 
 ## Decisiones abiertas
 
@@ -375,3 +412,6 @@ Los cuatro se ejecutan desde `DatabaseSeeder`.
 | 2026-12-15 | Histórico con **detalle de liquidación**: `GET nomina/liquidaciones/{liquidacion}` devuelve los metadatos y el cuerpo de la quincena renderizado con `calculadora.partials.quincena-cuerpo` (misma plantilla que la calculadora, vía `QuincenaDetallePresenter`); `GET .../{liquidacion}/exportar` reutiliza `NominaLiquidacionesExport` acotado a una fila. El modal `nomina-liquidacion-detalle` (capa 129) muestra advertencias, devengos, deducciones y detalle por día, con aviso cuando el registro no tiene `detalle_json`. |
 | 2026-12-15 | **Export de la calculadora** (`GET nomina/calculadora/exportar`, `nomina.exportar`): `NominaCalculoExport` recalcula con los parámetros del formulario sin guardar en el histórico y genera las tres hojas del export general; acepta un empleado o una programación completa. Audita `exportar_calculo`. |
 | 2026-12-15 | Rediseño del formulario de la Calculadora: las tarjetas «Empleado y periodo» y «Validación y conceptos adicionales» pasan a dos columnas (`.nomina-page__form-layout`, proporción 1.45/1, apiladas bajo 1280 px) y los campos se redistribuyen (Liquidar 5/12, Empleado o Programación 7/12, TVF 6/12, check a todo el ancho) para reducir el alto y el ancho desperdiciado. Ambas tarjetas se estiran al mismo alto de fila (`align-items: stretch`, contenedor flex interno) y la lateral reparte sus filas con `space-between` para alinear los bordes inferiores. Sin cambios de contrato ni de nombres de campo. |
+| 2026-12-17 | **Eliminar del histórico de liquidaciones**: `DELETE nomina/liquidaciones/{liquidacion}` (`nomina.validar`, gate `nomina.calcular`) con aislamiento por área (404 si es de otra), confirmación corporativa `.js-confirm-delete` en la columna Acciones y auditoría `nomina_liquidaciones / eliminar` con el resumen del registro. Aplica a validaciones y oficiales; sin borrado masivo. |
+| 2026-12-17 | **Editar y eliminar vigencias de parámetros**: `PUT`/`DELETE nomina/parametros/{parametro}` (`nomina.parametros.edit`) con columna Acciones (lápiz y papelera) en la pestaña Vigencias, modal compartido `nomina-parametro-editar` y componente Alpine `nominaParametros`. La unicidad de `vigente_desde` pasa a validación con `whereDate` que ignora la propia fila (SQLite guarda `date` como texto con hora). Auditoría `nomina_parametros / actualizar` y `/ eliminar`. Las liquidaciones guardadas conservan su `parametros_snapshot`. |
+| 2026-12-17 | **Editar y eliminar empleados del catálogo**: `PUT`/`DELETE nomina/empleados/{empleado}` (`nomina.parametros.edit`) con acciones de fila lápiz/papelera. La edición no toca la cédula y, si el salario o la deducción cambian con una fecha posterior, cierra la vigencia anterior (`vigente_hasta` = día previo) y crea una nueva (`guardarSalario()`); sin cambio de valores la vigencia queda intacta. El borrado se rechaza con `session('error')` cuando hay liquidaciones (FK `restrictOnDelete`) y la papelera se muestra deshabilitada; sin histórico, turnos, novedades, TVF, programación y salarios se van en cascada. `UpdateEmpleadoNominaRequest` aplica `UppercasesValidatedText` y el área solo la mueve un administrador. Auditoría `nomina_empleados / editar` y `/ eliminar`. Pruebas: `EmpleadoNominaEdicionTest`. |

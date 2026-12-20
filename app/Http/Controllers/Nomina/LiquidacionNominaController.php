@@ -6,11 +6,13 @@ use App\Exports\NominaLiquidacionesExport;
 use App\Http\Controllers\Controller;
 use App\Models\Nomina\Empleado;
 use App\Models\Nomina\Liquidacion;
+use App\Services\Nomina\NominaAuditService;
 use App\Services\Nomina\NominaDatatableService;
 use App\Services\Nomina\NominaVisibility;
 use App\Support\Nomina\QuincenaDetallePresenter;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -44,6 +46,8 @@ class LiquidacionNominaController extends Controller
                 'programacion' => trim((string) $request->string('programacion')),
             ],
             'puedeExportar' => $request->user()?->can('nomina.exportar') ?? false,
+            // Eliminar del histórico corrige validaciones: misma regla que capturar.
+            'puedeEliminar' => $request->user()?->can('nomina.calcular') ?? false,
             // Sin área asignada el histórico llega vacío y la vista lo explica.
             'sinArea' => ! $visibilidad->tieneAlcance(),
         ]);
@@ -55,7 +59,52 @@ class LiquidacionNominaController extends Controller
             $request,
             $this->filtros($request),
             NominaVisibility::forUser($request->user()),
+            $request->user()?->can('nomina.calcular') ?? false,
         );
+    }
+
+    /**
+     * Elimina una quincena del histórico.
+     *
+     * Sirve para corregir una validación mal guardada; el cálculo se puede
+     * volver a generar desde la calculadora. Respeta el aislamiento por área
+     * (404 si es de otra área) y deja rastro en la auditoría con el resumen
+     * del registro eliminado, porque el detalle ya no podrá consultarse.
+     */
+    public function destroy(Request $request, Liquidacion $liquidacion, NominaAuditService $audit): RedirectResponse
+    {
+        abort_unless($request->user()?->can('nomina.calcular'), 403);
+
+        $liquidacion = $this->autorizado($request, $liquidacion)->load('empleado:id,cedula,nombre');
+
+        $resumen = [
+            'liquidacion_id' => $liquidacion->id,
+            'empleado_id' => (int) $liquidacion->empleado_id,
+            'empleado' => (string) ($liquidacion->empleado?->nombre ?? ''),
+            'cedula' => (string) ($liquidacion->empleado?->cedula ?? ''),
+            'anio' => (int) $liquidacion->anio,
+            'mes' => (int) $liquidacion->mes,
+            'quincena' => (int) $liquidacion->quincena,
+            'tipo_uso' => (string) $liquidacion->tipo_uso,
+            'area_key' => (string) ($liquidacion->area_key ?? ''),
+            'programacion' => (string) ($liquidacion->programacion_nombre ?? ''),
+            'neto' => (int) $liquidacion->neto,
+        ];
+
+        $liquidacion->delete();
+
+        $audit->registro('liquidaciones', 'eliminar', $resumen, $request->user()?->id);
+
+        // Se vuelve al histórico conservando los filtros del referer.
+        return redirect()
+            ->back(fallback: route('nomina.liquidaciones.index'))
+            ->with('success', sprintf(
+                'Liquidación de %s · %04d-%02d · Q%d eliminada.',
+                $resumen['empleado'] !== '' ? $resumen['empleado'] : 'empleado',
+                $resumen['anio'],
+                $resumen['mes'],
+                $resumen['quincena'],
+            ));
     }
 
     /**

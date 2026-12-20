@@ -39,6 +39,18 @@ Route::middleware(['auth', 'active', 'password.changed'])
             ->middleware('can:nomina.parametros')
             ->name('empleados.toggle');
 
+        // Editar nombre, notas, área y salario (con nueva vigencia si cambia).
+        Route::put('/empleados/{empleado}', [EmpleadoNominaController::class, 'update'])
+            ->middleware('can:nomina.parametros')
+            ->whereNumber('empleado')
+            ->name('empleados.update');
+
+        // Borrar solo sin histórico; con liquidaciones se sugiere inactivar.
+        Route::delete('/empleados/{empleado}', [EmpleadoNominaController::class, 'destroy'])
+            ->middleware('can:nomina.parametros')
+            ->whereNumber('empleado')
+            ->name('empleados.destroy');
+
         Route::get('/turnos', [TurnoNominaController::class, 'index'])
             ->middleware('can:nomina.access')
             ->name('turnos.index');
@@ -155,6 +167,18 @@ Route::middleware(['auth', 'active', 'password.changed'])
             ->middleware('can:nomina.parametros')
             ->name('parametros.tipos.update');
 
+        // Corrección de una vigencia mal registrada (fecha o valores).
+        Route::put('/parametros/{parametro}', [ParametroNominaController::class, 'update'])
+            ->middleware('can:nomina.parametros')
+            ->whereNumber('parametro')
+            ->name('parametros.update');
+
+        // Eliminar una vigencia registrada por error; el histórico conserva su snapshot.
+        Route::delete('/parametros/{parametro}', [ParametroNominaController::class, 'destroy'])
+            ->middleware('can:nomina.parametros')
+            ->whereNumber('parametro')
+            ->name('parametros.destroy');
+
         Route::get('/liquidaciones', [LiquidacionNominaController::class, 'index'])
             ->middleware('can:nomina.access')
             ->name('liquidaciones.index');
@@ -177,4 +201,10 @@ Route::middleware(['auth', 'active', 'password.changed'])
             ->middleware('can:nomina.exportar')
             ->whereNumber('liquidacion')
             ->name('liquidaciones.export-one');
+
+        // Eliminar una quincena del histórico: corrige validaciones mal guardadas.
+        Route::delete('/liquidaciones/{liquidacion}', [LiquidacionNominaController::class, 'destroy'])
+            ->middleware('can:nomina.calcular')
+            ->whereNumber('liquidacion')
+            ->name('liquidaciones.destroy');
     });

@@ -38,30 +38,6 @@ enum CategoriaHora: string
     }
 
     /**
-     * Categoría de recargo a la que se convierte una hora extra al completar
-     * la base semanal (ajuste de horas).
-     */
-    public function recargoAlConvertirBase(): ?self
-    {
-        return match ($this) {
-            self::Hen => self::Rn,
-            self::Hefd => self::Rfd,
-            self::Hefn => self::Rfn,
-            default => null,
-        };
-    }
-
-    /**
-     * Orden estricto del ajuste de base: HED, HEN, HEFD, HEFN.
-     *
-     * @return list<self>
-     */
-    public static function ordenAjusteBase(): array
-    {
-        return [self::Hed, self::Hen, self::Hefd, self::Hefn];
-    }
-
-    /**
      * Categorías que se valoran en pesos.
      *
      * @return list<self>

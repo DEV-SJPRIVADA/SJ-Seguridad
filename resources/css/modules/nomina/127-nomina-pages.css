@@ -657,6 +657,14 @@
     white-space: nowrap;
 }
 
+/* Acciones de fila del histórico: ver detalle y eliminar en la misma celda. */
+.nomina-page__row-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+}
+
 .nomina-page__strong {
     font-weight: 700;
 }

@@ -5,7 +5,10 @@
     $salarioPromedio = $totalEmpleados > 0
         ? (int) round($empleados->avg(fn ($empleado) => (int) ($empleado->salarios->first()?->salario ?? 0)) ?? 0)
         : 0;
-    $panelNuevoAbierto = $empleados->isEmpty() || $errors->any();
+    // El panel de registro arranca abierto sin empleados o si falló el alta
+    // (no cuando el error viene de la edición, que reabre su propio modal).
+    $panelNuevoAbierto = $empleados->isEmpty()
+        || ($errors->any() && ! old('empleado_edit_id'));
 @endphp
 
 <x-app-layout>
@@ -13,6 +16,11 @@
         <div class="app-container">
             @if (session('success'))
                 <div class="alert alert--success" role="alert">{{ session('success') }}</div>
+            @endif
+
+            {{-- Rechazo de negocio: por ejemplo, eliminar un empleado con histórico. --}}
+            @if (session('error'))
+                <div class="alert alert--danger" role="alert">{{ session('error') }}</div>
             @endif
 
             @if ($errors->any())
@@ -172,21 +180,74 @@
                                             </td>
                                             @if ($puedeEditar)
                                                 <td class="nomina-page__cell-center">
-                                                    <form method="POST" action="{{ route('nomina.empleados.toggle', $empleado) }}" class="nomina-page__inline-form">
-                                                        @csrf
+                                                    <div class="nomina-page__row-actions">
+                                                        {{-- Editar: abre el modal con los datos de la fila. --}}
                                                         <button
-                                                            type="submit"
-                                                            class="cursos-catalogo-page__icon-btn {{ $empleado->activo ? 'cursos-catalogo-page__icon-btn--danger' : 'cursos-catalogo-page__icon-btn--success' }}"
-                                                            title="{{ $empleado->activo ? 'Inactivar empleado' : 'Activar empleado' }}"
-                                                            aria-label="{{ $empleado->activo ? 'Inactivar empleado' : 'Activar empleado' }}"
+                                                            type="button"
+                                                            class="cursos-catalogo-page__icon-btn js-nomina-empleado-editar"
+                                                            title="Editar empleado"
+                                                            aria-label="Editar empleado"
+                                                            data-empleado-id="{{ $empleado->id }}"
+                                                            data-empleado-cedula="{{ $empleado->cedula }}"
+                                                            data-empleado-nombre="{{ $empleado->nombre }}"
+                                                            data-empleado-area="{{ $empleado->area_key }}"
+                                                            data-empleado-notas="{{ $empleado->notas }}"
+                                                            data-empleado-salario="{{ (int) ($salario?->salario ?? 0) }}"
+                                                            data-empleado-deducciones="{{ (int) ($salario?->deducciones_fijas_quincena ?? 0) }}"
+                                                            data-empleado-vigente="{{ $salario?->vigente_desde?->toDateString() }}"
+                                                            data-empleado-update-url="{{ route('nomina.empleados.update', $empleado, absolute: false) }}"
                                                         >
-                                                            @if ($empleado->activo)
-                                                                <x-lucide-user-x width="16" height="16" aria-hidden="true" />
-                                                            @else
-                                                                <x-lucide-user-check width="16" height="16" aria-hidden="true" />
-                                                            @endif
+                                                            <x-lucide-pencil width="16" height="16" aria-hidden="true" />
                                                         </button>
-                                                    </form>
+
+                                                        <form method="POST" action="{{ route('nomina.empleados.toggle', $empleado) }}" class="nomina-page__inline-form">
+                                                            @csrf
+                                                            <button
+                                                                type="submit"
+                                                                class="cursos-catalogo-page__icon-btn {{ $empleado->activo ? 'cursos-catalogo-page__icon-btn--danger' : 'cursos-catalogo-page__icon-btn--success' }}"
+                                                                title="{{ $empleado->activo ? 'Inactivar empleado' : 'Activar empleado' }}"
+                                                                aria-label="{{ $empleado->activo ? 'Inactivar empleado' : 'Activar empleado' }}"
+                                                            >
+                                                                @if ($empleado->activo)
+                                                                    <x-lucide-user-x width="16" height="16" aria-hidden="true" />
+                                                                @else
+                                                                    <x-lucide-user-check width="16" height="16" aria-hidden="true" />
+                                                                @endif
+                                                            </button>
+                                                        </form>
+
+                                                        {{-- Eliminar: solo sin histórico; con liquidaciones el servidor lo rechaza. --}}
+                                                        @if ((int) $empleado->liquidaciones_count === 0)
+                                                            <form
+                                                                method="POST"
+                                                                action="{{ route('nomina.empleados.destroy', $empleado) }}"
+                                                                class="nomina-page__inline-form js-confirm-delete"
+                                                                data-confirm-title="Eliminar empleado"
+                                                                data-confirm-message="Se eliminarán el empleado {{ $empleado->nombre }}, sus turnos, novedades, TVF y vigencias de salario. Esta acción no se puede deshacer."
+                                                            >
+                                                                @csrf
+                                                                @method('DELETE')
+                                                                <button
+                                                                    type="submit"
+                                                                    class="cursos-catalogo-page__icon-btn cursos-catalogo-page__icon-btn--danger"
+                                                                    title="Eliminar empleado"
+                                                                    aria-label="Eliminar empleado"
+                                                                >
+                                                                    <x-lucide-trash-2 width="16" height="16" aria-hidden="true" />
+                                                                </button>
+                                                            </form>
+                                                        @else
+                                                            <button
+                                                                type="button"
+                                                                class="cursos-catalogo-page__icon-btn cursos-catalogo-page__icon-btn--disabled"
+                                                                title="No se puede eliminar: tiene liquidaciones en el histórico. Inactívelo en su lugar."
+                                                                aria-label="No se puede eliminar: tiene liquidaciones en el histórico. Inactívelo en su lugar."
+                                                                disabled
+                                                            >
+                                                                <x-lucide-trash-2 width="16" height="16" aria-hidden="true" />
+                                                            </button>
+                                                        @endif
+                                                    </div>
                                                 </td>
                                             @endif
                                         </tr>
@@ -277,7 +338,18 @@
                                 <div class="nomina-page__grid">
                                     <div class="form-field nomina-page__col-3">
                                         <label class="form-label" for="salario">Salario mensual</label>
-                                        <input class="form-input" type="number" min="0" step="1" id="salario" name="salario" value="{{ old('salario', 1750905) }}" required>
+                                        {{-- Se muestra con separador de miles; el valor numérico viaja en el oculto. --}}
+                                        <input
+                                            class="form-input"
+                                            type="text"
+                                            inputmode="numeric"
+                                            autocomplete="off"
+                                            id="salario"
+                                            data-money-display
+                                            value="{{ number_format((int) old('salario', 1750905), 0, ',', '.') }}"
+                                            required
+                                        >
+                                        <input type="hidden" name="salario" id="salario_valor" value="{{ old('salario', 1750905) }}">
                                     </div>
 
                                     <div class="form-field nomina-page__col-3">
@@ -307,6 +379,128 @@
             @endif
         </div>
     </div>
+
+    {{-- Modal: editar empleado (datos, notas, área y salario con vigencia). --}}
+    @if ($puedeEditar)
+        <x-modal name="nomina-empleado-editar" maxWidth="lg" focusable>
+            <div class="modal-card ficha-empleados-masivos-modal nomina-turno-modal">
+                <div class="ficha-empleados-masivos-modal__header nomina-turno-modal__header">
+                    <div class="ficha-empleados-masivos-modal__heading">
+                        <span class="ficha-empleados-masivos-modal__heading-icon nomina-turno-modal__icon" aria-hidden="true">
+                            <x-lucide-pencil width="18" height="18" aria-hidden="true" />
+                        </span>
+                        <div>
+                            <p class="nomina-turno-modal__eyebrow">Catálogo de nómina</p>
+                            <h3 class="ficha-empleados-masivos-modal__title">Editar empleado</h3>
+                            <p class="ficha-empleados-masivos-modal__lead" data-empleado-editar-cedula>—</p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        class="ficha-empleados-masivos-modal__close"
+                        aria-label="Cerrar"
+                        data-empleado-editar-cerrar
+                    >
+                        <x-lucide-x width="18" height="18" aria-hidden="true" />
+                    </button>
+                </div>
+
+                <form method="POST" action="" class="nomina-turno-modal__form" data-empleado-editar-form data-old-id="{{ old('empleado_edit_id') }}">
+                    @csrf
+                    @method('PUT')
+                    {{-- Conserva el empleado editado si la validación devuelve errores. --}}
+                    <input type="hidden" name="empleado_edit_id" value="{{ old('empleado_edit_id') }}">
+
+                    <div class="nomina-turno-modal__body">
+                        <div class="nomina-page__grid">
+                            <div class="form-field nomina-page__col-12">
+                                <label class="form-label" for="empleado_editar_nombre">Nombre completo</label>
+                                <input
+                                    class="form-input"
+                                    id="empleado_editar_nombre"
+                                    name="nombre"
+                                    maxlength="160"
+                                    autocomplete="off"
+                                    value="{{ old('nombre') }}"
+                                    required
+                                >
+                            </div>
+
+                            {{-- El área solo la puede mover un administrador. --}}
+                            @if (! empty($areas))
+                                <div class="form-field nomina-page__col-12">
+                                    <label class="form-label" for="empleado_editar_area">Área</label>
+                                    <x-searchable-select
+                                        id="empleado_editar_area"
+                                        name="area_key"
+                                        :options="['' => 'Sin área (solo administradores)'] + $areas"
+                                        :value="old('area_key', '')"
+                                        placeholder="Sin área"
+                                        search-placeholder="Buscar área…"
+                                        :allow-clear="false"
+                                    />
+                                </div>
+                            @endif
+
+                            <div class="form-field nomina-page__col-12">
+                                <label class="form-label" for="empleado_editar_notas">Notas</label>
+                                <input
+                                    class="form-input"
+                                    id="empleado_editar_notas"
+                                    name="notas"
+                                    maxlength="2000"
+                                    autocomplete="off"
+                                    value="{{ old('notas') }}"
+                                >
+                            </div>
+
+                            <div class="form-field nomina-page__col-4">
+                                <label class="form-label" for="empleado_editar_salario">Salario mensual</label>
+                                {{-- Se muestra con separador de miles; el valor numérico viaja en el oculto. --}}
+                                <input
+                                    class="form-input"
+                                    type="text"
+                                    inputmode="numeric"
+                                    autocomplete="off"
+                                    id="empleado_editar_salario"
+                                    data-money-display
+                                    value="{{ old('salario') !== null ? number_format((int) old('salario'), 0, ',', '.') : '' }}"
+                                    required
+                                >
+                                <input type="hidden" name="salario" id="empleado_editar_salario_valor" value="{{ old('salario') }}">
+                            </div>
+
+                            <div class="form-field nomina-page__col-4">
+                                <label class="form-label" for="empleado_editar_deducciones">Deducción fija quincena</label>
+                                <input class="form-input" type="number" min="0" step="1" id="empleado_editar_deducciones" name="deducciones_fijas_quincena" value="{{ old('deducciones_fijas_quincena') }}">
+                            </div>
+
+                            <div class="form-field nomina-page__col-4">
+                                <label class="form-label" for="empleado_editar_vigente">Vigente desde</label>
+                                <input class="form-input" type="date" id="empleado_editar_vigente" name="vigente_desde" value="{{ old('vigente_desde') }}" required>
+                            </div>
+                        </div>
+
+                        <p class="nomina-turno-modal__hint">
+                            Si el salario o la deducción cambian con una fecha posterior a la vigencia
+                            actual, el tramo anterior se cierra y queda en el historial de salarios.
+                            La cédula no se modifica.
+                        </p>
+                    </div>
+
+                    <div class="ficha-empleados-masivos-modal__footer nomina-turno-modal__footer">
+                        <button type="button" class="btn btn--secondary btn--sm" data-empleado-editar-cerrar>
+                            Cancelar
+                        </button>
+                        <button type="submit" class="btn btn--primary btn--sm">
+                            <x-lucide-save width="16" height="16" aria-hidden="true" />
+                            Guardar cambios
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </x-modal>
+    @endif
 
     @push('scripts')
         <script>
@@ -400,6 +594,141 @@
 
                 abrirNuevo?.addEventListener('click', () => alternarNuevo(panelNuevo ? panelNuevo.hidden : true));
                 cerrarNuevo?.addEventListener('click', () => alternarNuevo(false));
+
+                // Modal de edición: precarga los datos de la fila y ajusta la acción del form.
+                // Se busca desde `document` porque el modal se renderiza fuera del
+                // contenedor `.nomina-page--empleados` (hermano del page-section).
+                const formEditar = document.querySelector('[data-empleado-editar-form]');
+                const cedulaEditar = document.querySelector('[data-empleado-editar-cedula]');
+                const campoNombre = document.querySelector('#empleado_editar_nombre');
+                const campoNotas = document.querySelector('#empleado_editar_notas');
+                const campoSalario = document.querySelector('#empleado_editar_salario');
+                const campoSalarioValor = document.querySelector('#empleado_editar_salario_valor');
+                const campoDeducciones = document.querySelector('#empleado_editar_deducciones');
+                const campoVigente = document.querySelector('#empleado_editar_vigente');
+                const campoArea = document.querySelector('#empleado_editar_area');
+                const areaWrap = campoArea ? campoArea.closest('.searchable-select-wrap') : null;
+
+                const cerrarEditar = () => window.dispatchEvent(new CustomEvent('close-modal', { detail: 'nomina-empleado-editar' }));
+
+                // Fecha local de hoy en formato Y-m-d (evita el desfase de toISOString en UTC).
+                const hoyLocal = () => {
+                    const ahora = new Date();
+                    const mes = String(ahora.getMonth() + 1).padStart(2, '0');
+                    const dia = String(ahora.getDate()).padStart(2, '0');
+
+                    return `${ahora.getFullYear()}-${mes}-${dia}`;
+                };
+
+                // Campo de moneda: el visible lleva separador de miles y el oculto
+                // guarda solo dígitos, que es lo que valida el servidor. Sirve para
+                // el alta y para el modal de edición (todo input con data-money-display).
+                const soloDigitos = (texto) => String(texto ?? '').replace(/\D+/g, '');
+                const formatearMoneda = (digitos) => digitos === '' ? '' : Number(digitos).toLocaleString('es-CO');
+
+                const ocultoDe = (visible) => document.getElementById(`${visible.id}_valor`);
+
+                const sincronizarMoneda = (visible) => {
+                    const oculto = ocultoDe(visible);
+
+                    if (! oculto) {
+                        return;
+                    }
+
+                    const digitos = soloDigitos(visible.value);
+                    oculto.value = digitos;
+
+                    // Se reescribe el visible solo si difiere, para no mover el cursor al digitar.
+                    const formateado = formatearMoneda(digitos);
+
+                    if (visible.value !== formateado) {
+                        visible.value = formateado;
+                    }
+                };
+
+                const fijarMoneda = (visible, valor) => {
+                    const oculto = ocultoDe(visible);
+
+                    if (! oculto) {
+                        return;
+                    }
+
+                    const digitos = soloDigitos(valor);
+                    oculto.value = digitos;
+                    visible.value = formatearMoneda(digitos);
+                };
+
+                document.querySelectorAll('[data-money-display]').forEach((visible) => {
+                    visible.addEventListener('input', () => sincronizarMoneda(visible));
+                    // Normaliza una última vez al enviar (por si pegaron texto con letras).
+                    visible.form?.addEventListener('submit', () => sincronizarMoneda(visible));
+                    // El valor inicial puede venir ya formateado desde Blade: se alinea el oculto.
+                    sincronizarMoneda(visible);
+                });
+
+                // El select buscable guarda su valor en Alpine: se actualiza ahí para que
+                // el label visible y el input oculto queden sincronizados.
+                const fijarArea = (valor) => {
+                    if (! areaWrap || ! window.Alpine || typeof window.Alpine.$data !== 'function') {
+                        return;
+                    }
+
+                    // Si Alpine aún no inicializó el control, no debe romper la apertura del modal.
+                    try {
+                        window.Alpine.$data(areaWrap).value = valor ? String(valor) : '';
+                    } catch (_e) {
+                        // sin sincronización visual; el input oculto conserva el valor previo
+                    }
+                };
+
+                const abrirEditar = (boton, conservarValores) => {
+                    if (! formEditar) {
+                        return;
+                    }
+
+                    const datos = boton.dataset;
+
+                    formEditar.action = datos.empleadoUpdateUrl || '';
+                    if (formEditar.elements.empleado_edit_id) {
+                        formEditar.elements.empleado_edit_id.value = datos.empleadoId || '';
+                    }
+
+                    if (cedulaEditar) {
+                        cedulaEditar.textContent = datos.empleadoCedula || '—';
+                    }
+
+                    // Al volver con errores de validación se conservan los valores escritos.
+                    if (! conservarValores) {
+                        if (campoNombre) campoNombre.value = datos.empleadoNombre || '';
+                        if (campoNotas) campoNotas.value = datos.empleadoNotas || '';
+                        if (campoSalario) fijarMoneda(campoSalario, datos.empleadoSalario || '0');
+                        if (campoDeducciones) campoDeducciones.value = datos.empleadoDeducciones || '0';
+                        if (campoVigente) campoVigente.value = datos.empleadoVigente || hoyLocal();
+                        fijarArea(datos.empleadoArea || '');
+                    }
+
+                    window.dispatchEvent(new CustomEvent('open-modal', { detail: 'nomina-empleado-editar' }));
+                };
+
+                page.querySelectorAll('.js-nomina-empleado-editar').forEach((boton) => {
+                    boton.addEventListener('click', () => abrirEditar(boton, false));
+                });
+
+                // Los botones de cierre viven dentro del modal, fuera del page-section.
+                document.querySelectorAll('[data-empleado-editar-cerrar]').forEach((boton) => {
+                    boton.addEventListener('click', cerrarEditar);
+                });
+
+                // Tras un error de validación se reabre el modal del empleado que falló.
+                const empleadoPendiente = formEditar ? formEditar.dataset.oldId : '';
+
+                if (empleadoPendiente) {
+                    const boton = page.querySelector(`.js-nomina-empleado-editar[data-empleado-id="${empleadoPendiente}"]`);
+
+                    if (boton) {
+                        abrirEditar(boton, true);
+                    }
+                }
 
                 aplicar();
             });

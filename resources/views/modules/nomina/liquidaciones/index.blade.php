@@ -176,6 +176,8 @@
                                     <th class="nomina-page__cell-right">T-DEV</th>
                                     <th class="nomina-page__cell-right">Neto</th>
                                     <th>Calculado</th>
+                                    {{-- La columna siempre existe: el detalle lo ve nomina.view;
+                                         el botón de eliminar depende de nomina.calcular. --}}
                                     <th class="nomina-page__cell-center" data-orderable="false">Acciones</th>
                                 </tr>
                             </thead>

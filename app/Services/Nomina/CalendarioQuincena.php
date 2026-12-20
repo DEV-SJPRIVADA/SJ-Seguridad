@@ -119,14 +119,12 @@ final class CalendarioQuincena
     }
 
     /**
-     * Objetivo del ajuste de base: A+B o C+D. En modo compatible es fijo 88 h.
+     * Objetivo de base de un bloque en unidades internas.
+     *
+     * Se calcula por bloque: una semana no suma horas de la otra.
      */
     public function objetivoAjusteUnidades(ModoCalculo $modo): int
     {
-        if ($modo->esCompatible()) {
-            return 88 * Horas::DECIMAS_POR_HORA;
-        }
-
         $minutos = 0;
 
         foreach ($this->bloquesSemana() as $bloque) {

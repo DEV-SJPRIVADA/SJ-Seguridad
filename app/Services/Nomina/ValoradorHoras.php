@@ -151,9 +151,13 @@ final class ValoradorHoras
 
     private function ibc(int $tDev, ParametrosNomina $parametros): int
     {
+        // `ibc_piso_smmlv` / `ibc_tope_smmlv` se guardan como múltiplos del
+        // SMMLV (1 y 25), no como porcentaje. Antes se aplicaban con percent()
+        // y el tope real quedaba en 25% de un SMMLV, topando casi todas las
+        // liquidaciones en el mismo IBC.
         $piso = Decimal::div(
             Decimal::mul(
-                Decimal::percent((string) $parametros->smmlv, $parametros->ibcPisoSmmlv),
+                Decimal::mul((string) $parametros->smmlv, $parametros->ibcPisoSmmlv),
                 (string) $parametros->diasBaseQuincena,
             ),
             (string) $parametros->divisorDias,
@@ -161,7 +165,7 @@ final class ValoradorHoras
 
         $tope = Decimal::div(
             Decimal::mul(
-                Decimal::percent((string) $parametros->smmlv, $parametros->ibcTopeSmmlv),
+                Decimal::mul((string) $parametros->smmlv, $parametros->ibcTopeSmmlv),
                 (string) $parametros->diasBaseQuincena,
             ),
             (string) $parametros->divisorDias,

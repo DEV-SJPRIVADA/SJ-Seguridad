@@ -11,6 +11,8 @@ import matrixSubmissionForm from './components/matrix-submission-form';
 import nominaTurnosGrid from './components/nomina-turnos-grid';
 // Detalle de una liquidación guardada (modal del histórico).
 import nominaLiquidacionDetalle from './components/nomina-liquidacion-detalle';
+// Parámetros: pestañas y edición de una vigencia registrada.
+import nominaParametros from './components/nomina-parametros';
 
 window.Alpine = Alpine;
 Alpine.data('searchableSelect', searchableSelect);
@@ -25,4 +27,5 @@ Alpine.data('matrixSignaturePad', matrixSignaturePad);
 Alpine.data('matrixSubmissionForm', matrixSubmissionForm);
 Alpine.data('nominaTurnosGrid', nominaTurnosGrid);
 Alpine.data('nominaLiquidacionDetalle', nominaLiquidacionDetalle);
+Alpine.data('nominaParametros', nominaParametros);
 Alpine.start();

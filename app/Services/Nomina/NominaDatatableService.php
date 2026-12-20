@@ -15,8 +15,12 @@ class NominaDatatableService
     /**
      * @param  array{empleado_id?: int|string|null, anio?: int|string|null, mes?: int|string|null, programacion?: string|null}  $filters
      */
-    public function liquidaciones(Request $request, array $filters, ?NominaVisibility $visibilidad = null): JsonResponse
-    {
+    public function liquidaciones(
+        Request $request,
+        array $filters,
+        ?NominaVisibility $visibilidad = null,
+        bool $puedeEliminar = false,
+    ): JsonResponse {
         $draw = (int) $request->input('draw', 1);
         $start = max(0, (int) $request->input('start', 0));
         $length = (int) $request->input('length', 10);
@@ -36,7 +40,7 @@ class NominaDatatableService
             $query->skip($start)->take(max(1, min(100, $length)));
         }
 
-        $rows = $query->get()->map(function (Liquidacion $liquidacion): array {
+        $rows = $query->get()->map(function (Liquidacion $liquidacion) use ($puedeEliminar): array {
             return [
                 // Textos escapados: DataTables inyecta el valor como HTML.
                 'empleado' => e((string) ($liquidacion->empleado?->nombre ?? '')),
@@ -49,7 +53,7 @@ class NominaDatatableService
                 't_dev' => (int) $liquidacion->t_dev,
                 'neto' => (int) $liquidacion->neto,
                 'calculado' => $liquidacion->calculado_at?->format('Y-m-d H:i') ?? '—',
-                'acciones' => $this->botonDetalle($liquidacion),
+                'acciones' => $this->acciones($liquidacion, $puedeEliminar),
             ];
         })->values()->all();
 
@@ -59,6 +63,24 @@ class NominaDatatableService
             'recordsFiltered' => $recordsFiltered,
             'data' => $rows,
         ]);
+    }
+
+    /**
+     * Columna Acciones: ver el detalle y, con `nomina.calcular`, eliminarlo.
+     *
+     * Ambos botones conviven en la misma celda; el de eliminar usa el modal
+     * corporativo `.js-confirm-delete` igual que Novedades y Turnos.
+     */
+    private function acciones(Liquidacion $liquidacion, bool $puedeEliminar): string
+    {
+        $botones = $this->botonDetalle($liquidacion);
+
+        if ($puedeEliminar) {
+            $botones .= ' '.$this->botonEliminar($liquidacion);
+        }
+
+        // Contenedor flex: alinea ver detalle y eliminar en la misma celda.
+        return '<div class="nomina-page__row-actions">'.$botones.'</div>';
     }
 
     /**
@@ -74,6 +96,48 @@ class NominaDatatableService
             e(route('nomina.liquidaciones.show', $liquidacion, absolute: false)),
             $this->eyeSvg(),
         );
+    }
+
+    /**
+     * Botón de la columna Acciones: elimina la quincena del histórico.
+     */
+    private function botonEliminar(Liquidacion $liquidacion): string
+    {
+        return sprintf(
+            '<form method="POST" action="%s" class="cursos-catalogo-page__delete-form js-confirm-delete" '.
+            'data-confirm-title="%s" data-confirm-message="%s">'.
+            '%s<input type="hidden" name="_method" value="DELETE">'.
+            '<button type="submit" class="cursos-catalogo-page__icon-btn cursos-catalogo-page__icon-btn--danger" '.
+            'title="Eliminar liquidación" aria-label="Eliminar liquidación del histórico">%s</button></form>',
+            e(route('nomina.liquidaciones.destroy', $liquidacion)),
+            e('Eliminar liquidación'),
+            e(sprintf(
+                'Se eliminará la liquidación de %s del periodo %04d-%02d · Q%d. '
+                .'Esta acción no se puede deshacer; el cálculo se puede volver a generar desde la calculadora.',
+                (string) ($liquidacion->empleado?->nombre ?? 'empleado'),
+                $liquidacion->anio,
+                $liquidacion->mes,
+                $liquidacion->quincena,
+            )),
+            $this->csrfField(),
+            $this->trashSvg(),
+        );
+    }
+
+    private function csrfField(): string
+    {
+        return sprintf(
+            '<input type="hidden" name="_token" value="%s" autocomplete="off">',
+            e(csrf_token()),
+        );
+    }
+
+    private function trashSvg(): string
+    {
+        return '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" '
+            .'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+            .'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>'
+            .'<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>';
     }
 
     private function eyeSvg(): string

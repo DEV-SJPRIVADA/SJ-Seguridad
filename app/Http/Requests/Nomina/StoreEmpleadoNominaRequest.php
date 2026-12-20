@@ -2,14 +2,27 @@
 
 namespace App\Http\Requests\Nomina;
 
+use App\Http\Requests\Concerns\UppercasesValidatedText;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreEmpleadoNominaRequest extends FormRequest
 {
+    use UppercasesValidatedText;
+
     public function authorize(): bool
     {
         return $this->user()?->can('nomina.parametros') ?? false;
+    }
+
+    /**
+     * `area_key` es una clave técnica: no se pasa a mayúsculas.
+     *
+     * @return list<string>
+     */
+    protected function uppercaseExceptKeys(): array
+    {
+        return ['area_key'];
     }
 
     /**
